@@ -1,0 +1,29 @@
+{
+  "html_version": "0.2",
+  "confirmed_on": "2026-10-26",
+  "confirmation": "用户回复“可以”，承接当前HTML修订版确认。此确认不代表PRD确认或业务代码授权。",
+  "scope": "交互参考快照，不是另一个正式需求真源；正式需求见 ../../zivoice-prd-v0.1.md。",
+  "latest_priority": "音乐关注点为播放流畅、不卡顿；用户当前降低关注，保留后续兼容性回归。",
+  "artifacts": [
+    {
+      "source": "/Users/muyz/Projects/zivoice/prototypes/zivoice-requirements.html",
+      "snapshot": "/Users/muyz/Projects/zivoice/docs/requirements/references/html-v0.2-20261026/zivoice-requirements.html",
+      "sha256": "58a10cbc003857b1c7439f3a001e8321aa29c634097aa299134d8143324b41a7"
+    },
+    {
+      "source": "/Users/muyz/Projects/zivoice/prototypes/zivoice-requirements.css",
+      "snapshot": "/Users/muyz/Projects/zivoice/docs/requirements/references/html-v0.2-20261026/zivoice-requirements.css",
+      "sha256": "50157dc62c9238b00ea49d467bd707017ed127c9d9c8de5799e197d3d493f83b"
+    },
+    {
+      "source": "/Users/muyz/Projects/zivoice/prototypes/zivoice-requirements.js",
+      "snapshot": "/Users/muyz/Projects/zivoice/docs/requirements/references/html-v0.2-20261026/zivoice-requirements.js",
+      "sha256": "657ac978dafa21b9d4e0dc6c3de6be824e14252024ee9c9799ab7bc3267fee62"
+    }
+  ],
+  "prototype_validation": {
+    "interaction_checks": 21,
+    "layout_checks": 5,
+    "actual_audio_asr_validated": false
+  }
+}

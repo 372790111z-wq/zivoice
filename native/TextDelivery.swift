@@ -1,0 +1,216 @@
+import AppKit
+
+struct EditorSnapshot: Equatable {
+    var value: String?
+    var selection: NSRange?
+    var verifiable = true
+    var evidence: [String:Int] = [:]
+    static func == (lhs:Self,rhs:Self) -> Bool { lhs.value == rhs.value && lhs.selection == rhs.selection && lhs.verifiable == rhs.verifiable }
+    static func validSelection(_ range:NSRange,in value:String) -> Bool {
+        guard range.location >= 0, range.length >= 0, range.location <= value.utf16.count,
+              range.length <= value.utf16.count-range.location, Range(range,in:value) != nil else { return false }
+        let units = Array(value.utf16)
+        for edge in [range.location,NSMaxRange(range)] where edge > 0 && edge < units.count {
+            if (0xDC00...0xDFFF).contains(units[edge]) && (0xD800...0xDBFF).contains(units[edge-1]) { return false }
+        }
+        return true
+    }
+    // AXValue can be a display representation. Only use an independently read,
+    // complete text range when it agrees with the declared character count.
+    static func resolve(value:String?,selection:NSRange?,characters:Int?,placeholder:String?,readRange:(NSRange)->String?) -> Self {
+        var result = Self(value:value,selection:selection)
+        result.evidence = ["rawUTF16":value?.utf16.count ?? -1,"characters":characters ?? -1,"source":1,"placeholderEqualsValue":value != nil && placeholder != nil && value == placeholder ? 1 : 0]
+        guard let count = characters else { return result }
+        guard count >= 0, count <= 1_048_576, let selection, selection.location >= 0, selection.length >= 0,
+              selection.location <= count, selection.length <= count-selection.location else {
+            result.verifiable = false; result.evidence["source"] = 4; return result
+        }
+        if let value, value.utf16.count == count {
+            result.verifiable = validSelection(selection,in:value)
+            return result
+        }
+        // A zero-length range alone proves nothing. A nonempty AXValue is only
+        // treated as an empty editor when it is also the reported placeholder.
+        guard count > 0 || value == nil || value == "" || (placeholder != nil && value == placeholder),
+              let full = readRange(NSRange(location:0,length:count)), full.utf16.count == count,
+              validSelection(selection,in:full) else {
+            result.verifiable = false; result.evidence["source"] = 4; return result
+        }
+        result.value = full; result.evidence["source"] = count == 0 && value?.isEmpty == false ? 3 : 2
+        return result
+    }
+}
+struct TextDeliveryResult: Codable {
+    var status: String // inserted, unconfirmed, card
+    var method: String
+    var reason: String
+    var axStatus: Int32?
+    var focusStatus: String?
+    var timings: [String:Double]?
+    var readback: [String:Int]?
+}
+struct EditorCapabilities { var canReplaceAX: Bool; var canPaste: Bool }
+enum PasteAttempt { case posted, notPosted(String) }
+@MainActor protocol EditorDeliveryEndpoint: AnyObject {
+    var selectionAtCapture: NSRange? { get }
+    var selectedTextAtCapture: String { get }
+    var canReplaceAX: Bool { get }
+    var canPaste: Bool { get }
+    var prefersPaste: Bool { get }
+    func capabilities() -> EditorCapabilities
+    func isCurrent() -> Bool
+    func snapshot() -> EditorSnapshot
+    func text(in range: NSRange) -> String?
+    func replaceAX(_ text: String) -> Int32
+    func beginPaste(_ text: String) -> PasteAttempt
+    func finishPaste(confirmed: Bool)
+}
+
+@MainActor extension EditorDeliveryEndpoint {
+    func capabilities() -> EditorCapabilities { EditorCapabilities(canReplaceAX:canReplaceAX,canPaste:canPaste) }
+}
+
+@MainActor enum TextDelivery {
+    static func allowsEditing(role: String, subrole: String) -> Bool { role != "AXSecureTextField" && subrole != "AXSecureTextField" }
+    static func allowsPaste(role: String, subrole: String, selectedTextSettable: Bool, valueSettable: Bool) -> Bool { allowsEditing(role:role,subrole:subrole) && ["AXTextArea","AXTextField","AXComboBox"].contains(role) && (selectedTextSettable || valueSettable) }
+    static func expectedValue(before: EditorSnapshot, text: String) -> String? {
+        guard let value = before.value, let range = before.selection, EditorSnapshot.validSelection(range,in:value) else { return nil }
+        return (value as NSString).replacingCharacters(in: range, with: text)
+    }
+    static func verified(before: EditorSnapshot, after: EditorSnapshot, text: String, endpoint: any EditorDeliveryEndpoint) -> Bool {
+        guard before.verifiable, after.verifiable else { return false }
+        if let expected = expectedValue(before: before, text: text), let actual = after.value {
+            guard actual == expected else { return false }
+            if expected == before.value, let range = before.selection { return after.selection == NSRange(location:range.location+text.utf16.count,length:0) && after.selection != before.selection }
+            return true
+        }
+        guard let range = before.selection, let caret = after.selection,
+              range.location >= 0, caret.length == 0,
+              caret.location == range.location + text.utf16.count,
+              caret != range else { return false }
+        return endpoint.text(in: NSRange(location:range.location,length:text.utf16.count)) == text
+    }
+    static func deliver(_ text: String, replacingSelection: Bool, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
+        try Task.checkCancellation()
+        guard !text.isEmpty else { return TextDeliveryResult(status:"card",method:"none",reason:"empty_text") }
+        guard endpoint.isCurrent() else { return TextDeliveryResult(status:"card",method:"none",reason:"focus_changed") }
+        if TemporaryPasteboard.hasPendingRestores {
+            try await TemporaryPasteboard.waitForPendingRestores()
+            guard endpoint.isCurrent() else { return TextDeliveryResult(status:"card",method:"none",reason:"focus_changed") }
+        }
+        let capabilities = endpoint.capabilities()
+        guard capabilities.canReplaceAX || capabilities.canPaste else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
+        let before = endpoint.snapshot()
+        if before.value != nil, before.selection != nil, expectedValue(before:before,text:text) == nil { return TextDeliveryResult(status:"card",method:"none",reason:"invalid_selection_range") }
+        if let captured = endpoint.selectionAtCapture, let now = before.selection, now != captured { return TextDeliveryResult(status:"card",method:"none",reason:"selection_changed") }
+        if replacingSelection {
+            guard !endpoint.selectedTextAtCapture.isEmpty, let range = before.selection,
+                  endpoint.text(in:range) == endpoint.selectedTextAtCapture else { return TextDeliveryResult(status:"card",method:"none",reason:"replacement_selection_changed") }
+        }
+        let usePaste = capabilities.canPaste && (endpoint.prefersPaste || !capabilities.canReplaceAX || before.value == nil || before.selection == nil)
+        let method: String, axStatus: Int32?
+        var readbackConfirmed = false
+        defer { endpoint.finishPaste(confirmed:readbackConfirmed) }
+        if usePaste {
+            guard endpoint.isCurrent() else { return TextDeliveryResult(status:"card",method:"none",reason:"focus_changed") }
+            switch endpoint.beginPaste(text) {
+            case .posted: method = "native_paste"; axStatus = nil
+            case .notPosted(let reason):
+                // Only a preparation failure proves that no editing event was
+                // sent. Never fall back after an attempted paste or changed text.
+                guard reason == "clipboard_unavailable", before.value != nil, before.selection != nil, endpoint.canReplaceAX,
+                      endpoint.isCurrent(), endpoint.snapshot() == before else {
+                    return TextDeliveryResult(status:"card",method:"none",reason:reason)
+                }
+                axStatus = endpoint.replaceAX(text); method = "accessibility_after_unposted_paste"
+            }
+        } else {
+            guard endpoint.isCurrent() else { return TextDeliveryResult(status:"card",method:"none",reason:"focus_changed") }
+            axStatus = endpoint.replaceAX(text); method = "accessibility"
+        }
+        // A successful setter or a posted paste is only an attempt. Do not send
+        // another insertion if verification is missing: it could duplicate text.
+        var sawUnexpectedChange = false
+        var lastAfter = before
+        func result(_ status:String,_ reason:String) -> TextDeliveryResult {
+            var evidence: [String:Int] = [:]
+            for (prefix,snapshot) in [("before",before),("after",lastAfter)] {
+                for (key,value) in snapshot.evidence { evidence[prefix+"_"+key] = value }
+                evidence[prefix+"_valueUTF16"] = snapshot.value?.utf16.count ?? -1
+                evidence[prefix+"_selectionLocation"] = snapshot.selection?.location ?? -1
+                evidence[prefix+"_selectionLength"] = snapshot.selection?.length ?? -1
+                evidence[prefix+"_verifiable"] = snapshot.verifiable ? 1 : 0
+            }
+            evidence["insertedUTF16"] = text.utf16.count
+            evidence["expectedUTF16"] = expectedValue(before:before,text:text)?.utf16.count ?? -1
+            evidence["afterEqualsInserted"] = lastAfter.value == text ? 1 : 0
+            return TextDeliveryResult(status:status,method:method,reason:reason,axStatus:axStatus,readback:evidence)
+        }
+        for attempt in 0..<9 {
+            try Task.checkCancellation()
+            guard endpoint.isCurrent() else { return result("unconfirmed","focus_changed_after_attempt") }
+            let after = endpoint.snapshot()
+            lastAfter = after
+            if verified(before:before,after:after,text:text,endpoint:endpoint) { readbackConfirmed = true; return result("inserted","readback_matched") }
+            // Rich editors can expose an intermediate accessibility value while
+            // consuming a posted paste. Observe within the existing readback
+            // window, without another edit, and require the same exact match.
+            if let prior = before.value, let now = after.value, prior != now { sawUnexpectedChange = true }
+            if attempt < 8 { try await Task.sleep(nanoseconds:40_000_000) }
+        }
+        return result("unconfirmed",sawUnexpectedChange ? "unexpected_value_change" : "readback_not_confirmed")
+    }
+}
+
+/// Preserve every retrievable format, and never overwrite a subsequent user copy.
+@MainActor final class TemporaryPasteboard {
+    private static var pending: [UUID:TemporaryPasteboard] = [:]
+    static var hasPendingRestores: Bool { !pending.isEmpty }
+    static func finishPendingRestores() { for lease in Array(pending.values) { lease.restoreNow() } }
+    static func waitForPendingRestores() async throws {
+        let deadline = Date().addingTimeInterval(1)
+        while hasPendingRestores {
+            try Task.checkCancellation()
+            guard Date() < deadline else { throw ZiError("上一次输入仍在恢复剪贴板，请稍后重试。") }
+            try await Task.sleep(nanoseconds:10_000_000)
+        }
+    }
+    private let id = UUID()
+    private let board: NSPasteboard
+    private let saved: [[NSPasteboard.PasteboardType: Data]]
+    private var ownedChange: Int
+    private var finished = false
+    private var scheduled = false
+    init(text: String, board: NSPasteboard = .general) throws {
+        self.board = board
+        saved = try (board.pasteboardItems ?? []).map { item in
+            var values: [NSPasteboard.PasteboardType: Data] = [:]
+            for type in item.types {
+                guard let data = item.data(forType:type) else { throw ZiError("剪贴板包含无法完整恢复的格式，本次保留为结果卡片。") }
+                values[type] = data
+            }
+            return values
+        }
+        ownedChange = board.clearContents()
+        guard board.changeCount == ownedChange else { throw ZiError("剪贴板已由其他操作更改，未自动输入。") }
+        let wrote = board.setString(text,forType:.string); ownedChange = board.changeCount
+        if !wrote { restore(); throw ZiError("无法准备临时文本输入。") }
+    }
+    func restore(after delay: TimeInterval = 0) {
+        guard !finished, !scheduled else { return }
+        if delay > 0 {
+            scheduled = true; Self.pending[id] = self
+            DispatchQueue.main.asyncAfter(deadline:.now()+delay) { self.restoreNow() }
+        } else { restoreNow() }
+    }
+    private func restoreNow() {
+        guard !finished else { return }; finished = true
+        Self.pending.removeValue(forKey:id)
+        guard board.changeCount == ownedChange else { return }
+        board.clearContents()
+        let items = saved.map { values -> NSPasteboardItem in
+            let item = NSPasteboardItem(); for (type,data) in values { item.setData(data,forType:type) }; return item
+        }
+        if !items.isEmpty { board.writeObjects(items) }
+    }
+}

@@ -1,0 +1,30 @@
+{
+  "document": "/Users/muyz/Projects/zivoice/docs/requirements/zivoice-prd-v0.1.md",
+  "sha256": "0e04357ae75fe00a40e98d43622084ed06513fc478e938f6c20f264e1a57eef4",
+  "feature_count": 14,
+  "feature_ids": [
+    "ZV-001",
+    "ZV-002",
+    "ZV-003",
+    "ZV-004",
+    "ZV-005",
+    "ZV-006",
+    "ZV-007",
+    "ZV-008",
+    "ZV-009",
+    "ZV-010",
+    "ZV-011",
+    "ZV-012",
+    "ZV-013",
+    "ZV-014"
+  ],
+  "eight_dimensions_per_feature": true,
+  "confirmed_html_hashes_match_prior_qa": true,
+  "snapshot_hashes_match_sources": true,
+  "music_priority": "P2 后续兼容性回归",
+  "production_code_changed": true,
+  "prd_confirmed": true,
+  "annotation_archive_created": true,
+  "code_implementation_authorized": true,
+  "implementation_status": "in-progress; actual model and device acceptance pending"
+}

@@ -1,0 +1,172 @@
+import Foundation
+import Security
+
+struct ServiceConfig: Codable, Equatable {
+    var provider = "none"
+    var endpoint = ""
+    var model = ""
+    var allowRemote = false
+}
+struct Preferences: Codable {
+    var asr = ServiceConfig()
+    var text = ServiceConfig()
+    // Optional so old state files retain their existing routing.
+    var localDictation: Bool? = nil
+    var locale = "zh-CN"
+    var targetLanguages = ["English"]
+    var translationTarget = "English"
+    var microphone = "auto"
+    var preferBuiltIn = true
+    var sound = false
+    var muteWhileRecording = false
+    var theme = "light"
+    var showDock = true
+    var audioRetention = "discard"
+    var useDictionary = false
+    var shortcuts: [String: [String]] = ["dictation": ["Fn"], "translation": ["Fn + Left Shift"], "ask": ["Fn + Space"], "command": ["Cmd + Shift + K"]]
+}
+struct ModelRun: Codable {
+    var provider: String
+    var endpoint: String
+    var configuredModel: String
+    var requestedModel: String
+    var reportedModel: String?
+    var status: String
+    var elapsedMs: Int?
+    var responseHeaderMs: Int?
+    var firstContentMs: Int?
+    var transport: String?
+    var inferenceMs: Int?
+    var audioSignal: [String:Double]?
+    var recognitionProfile: String?
+}
+struct AudioOutputState: Codable {
+    var deviceID: UInt32; var name: String; var sampleRate: Double?; var volume: Float?; var muted: Bool?
+}
+struct AudioCaptureInfo: Codable {
+    var inputDeviceID: UInt32; var inputName: String; var bluetoothInput: Bool; var sampleRate: Double; var channels: UInt32
+    var outputBefore: AudioOutputState?; var outputDuring: AudioOutputState?; var outputAfter: AudioOutputState?
+}
+struct VoiceRecord: Codable, Identifiable {
+    var id = UUID().uuidString
+    var createdAt = Date()
+    var mode = "dictation"
+    var rawText = ""
+    var finalText = ""
+    var duration: Double = 0
+    var status = "starting"
+    var error = ""
+    var audioPath: String?
+    var audioRetention: String?
+    var audioCapture: AudioCaptureInfo?
+    var asrRun: ModelRun?
+    var textRun: ModelRun?
+    var processingNote: String?
+    var asrSourceText: String?
+    var recognitionNote: String?
+    var audioFinalizeMs: Int?
+    var credentialWaitMs: Int?
+    var localModelWaitMs: Int?
+    var asrComparisonMs: Int?
+    var deliveryMs: Int?
+    var postStopElapsedMs: Int?
+    var delivery = "pending"
+    var dictionaryApplied = false
+    var deleted = false
+    var targetApplication = ""
+    var targetMetadata: [String: String]?
+    var deliveryRun: TextDeliveryResult?
+    var startSource: String?
+    var endSource: String?
+    var cancelSource: String?
+}
+struct Term: Codable, Identifiable { var id = UUID().uuidString; var text: String; var deleted = false }
+struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = [] }
+struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
+struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
+
+final class StateStore {
+    let directory: URL
+    let file: URL
+    var state: DiskState
+    init(directory: URL? = nil) throws {
+        self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ZiVoice", isDirectory: true)
+        file = self.directory.appendingPathComponent("state.json")
+        try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if FileManager.default.fileExists(atPath: file.path) {
+            do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: file)) }
+            catch { throw ZiError("本地数据读取失败。原文件已保留，请先备份后检查；应用不会覆盖损坏的数据。") }
+        } else { state = DiskState() }
+    }
+    func save() throws {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(state).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+    func upsert(_ record: VoiceRecord) throws {
+        let previous = state.records
+        if let i = state.records.firstIndex(where: { $0.id == record.id }) { state.records[i] = record }
+        else { state.records.insert(record, at: 0) }
+        do { try save() } catch { state.records = previous; throw error }
+    }
+    func addTerm(_ text: String) throws {
+        let term = try validatedTerm(text)
+        let previous = state.terms; state.terms.append(Term(text: term)); do { try save() } catch { state.terms = previous; throw error }
+    }
+    private func validatedTerm(_ text: String, excluding id: String? = nil) throws -> String {
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
+        guard !term.isEmpty, term.count <= 200 else { throw ZiError("词条须为 1–200 个字符。") }
+        guard !state.terms.contains(where: { $0.id != id && !$0.deleted && $0.text.compare(term, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) else { throw ZiError("词条已存在。") }
+        return term
+    }
+    func updateTerm(id: String, text: String) throws {
+        guard let index = state.terms.firstIndex(where: { $0.id == id && !$0.deleted }) else { throw ZiError("词条不存在或已删除。") }
+        let value = try validatedTerm(text, excluding: id), previous = state.terms
+        state.terms[index].text = value
+        do { try save() } catch { state.terms = previous; throw error }
+    }
+    func setTermDeleted(id: String, deleted: Bool) throws {
+        guard let index = state.terms.firstIndex(where: { $0.id == id }) else { throw ZiError("词条不存在。") }
+        if !deleted { _ = try validatedTerm(state.terms[index].text, excluding: id) }
+        let previous = state.terms; state.terms[index].deleted = deleted
+        do { try save() } catch { state.terms = previous; throw error }
+    }
+}
+
+enum Credentials {
+    static let service = "com.zivoice.desktop.credentials"
+    static func has(_ account: String) -> Bool {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account, kSecMatchLimit as String: kSecMatchLimitOne]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
+    }
+    static func read(_ account: String) -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account, kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var result: CFTypeRef?; let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+    static func write(_ value: String, account: String) throws {
+        guard !value.isEmpty else { return }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        let attributes: [String: Any] = [kSecValueData as String: Data(value.utf8)]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var item = query; item.merge(attributes) { _, new in new }; item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw ZiError("无法把凭据保存到系统钥匙串。") }
+        } else if status != errSecSuccess { throw ZiError("无法更新系统钥匙串凭据。") }
+    }
+}
+
+func jsonObject<T: Encodable>(_ value: T) -> Any {
+    let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+    guard let data = try? encoder.encode(value), let object = try? JSONSerialization.jsonObject(with: data) else { return NSNull() }; return object
+}
+func validatedServiceURL(_ config: ServiceConfig, suffix: String) throws -> URL {
+    guard let url = URL(string: config.endpoint), let components = URLComponents(url: url, resolvingAgainstBaseURL: false), let scheme = components.scheme, ["http", "https"].contains(scheme), let host = components.host, components.user == nil, components.password == nil, components.query == nil, components.fragment == nil else { throw ZiError("请输入不含账号、令牌和查询参数的 HTTP(S) 服务根地址。") }
+    let loopback = ["127.0.0.1", "localhost", "::1"].contains(host)
+    if config.provider == "local" && !loopback { throw ZiError("本地服务地址必须使用 localhost 或环回 IP。") }
+    if !loopback && scheme != "https" { throw ZiError("远程服务必须使用 HTTPS。") }
+    if !loopback && !config.allowRemote { throw ZiError("尚未授权向此远程服务发送录音或文字，请先在模型设置确认。") }
+    guard !config.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ZiError("请填写模型名称 / ID。") }
+    return url.appendingPathComponent(suffix)
+}

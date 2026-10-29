@@ -1,0 +1,30 @@
+.DS_Store
+build/
+.swift-module-cache/
+*.log
+.env
+
+# Local runtime, recordings, credentials and build products
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+Models/
+Runtimes/
+Recordings/
+*.app/
+*.dylib
+*.gguf
+*.safetensors
+*.wav
+*.caf
+*.aiff
+*.mp3
+*.m4a
+*.pcm
+
+# Third-party reverse-engineering inputs/evidence stay on this machine
+research/
+prototypes/*.png

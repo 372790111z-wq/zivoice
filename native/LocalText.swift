@@ -1,0 +1,134 @@
+import Foundation
+import CryptoKit
+import Darwin
+
+enum LocalTextModel {
+    static let name = "Qwen2.5-1.5B-Instruct Q4_K_M"
+    static let alias = "zivoice-qwen2.5-1.5b-q4km"
+    static let bytes: UInt64 = 1_117_320_736
+    static let sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    static let runtime = URL(fileURLWithPath: "/opt/homebrew/bin/llama-server")
+    static var file: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ZiVoice/Models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
+    static var available: Bool {
+        FileManager.default.isExecutableFile(atPath: runtime.path) && ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value == bytes)
+    }
+    static func validate() throws {
+        guard available else { throw ZiError("本机整理模型或 llama.cpp 不完整，请检查模型与服务。不会自动改用云端。") }
+        let digest = SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+        guard digest == sha256 else { throw ZiError("本机整理模型校验失败，已停止加载。") }
+    }
+    static func config(port: Int) -> ServiceConfig { ServiceConfig(provider: "local", endpoint: "http://127.0.0.1:\(port)/v1", model: alias, allowRemote: false) }
+    static func usesLocal(_ preferences: Preferences, mode: String) -> Bool { mode == "dictation" && preferences.localDictation == true }
+    static func validateText(_ text: String) throws {
+        guard text.count <= 3000, text.utf8.count <= 12000 else { throw ZiError("本机整理单次最多支持3000字，请分段口述；原始文字已保留，不会截断输入。") }
+    }
+    static func freePort() throws -> Int {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw ZiError("无法准备本机模型连接。") }; defer { close(fd) }
+        var address = sockaddr_in(); address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); address.sin_family = sa_family_t(AF_INET); address.sin_addr.s_addr = inet_addr("127.0.0.1"); address.sin_port = 0
+        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        guard bound == 0 else { throw ZiError("无法分配本机模型端口。") }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let read = withUnsafeMutablePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) } }
+        guard read == 0 else { throw ZiError("无法读取本机模型端口。") }
+        return Int(UInt16(bigEndian: address.sin_port))
+    }
+}
+
+/// One private, authenticated loopback runtime. No saved cloud credential enters it.
+@MainActor final class LocalTextRuntime {
+    struct Connection { let config: ServiceConfig; let key: String }
+    private var host: Process?
+    private var connection: Connection?
+    private var preparation: Task<Connection, Error>?
+    private var epoch = UUID()
+    private(set) var status = "未启动"
+    var onChange: (() -> Void)?
+    let services: ModelServices
+    init() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.connectionProxyDictionary = [:]
+        services = ModelServices(configuration: configuration)
+    }
+    func warm() {
+        guard preparation == nil, host?.isRunning != true else { return }
+        Task { _ = try? await ready() }
+    }
+    func ready() async throws -> Connection {
+        try Task.checkCancellation()
+        if let connection, host?.isRunning == true { return connection }
+        if let preparation { return try await preparation.value }
+        let ticket = epoch
+        let task = Task { @MainActor [self] () throws -> Connection in
+            self.status = "正在加载本机模型…"; self.onChange?()
+            do {
+                try await Task.detached(priority: .utility) { try LocalTextModel.validate() }.value
+                try Task.checkCancellation()
+                guard ticket == self.epoch else { throw CancellationError() }
+                let port = try LocalTextModel.freePort()
+                let key = UUID().uuidString + UUID().uuidString
+                let connection = Connection(config: LocalTextModel.config(port: port), key: key)
+                guard let executable = Bundle.main.executableURL else { throw ZiError("找不到 ZiVoice 模型管理程序。") }
+                let process = Process(); process.executableURL = executable
+                process.arguments = ["--local-text-host", String(ProcessInfo.processInfo.processIdentifier), String(port)]
+                process.environment = ["HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
+                process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
+                process.terminationHandler = { [weak self] process in
+                    Task { @MainActor in
+                        guard let self, ticket == self.epoch, self.host === process else { return }
+                        self.connection = nil; self.status = "本机模型已停止，下一次口述将重新加载"; self.onChange?()
+                    }
+                }
+                try process.run(); self.host = process
+                let started = Date()
+                while Date().timeIntervalSince(started) < 45 {
+                    try Task.checkCancellation()
+                    guard ticket == self.epoch, process.isRunning else { throw ZiError("本机模型启动失败，请检查 llama.cpp 和模型文件。") }
+                    var request = URLRequest(url: try validatedServiceURL(connection.config, suffix: "models")); request.timeoutInterval = 1
+                    request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+                    if let reply = try? await self.services.send(request), let models = reply["data"] as? [[String: Any]], models.contains(where: { $0["id"] as? String == LocalTextModel.alias }) {
+                        guard ticket == self.epoch, process.isRunning else { throw CancellationError() }
+                        self.connection = connection; self.status = "已就绪 · 仅本机"; self.onChange?(); return connection
+                    }
+                    try await Task.sleep(nanoseconds: 150_000_000)
+                }
+                throw ZiError("本机模型加载超时，请稍后重试；不会自动改用云端。")
+            } catch {
+                if ticket == self.epoch { if self.host?.isRunning == true { self.host?.terminate() }; self.host = nil; self.connection = nil; self.status = (error as? ZiError)?.message ?? "本机模型尚未就绪"; self.onChange?() }
+                throw error
+            }
+        }
+        preparation = task
+        defer { if ticket == epoch { preparation = nil } }
+        return try await task.value
+    }
+    func stop() {
+        epoch = UUID(); preparation?.cancel(); preparation = nil
+        if host?.isRunning == true { host?.terminate() }
+        host = nil; connection = nil; status = "未启动"; onChange?()
+    }
+}
+
+/// A minimal watchdog owns llama-server and releases it if the GUI exits/crashes.
+/// This role never loads StateStore, Keychain, AppKit UI or private transcripts.
+func runLocalTextHost(parent: pid_t, port: Int) throws -> Never {
+    guard parent > 1, getppid() == parent, (1024...65535).contains(port), let key = ProcessInfo.processInfo.environment["LLAMA_API_KEY"], key.count == 72 else { throw ZiError("模型管理进程参数无效。") }
+    let child = Process(); child.executableURL = LocalTextModel.runtime
+    child.arguments = ["--model", LocalTextModel.file.path, "--host", "127.0.0.1", "--port", String(port), "--alias", LocalTextModel.alias, "--ctx-size", "8192", "--parallel", "1", "--gpu-layers", "all", "--no-webui", "--no-slots", "--log-disable", "--threads", "4", "--temp", "0"]
+    child.environment = ["HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
+    child.standardInput = FileHandle.nullDevice; child.standardOutput = FileHandle.nullDevice; child.standardError = FileHandle.nullDevice
+    child.terminationHandler = { process in DispatchQueue.main.async { exit(process.terminationStatus) } }
+    var stopping = false
+    func stop() {
+        guard !stopping else { return }; stopping = true
+        guard child.isRunning else { exit(0) }
+        child.terminate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if child.isRunning { kill(child.processIdentifier, SIGKILL) } }
+    }
+    signal(SIGTERM, SIG_IGN); signal(SIGINT, SIG_IGN)
+    let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main); termination.setEventHandler { stop() }; termination.resume()
+    let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main); interrupt.setEventHandler { stop() }; interrupt.resume()
+    let monitor = DispatchSource.makeTimerSource(queue: .main); monitor.schedule(deadline: .now(), repeating: .milliseconds(250)); monitor.setEventHandler { if getppid() != parent { stop() } }; monitor.resume()
+    try child.run()
+    withExtendedLifetime((termination, interrupt, monitor)) { dispatchMain() }
+}

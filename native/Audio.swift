@@ -1,0 +1,159 @@
+import Foundation
+import AVFoundation
+import CoreAudio
+import AudioToolbox
+
+struct AudioDevice: Codable {
+    var id: UInt32; var name: String; var input: Bool; var output: Bool; var builtIn: Bool; var bluetooth: Bool; var isDefaultInput: Bool; var isDefaultOutput: Bool
+}
+enum Hardware {
+    static func uint(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> UInt32? {
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain), value: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
+        return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr ? value : nil
+    }
+    static func channelCount(_ id: AudioObjectID, scope: AudioObjectPropertyScope) -> Int {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration, mScope: scope, mElement: kAudioObjectPropertyElementMain); var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr, size > 0 else { return 0 }
+        let memory = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment); defer { memory.deallocate() }
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, memory) == noErr else { return 0 }
+        return UnsafeMutableAudioBufferListPointer(memory.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
+    }
+    static func devices() -> [AudioDevice] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0), size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &ids) == noErr else { return [] }
+        let defaultInput = uint(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice), defaultOutput = uint(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice)
+        return ids.compactMap { id in
+            var nameAddress = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName, mScope: kAudioObjectPropertyScopeGlobal, mElement: 0); var name: Unmanaged<CFString>?; var bytes = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+            guard AudioObjectGetPropertyData(id, &nameAddress, 0, nil, &bytes, &name) == noErr, let value = name?.takeRetainedValue() else { return nil }
+            let transport = uint(id, kAudioDevicePropertyTransportType) ?? 0
+            return AudioDevice(id: id, name: value as String, input: channelCount(id, scope: kAudioDevicePropertyScopeInput) > 0, output: channelCount(id, scope: kAudioDevicePropertyScopeOutput) > 0, builtIn: transport == kAudioDeviceTransportTypeBuiltIn, bluetooth: [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport), isDefaultInput: id == defaultInput, isDefaultOutput: id == defaultOutput)
+        }
+    }
+    static func muted(_ device: UInt32) -> Bool? { uint(device, kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput).map { $0 != 0 } }
+    static func setMute(_ device: UInt32, _ value: Bool) -> Bool {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput, mElement: 0); var settable = DarwinBoolean(false)
+        guard AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue else { return false }
+        var data: UInt32 = value ? 1 : 0
+        return AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &data) == noErr
+    }
+    static func outputState() -> AudioOutputState? {
+        guard let device = devices().first(where: { $0.isDefaultOutput }) else { return nil }
+        var rateAddress = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var rate: Double = 0, rateSize = UInt32(MemoryLayout<Double>.size)
+        let hasRate = AudioObjectGetPropertyData(device.id, &rateAddress, 0, nil, &rateSize, &rate) == noErr
+        var volumeAddress = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyVolumeScalar, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+        var volume: Float = 0, volumeSize = UInt32(MemoryLayout<Float>.size)
+        let hasVolume = AudioObjectGetPropertyData(device.id, &volumeAddress, 0, nil, &volumeSize, &volume) == noErr
+        return AudioOutputState(deviceID: device.id, name: device.name, sampleRate: hasRate ? rate : nil, volume: hasVolume ? volume : nil, muted: muted(device.id))
+    }
+}
+
+final class Recorder {
+    var capture: InputOnlyCapture?
+    var file: AVAudioFile?
+    var sourceURL: URL?
+    var startedAt: Date?
+    var onLevel: ((Double) -> Void)?
+    var onFailure: ((String) -> Void)?
+    var onSpeechBuffer: ((AVAudioPCMBuffer) -> Void)?
+    var onReady: (() -> Void)?
+    private var readySent = false
+    private var startupWatchdog: DispatchWorkItem?
+    private var lastLevel = Date.distantPast
+    private var mutedDevice: UInt32?
+    private let writeLock = NSLock()
+    private var writeFailed = false
+    var frames: AVAudioFramePosition = 0
+    var sampleRate: Double = 0
+    var diagnostics: AudioCaptureInfo?
+    func start(preferences: Preferences, directory: URL, id: String) throws {
+        guard capture == nil else { throw ZiError("已有录音任务正在运行。") }
+        let available = Hardware.devices().filter { $0.input }
+        let selected: AudioDevice?
+        if preferences.microphone != "auto" {
+            selected = available.first { String($0.id) == preferences.microphone }
+            guard selected != nil else { throw ZiError("选择的麦克风不可用，请重新选择设备。") }
+        } else { selected = preferences.preferBuiltIn ? available.first { $0.builtIn } ?? available.first { $0.isDefaultInput } : available.first { $0.isDefaultInput } }
+        guard let device = selected else { throw ZiError("没有可用的麦克风。") }
+        // Configure the selected device before initializing hardware. Creating an
+        // AVAudioEngine inputNode first can activate the system-default BT mic.
+        let outputBefore = Hardware.outputState()
+        let capture = try InputOnlyCapture(deviceID: device.id)
+        guard let format = capture.format, format.sampleRate > 0, format.channelCount > 0 else { throw ZiError("麦克风音频格式无效。") }
+        let url = directory.appendingPathComponent(id + ".caf")
+        let file = try AVAudioFile(forWriting: url, settings: format.settings)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        self.file = file; self.sourceURL = url; self.frames = 0; self.sampleRate = format.sampleRate; writeFailed = false; readySent = false
+        capture.onBuffer = { [weak self, weak capture] buffer in
+            guard let self, let capture, self.capture === capture else { return }
+            self.writeLock.lock(); defer { self.writeLock.unlock() }
+            guard let file = self.file, !self.writeFailed else { return }
+            do { try file.write(from: buffer); self.frames += AVAudioFramePosition(buffer.frameLength) }
+            catch { self.writeFailed = true; DispatchQueue.main.async { [weak self, weak capture] in guard let self, let capture, self.capture === capture else { return }; self.onFailure?("音频写入失败，请检查磁盘空间。") }; return }
+            self.onSpeechBuffer?(buffer)
+            if !self.readySent, buffer.frameLength > 0 {
+                self.readySent = true
+                DispatchQueue.main.async { [weak self, weak capture] in guard let self, let capture, self.capture === capture else { return }; self.startupWatchdog?.cancel(); self.startupWatchdog = nil; self.onReady?() }
+            }
+            let now = Date(); if now.timeIntervalSince(self.lastLevel) < 1.0 / 30 { return }; self.lastLevel = now
+            guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
+            var sum: Float = 0; for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
+            let rms = Double(sqrt(sum / Float(buffer.frameLength)))
+            DispatchQueue.main.async { [weak self, weak capture] in guard let self, let capture, self.capture === capture else { return }; self.onLevel?(min(1, rms * 8)) }
+        }
+        capture.onFailure = { [weak self, weak capture] status in DispatchQueue.main.async {
+            guard let self, let capture, self.capture === capture else { return }
+            self.onFailure?("麦克风采集失败（CoreAudio \(status)）。")
+        } }
+        self.capture = capture
+        do { try capture.start(); startedAt = Date() }
+        catch { capture.stop(); self.capture = nil; self.file = nil; throw error }
+        diagnostics = AudioCaptureInfo(inputDeviceID: device.id, inputName: device.name, bluetoothInput: device.bluetooth, sampleRate: format.sampleRate, channels: format.channelCount, outputBefore: outputBefore, outputDuring: Hardware.outputState(), outputAfter: nil)
+        let watchdog = DispatchWorkItem { [weak self, weak capture] in
+            guard let self, let capture, self.capture === capture else { return }
+            self.writeLock.lock(); let stalled = self.frames == 0; self.writeLock.unlock()
+            if stalled { self.onFailure?("麦克风未返回音频帧，请检查设备后重试。") }
+        }
+        startupWatchdog = watchdog; DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: watchdog)
+        if preferences.muteWhileRecording, let device = Hardware.devices().first(where: { $0.isDefaultOutput }), Hardware.muted(device.id) == false, Hardware.setMute(device.id, true) { mutedDevice = device.id }
+    }
+    func stop(onInputEnded: () -> Void = {}) throws -> (URL, Double) {
+        guard let capture, let source = sourceURL else { throw ZiError("没有正在进行的录音。") }
+        capture.stop(); self.capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
+        writeLock.lock(); self.file = nil; let failed = writeFailed; writeLock.unlock()
+        onInputEnded()
+        restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0)
+        guard !failed else { throw ZiError("录音未完整写入。") }
+        let duration = sampleRate > 0 ? Double(frames) / sampleRate : 0
+        guard duration >= 0.25 else { throw ZiError("录音过短，没有足够音频可供识别。") }
+        let output = source.deletingPathExtension().appendingPathExtension("wav")
+        try Self.convert(source: source, output: output)
+        return (output, duration)
+    }
+    func cancel() { capture?.stop(); capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil; writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0) }
+    func restoreMute() { if let id = mutedDevice, Hardware.muted(id) == true { _ = Hardware.setMute(id, false) }; mutedDevice = nil }
+    static func convert(source: URL, output: URL) throws {
+        let input = try AVAudioFile(forReading: source)
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false), let converter = AVAudioConverter(from: input.processingFormat, to: format) else { throw ZiError("无法转换音频格式。") }
+        let writer = try AVAudioFile(forWriting: output, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false])
+        guard let sourceBuffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 8192), let outputBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { throw ZiError("音频缓冲区不可用。") }
+        var finished = false
+        while !finished {
+            var error: NSError?
+            var readFailure: Error?
+            let status = converter.convert(to: outputBuffer, error: &error) { _, flag in
+                if input.framePosition >= input.length { flag.pointee = .endOfStream; return nil }
+                do { try input.read(into: sourceBuffer) } catch { readFailure = error; flag.pointee = .endOfStream; return nil }
+                if sourceBuffer.frameLength == 0 { flag.pointee = .endOfStream; return nil }
+                flag.pointee = .haveData; return sourceBuffer
+            }
+            if let readFailure { throw readFailure }
+            if let error { throw error }
+            if outputBuffer.frameLength > 0 { try writer.write(from: outputBuffer) }
+            switch status { case .endOfStream: finished = true; case .error: throw ZiError("音频转换失败。"); case .inputRanDry: break; default: break }
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: output.path)
+    }
+}

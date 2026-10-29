@@ -1,0 +1,57 @@
+import Foundation
+
+enum QwenASRModel {
+    static let name = "Qwen3-ASR-0.6B 8bit (MLX)"
+    static let repository = "mlx-community/Qwen3-ASR-0.6B-8bit"
+    static let revision = "89e96d92ba34aca20b3e29fb10cc284097d1219f"
+    static let protocolVersion = "qwen3-asr-mlx-0.6.3-v1"
+    static var support: URL { FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ZiVoice") }
+    static var directory: URL { support.appendingPathComponent("Models/Qwen3-ASR-0.6B-8bit") }
+    static var runtime: URL { support.appendingPathComponent("Runtimes/qwen3-asr") }
+    static var python: URL { runtime.appendingPathComponent("venv/bin/python") }
+    static var worker: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/qwen_asr_worker.py") }
+    static var config: ServiceConfig { ServiceConfig(provider:"qwen3",endpoint:directory.path,model:name) }
+    static func validate(_ config: ServiceConfig) throws -> URL {
+        guard config.provider == "qwen3", !config.allowRemote, URL(fileURLWithPath:config.endpoint).standardizedFileURL == directory.standardizedFileURL else { throw ZiError("请选择已校验的本机Qwen3-ASR-0.6B模型目录；不会自动下载或发送到云端。") }
+        guard !config.model.isEmpty, FileManager.default.isExecutableFile(atPath:python.path),
+              let bytes = (try? FileManager.default.attributesOfItem(atPath:directory.appendingPathComponent("model.safetensors").path)[.size]) as? NSNumber, bytes.int64Value == 1_006_229_426 else { throw ZiError("本机Qwen3语音识别模型或隔离环境不完整，请恢复已授权安装。") }
+        _ = try WhisperInput.validatedVAD()
+        // The private child verifies every pinned model file SHA, dependency
+        // version and offline policy before announcing readiness, off the UI thread.
+        return directory
+    }
+    static var available: Bool { (try? validate(config)) != nil }
+}
+
+extension ModelServices {
+    @MainActor func warmASR(_ config:ServiceConfig) {
+        if config.provider == "whisper" { warmWhisper(config); return }
+        guard config.provider == "qwen3", let model = try? QwenASRModel.validate(config) else { return }
+        if qwenASRRuntime == nil { qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3); qwenASRRuntime?.onChange = { [weak self] in self?.onASRStateChange?() } }
+        qwenASRRuntime?.warm(model:model)
+    }
+    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String) async throws -> RecognitionOutput {
+        let started = Date(), model = try QwenASRModel.validate(config)
+        let (pcm,signal) = try await Task.detached(priority:.userInitiated) { try WhisperInput.pcm(url) }.value
+        try Task.checkCancellation()
+        guard (signal["peak"] ?? 0) > 0 else { throw NoSpeechDetected() }
+        if qwenASRRuntime == nil { qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3); qwenASRRuntime?.onChange = { [weak self] in self?.onASRStateChange?() } }
+        guard let runtime = qwenASRRuntime else { throw ZiError("无法准备本机Qwen3语音识别。") }
+        let request = UUID(); qwenASRRequestID = request
+        defer { if qwenASRRequestID == request { qwenASRRequestID = nil } }
+        let language: UInt32 = locale.hasPrefix("zh") ? 1 : locale.hasPrefix("ja") ? 2 : locale.hasPrefix("en") ? 3 : 0
+        let reply = try await withTaskCancellationHandler(operation: {
+            try await runtime.transcribe(pcm:pcm,language:language,model:model)
+        }, onCancel: { Task { @MainActor in if self.qwenASRRequestID == request { runtime.stop() } } })
+        try Task.checkCancellation()
+        if reply["status"] as? String == "no_speech" { throw NoSpeechDetected() }
+        if reply["code"] as? String == "truncated" { throw ZiError("本机语音识别未完整生成文字，录音已保留，本次没有自动输入。请分段重试。") }
+        guard reply["status"] as? String == "ok", let raw = reply["text"] as? String else { throw ZiError("本机Qwen3语音识别失败，未自动更换引擎或联网。") }
+        let text = raw.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !text.isEmpty else { throw NoSpeechDetected() }
+        let normalized = AmountNormalization.normalize(text)
+        var run = ModelRun(provider:"qwen3",endpoint:model.path,configuredModel:config.model,requestedModel:QwenASRModel.repository + "@" + QwenASRModel.revision,reportedModel:reply["modelType"] as? String,status:"success",elapsedMs:Int(Date().timeIntervalSince(started)*1000),transport:"owned-private-pipe/MLX")
+        run.inferenceMs = reply["inferenceMs"] as? Int; run.audioSignal = signal; run.recognitionProfile = "qwen3-asr-0.6b-8bit-silero-vad-v1"
+        return RecognitionOutput(text:normalized,run:run,sourceText:normalized == text ? nil : text)
+    }
+}
