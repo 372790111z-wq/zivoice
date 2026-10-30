@@ -1,0 +1,27 @@
+{
+  "checksum": 4121000,
+  "results": [
+    {
+      "averageMicroseconds": 1.3619661331176758,
+      "extraRangeQueries": 0,
+      "fixture": "empty",
+      "iterations": 1000,
+      "utf16": 0
+    },
+    {
+      "averageMicroseconds": 2.8940439224243164,
+      "extraRangeQueries": 0,
+      "fixture": "short",
+      "iterations": 1000,
+      "utf16": 19
+    },
+    {
+      "averageMicroseconds": 50.14503002166748,
+      "extraRangeQueries": 0,
+      "fixture": "long",
+      "iterations": 1000,
+      "utf16": 4096
+    }
+  ],
+  "scope": "CPU-only actual resolver/expected-value benchmark on generated public text; excludes AX IPC and real app latency"
+}

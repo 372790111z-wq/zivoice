@@ -1,35 +1,23 @@
-# ZiVoice 交接：2026-10-29 收工
+# ZiVoice 交接：2026-10-30 首句回读续测
 
-用户安排明天继续测试。当前已在本机切换215项检查版，保留203旧包。**重启后的首句机器回读尚未真人验收，不能视为问题已解决。**
+当前本机为246项检查/72项输入专项版。**一次重启后的真人首句完整链路及机器核验已通过，总1380ms。**
 
-## 当前实现与证据
+215今日重启首句原始/整理文字完全准确，用户确认原样自动输入、音乐和提示条正常；ASR600ms、完整本机整理766ms、输入351ms、停止后总1778ms。音频清理已核对。机器仍未确认：前值/声明数1、光标0，后全文31字与插入完全相同、光标31，预期却32。具体前字符未被215记录，不可断言它就是LF。
 
-- ASR：本机Qwen3-ASR-0.6B 8bit（MLX社区转换）；完整整理：本机Qwen2.5-1.5B-Instruct Q4_K_M。215未改识别/整理/音频/HUD代码。
-- 上一轮203：两句时间、金额、否定和前导零准确，用户确认两句自动输入、AirPods音乐/HUD正常。普通第二句停止后836ms。首句机器仍unexpected_value_change，用户确认实际自动输入；此区别保留。
-- 215只改输入快照/验证及专项测试。核对AXValue、字符数和独立文本范围，只在自洽时规范化；保持严格焦点、一次粘贴、原有限回读与取消。新readback只存长度/状态，不存输入框正文或正文哈希。占位符差异是待验证假设，不是已确定根因。
-- 215应用自检及41项输入专项通过，审查完成；模型预加载和原麦克风/辅助功能/输入监控权限已在本机观察有效。实际真人结果仍pending。
-- 原长录音会话已cancelled，退出时按既有策略清理；没有将其录音或正文纳入仓库。
+246仅改输入快照/核验/专项测试。只在多行角色、单LF、声明数1、零选区、独立完整范围同为LF全部成立时，支持交付后整篇严格等于本次插入且光标在末尾的精确转换，reason为readback_empty_line_normalized。普通readback_matched不变；不能证明时继续unconfirmed，拒绝真实正文/空格/零宽字符被误丢弃，不重复输入，不放宽焦点。模型、完整整理、音频与HUD代码逐字保留。详见[本轮实施](implementation/empty-line-readback-20261030.md)。
 
-可携带检查证据见 [validation/20261029](validation/20261029/README.md)。详见 [首句回读实施记录](implementation/first-readback-20261029.md)。原PRD [requirements/zivoice-prd-v0.1.md](requirements/zivoice-prd-v0.1.md)，标注20261026，14份全文一致。之前各实施记录为历史证据，不代表当前验收全部通过。
+## 246真人首句已通过
 
-## 明天第一步
+准备基线后的唯一新记录8AFCFF05-8FD7-4397-B216-065A3832BBBA：原始/最终测试句完全准确，原Codex目标机器inserted/readback_empty_line_normalized。前singleLF、emptyLineProven、独立范围状态均1；后全文31字与插入严格相同，光标31/0、same_element，实证本次空行表示转换。ASR746ms、完整整理473ms、输入90ms，停止后总1380ms，音频已清理。用户回传了同一测试句；音乐/HUD上一轮215确认正常，本轮246未单独再次询问，代码未改。可携带实测见[human-first-input.json](validation/20261030/human-first-input.json)，完整本机证据在build/first-readback-20261030/human-246-first.json；详见本轮实施记录末节。
 
-1. 先核对实际当前checkout、构建、配置和应用是否仍为215对应源码；不要直接复用另一设备的权限或运行状态。
-2. 在本机正常退出并重新启动ZiVoice；等本机ASR和完整整理都就绪，保持额外识别对照关闭。用户亲自点击Codex空白输入框，用Cmd+Shift+D开始/结束，只录第一句：
+这一场景完成，无需再次重复同句测试或重编译。未来若用户继续反馈新问题，先核对具体构建/记录，不把本次单样本推成普遍准确率或所有应用通过。不可操作Codex自身UI；相关真实输入仍由用户实体快捷键触发产品原路径。恢复测试任务时核对是否存在活动录音再重启。
 
-   明天中午十二点十五分开会，预算是一千零八元零六分，请不要转账。
+## 本机与恢复边界
 
-3. 等文字出现，不按Enter发送。由用户反馈自动输入；读取本次记录的rawText/finalText、asrRun/textRun、deliveryRun.readback、deliveryRun.reason和各阶段耗时，并检查成功音频清理。机器readback_matched与用户确认分开记录。
-4. 若仍未确认，先用整数readback字段定位表示差异；不要延时碰运气、宽松contains/trim、复制输入框正文、重复粘贴或伪造inserted。没有实证前不说修复完成。
+项目/应用为/Users/muyz/Projects/zivoice与build/ZiVoice.app。215恢复包build/previous/ZiVoice-before-empty-line-20261030.app，另有build/first-readback-20261030/replaced215.app；更早203恢复包保留。正常退出、保留当前包后恢复，配置无须改变。
 
-## 本机运行与恢复边界
+ASR为本机Qwen3-ASR-0.6B 8bit MLX；普通口述保留完整本机Qwen2.5-1.5B-Instruct Q4_K_M整理；其他模式原智谱配置不变。无新增依赖、云上传或权限变化。固定Zilan Local Development Code Signing身份相同；只验证原机macOS27.0.1，另一设备需独立核对运行库、模型、签名和权限。
 
-原机器项目：`/Users/muyz/Projects/zivoice`；应用：`build/ZiVoice.app`。原203恢复包：`build/previous/ZiVoice-before-first-readback-20261029.app`；215切换/状态元数据在`build/first-readback-20261029/`。这些构建与本机运行证据故意不上传。
+原PRD及20261026标注不变，14份全文一致。246自动检查/签名/启动及本次真人首次录入机器核验已验证；仅代表所述单次场景。可携带本轮246自动/真人测试和审查见[20261030](validation/20261030/README.md)；[20261029](validation/20261029/README.md)保留215历史快照，本机完整证据仍在build/first-readback-20261030。
 
-本机模型、独立Python运行库、llama.cpp/whisper.cpp、签名证书私钥、系统权限、API Key与应用数据均不在GitHub。另一设备clone源码不等于可直接启动；须先核对Swift/SDK及动态库平台、准备对应依赖/模型和本机签名，并由用户处理系统授权。当前只验证原机器macOS27.0.1；不承诺macOS14兼容。不要为了安装或授权擅自扩大范围。
-
-固定开发签名为原机器已有的Zilan Local Development Code Signing；其他设备不一定具备该身份。按README构建前先确认可用签名；不要自动创建证书、安装依赖或改信任。
-
-## 同步范围
-
-GitHub为私有源码/需求/自动检查证据同步，不是公开发布或安装包交付。build、模型、录音、历史、密钥、研究提取物、Typeless第三方代码/二进制和机器缓存留在本机。没有将私人业务口述导出到仓库。
+本次授权同步到GitHub私有仓库372790111z-wq/zivoice的main，包含246源码、可携带测试证据和本交接；实际提交编号以包含本文件的Git提交为准，历史基线为e35bebf。模型、运行库、录音、历史、密钥、构建和Typeless研究提取物仍排除在仓库外。

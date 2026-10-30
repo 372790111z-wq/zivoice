@@ -9,6 +9,7 @@ import AppKit
     var state = EditorSnapshot(value:"",selection:NSRange(location:0,length:0))
     var axCalls = 0, pasteCalls = 0, restoreCalls = 0, capabilityReads = 0
     var pasteFailure: String?, changeBeforeFailedPaste = false
+    var pasteResult: EditorSnapshot?
     var intermediateSnapshots: [EditorSnapshot] = []
     var postAttemptReads = 0, loseFocusAfterReads: Int?
     var snapshotTransform: ((EditorSnapshot)->EditorSnapshot)?
@@ -33,7 +34,7 @@ import AppKit
     func beginPaste(_ text: String) -> PasteAttempt {
         pasteCalls += 1
         if let pasteFailure { if changeBeforeFailedPaste { state.value = "concurrent user edit" }; return .notPosted(pasteFailure) }
-        if pasteChangesValue { apply(text) }; return .posted
+        if let pasteResult { state = pasteResult } else if pasteChangesValue { apply(text) }; return .posted
     }
     func finishPaste(confirmed: Bool) { restoreCalls += 1 }
 }
@@ -60,6 +61,69 @@ import AppKit
     var rangeReads = 0
     let ordinarySnapshot = EditorSnapshot.resolve(value:"正文",selection:NSRange(location:2,length:0),characters:2,placeholder:"提示",readRange:{ _ in rangeReads += 1; return nil })
     try check(ordinarySnapshot.verifiable && ordinarySnapshot.value == "正文" && rangeReads == 0,"consistent-ax-value-does-not-add-an-extra-range-query")
+    var lineRangeReads = 0
+    let blankLine = EditorSnapshot.resolve(value:"\n",selection:NSRange(location:0,length:0),characters:1,placeholder:nil,multilineEditor:true,readRange:{ range in
+        lineRangeReads += 1; return range == NSRange(location:0,length:1) ? "\n" : nil
+    })
+    try check(blankLine.value == "\n" && blankLine.emptyLineProven && lineRangeReads == 1,"multiline-empty-line-proof-retains-raw-lf-and-requires-one-independent-complete-range")
+    let singleLine = EditorSnapshot.resolve(value:"\n",selection:NSRange(location:0,length:0),characters:1,placeholder:nil,readRange:{ _ in lineRangeReads += 1; return "\n" })
+    try check(!singleLine.emptyLineProven && lineRangeReads == 1,"single-line-control-is-not-an-eligible-multiline-paragraph-and-adds-no-range-query")
+    for (name,rangeValue) in [("unsupported",nil as String?),("empty",""),("different","x")] {
+        let s = EditorSnapshot.resolve(value:"\n",selection:NSRange(location:0,length:0),characters:1,placeholder:nil,multilineEditor:true,readRange:{ _ in rangeValue })
+        try check(!s.emptyLineProven,"multiline-empty-line-rejects-"+name+"-independent-range-proof")
+    }
+    let uncountedLine = EditorSnapshot.resolve(value:"\n",selection:NSRange(location:0,length:0),characters:nil,placeholder:nil,multilineEditor:true,readRange:{ _ in "\n" })
+    try check(!uncountedLine.emptyLineProven,"missing-character-count-cannot-prove-an-empty-multiline-line")
+    for selection in [NSRange(location:1,length:0),NSRange(location:0,length:1)] {
+        let s = EditorSnapshot.resolve(value:"\n",selection:selection,characters:1,placeholder:nil,multilineEditor:true,readRange:{ _ in lineRangeReads += 1; return "\n" })
+        try check(!s.emptyLineProven && lineRangeReads == 1,"empty-line-proof-requires-unselected-caret-at-zero-"+String(selection.location)+"-"+String(selection.length))
+    }
+    for (name,body) in [("space"," "),("tab","\t"),("zero-width","\u{200B}"),("object","\u{FFFC}"),("carriage-return","\r"),("double-line","\n\n"),("real-draft","\n正文")] {
+        let s = EditorSnapshot.resolve(value:body,selection:NSRange(location:0,length:0),characters:body.utf16.count,placeholder:nil,multilineEditor:true,readRange:{ _ in lineRangeReads += 1; return body })
+        try check(!s.emptyLineProven && s.value == body && lineRangeReads == 1,"empty-line-proof-never-normalizes-"+name)
+    }
+    func lineEditor(_ body:String = "\n",multiline:Bool = true) -> FixtureEditor {
+        let e = FixtureEditor(); e.prefersPaste = true
+        e.state = EditorSnapshot(value:body,selection:NSRange(location:0,length:0))
+        e.snapshotTransform = { state in
+            let value = state.value ?? ""
+            return EditorSnapshot.resolve(value:state.value,selection:state.selection,characters:value.utf16.count,placeholder:nil,multilineEditor:multiline,readRange:{ range in
+                guard EditorSnapshot.validSelection(range,in:value), let r = Range(range,in:value) else { return nil }; return String(value[r])
+            })
+        }
+        return e
+    }
+    let firstLine = lineEditor(); firstLine.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
+    let firstLineResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:firstLine)
+    try check(firstLineResult.status == "inserted" && firstLineResult.reason == "readback_empty_line_normalized" && firstLineResult.readback?["before_emptyLineProven"] == 1 && firstLine.pasteCalls == 1 && firstLine.axCalls == 0 && firstLine.postAttemptReads == 1,"proven-first-multiline-empty-line-transition-confirms-exact-full-text-and-caret-with-one-paste")
+    let preservedLine = lineEditor()
+    let preservedLineResult = try await TextDelivery.deliver("正文",replacingSelection:false,to:preservedLine)
+    try check(preservedLineResult.status == "inserted" && preservedLineResult.reason == "readback_matched" && preservedLine.state.value == "正文\n","editor-preserving-the-blank-line-still-uses-original-exact-expected-value")
+    for (name,value,caret) in [("partial","首次",2),("extra","首次正文多",5),("wrong-caret","首次正文",0),("unchanged","\n",0)] {
+        let e = lineEditor(); e.pasteResult = EditorSnapshot(value:value,selection:NSRange(location:caret,length:0))
+        let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
+        try check(r.status == "unconfirmed" && e.pasteCalls == 1 && e.axCalls == 0,"empty-line-transition-rejects-"+name+"-without-repeating-input")
+    }
+    for (name,body,multiline) in [("real-character","x",true),("space"," ",true),("single-line-control","\n",false),("draft-after-newline","\n正文",true)] {
+        let e = lineEditor(body,multiline:multiline); e.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
+        let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
+        try check(r.status == "unconfirmed" && e.pasteCalls == 1,"full-result-equality-cannot-hide-discarded-"+name)
+    }
+    var fullLine = firstLine.snapshot(); fullLine.evidence["characters"] = -1
+    try check(!TextDelivery.verifiedEmptyLine(before:blankLine,after:fullLine,text:"首次正文"),"empty-line-transition-requires-consistent-after-character-count")
+    fullLine = firstLine.snapshot(); fullLine.verifiable = false
+    try check(!TextDelivery.verifiedEmptyLine(before:blankLine,after:fullLine,text:"首次正文"),"empty-line-transition-never-confirms-contradictory-after-snapshot")
+    try check(!TextDelivery.verifiedEmptyLine(before:blankLine,after:blankLine,text:"\n"),"unchanged-line-is-not-insertion-evidence")
+    let movedLine = lineEditor(); movedLine.loseFocusAfterAttempt = true; movedLine.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
+    let movedLineResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:movedLine)
+    try check(movedLineResult.status == "unconfirmed" && movedLineResult.reason == "focus_changed_after_attempt" && movedLine.pasteCalls == 1,"empty-line-proof-never-relaxes-foreground-focus-verification")
+    let lineEvidenceJSON = String(decoding:try JSONEncoder().encode(firstLineResult),as:UTF8.self)
+    try check(!lineEvidenceJSON.contains("首次正文") && firstLineResult.readback?["before_singleLF"] == 1 && firstLineResult.readback?["afterEqualsInserted"] == 1,"empty-line-diagnostics-store-only-enum-count-and-boolean-evidence")
+    let unprovenLine = FixtureEditor(); unprovenLine.prefersPaste = true
+    unprovenLine.state = EditorSnapshot(value:"\n",selection:NSRange(location:0,length:0))
+    unprovenLine.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
+    let unprovenLineResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:unprovenLine)
+    try check(unprovenLineResult.status == "unconfirmed" && unprovenLine.pasteCalls == 1,"one-character-difference-and-exact-output-alone-do-not-prove-empty-line-normalization")
     let emptyHint = EditorSnapshot.resolve(value:"说点什么",selection:NSRange(location:0,length:0),characters:0,placeholder:"说点什么",readRange:{ $0 == NSRange(location:0,length:0) ? "" : nil })
     try check(emptyHint.value == "" && emptyHint.verifiable && emptyHint.evidence["source"] == 3,"declared-empty-placeholder-can-be-read-as-an-empty-editable-range")
     let literalHint = EditorSnapshot.resolve(value:"说点什么",selection:NSRange(location:4,length:0),characters:4,placeholder:"说点什么",readRange:{ _ in rangeReads += 1; return nil })

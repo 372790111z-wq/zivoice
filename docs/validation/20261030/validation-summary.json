@@ -1,0 +1,20 @@
+{
+  "checks": 246,
+  "inputChecks": 72,
+  "sameDesignatedRequirement": true,
+  "allOriginalWorkerAndWebResourcesPreserved": true,
+  "ASRRefinementAudioHUDSourcesUnchanged": true,
+  "prdFullContentCopiesVerified": 14,
+  "candidateSHA256": "3420f24202cccf556cce4a8cf51e0f1d75dc1a3914b9593661e9eaed5fc67789",
+  "firstMachineReadbackConfirmed": true,
+  "postStopElapsedMs": 1380,
+  "inputMs": 90,
+  "successfulAudioRemoved": true,
+  "humanEvidence": "human-first-input.json",
+  "limitations": [
+    "Single human test on original macOS27.0.1 machine.",
+    "CPU performance excludes AX IPC and full dictation latency.",
+    "Music/HUD subjectively confirmed in preceding215 run, not separately reconfirmed for246.",
+    "Models, runtime, signing identity, permissions and API keys are not portable source artifacts."
+  ]
+}

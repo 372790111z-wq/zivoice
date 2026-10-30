@@ -4,8 +4,9 @@ struct EditorSnapshot: Equatable {
     var value: String?
     var selection: NSRange?
     var verifiable = true
+    var emptyLineProven = false
     var evidence: [String:Int] = [:]
-    static func == (lhs:Self,rhs:Self) -> Bool { lhs.value == rhs.value && lhs.selection == rhs.selection && lhs.verifiable == rhs.verifiable }
+    static func == (lhs:Self,rhs:Self) -> Bool { lhs.value == rhs.value && lhs.selection == rhs.selection && lhs.verifiable == rhs.verifiable && lhs.emptyLineProven == rhs.emptyLineProven }
     static func validSelection(_ range:NSRange,in value:String) -> Bool {
         guard range.location >= 0, range.length >= 0, range.location <= value.utf16.count,
               range.length <= value.utf16.count-range.location, Range(range,in:value) != nil else { return false }
@@ -17,9 +18,9 @@ struct EditorSnapshot: Equatable {
     }
     // AXValue can be a display representation. Only use an independently read,
     // complete text range when it agrees with the declared character count.
-    static func resolve(value:String?,selection:NSRange?,characters:Int?,placeholder:String?,readRange:(NSRange)->String?) -> Self {
+    static func resolve(value:String?,selection:NSRange?,characters:Int?,placeholder:String?,multilineEditor:Bool = false,readRange:(NSRange)->String?) -> Self {
         var result = Self(value:value,selection:selection)
-        result.evidence = ["rawUTF16":value?.utf16.count ?? -1,"characters":characters ?? -1,"source":1,"placeholderEqualsValue":value != nil && placeholder != nil && value == placeholder ? 1 : 0]
+        result.evidence = ["rawUTF16":value?.utf16.count ?? -1,"characters":characters ?? -1,"source":1,"placeholderEqualsValue":value != nil && placeholder != nil && value == placeholder ? 1 : 0,"singleLF":value == "\n" ? 1 : 0,"multilineEditor":multilineEditor ? 1 : 0,"emptyLineProven":0,"emptyLineRangeStatus":0]
         guard let count = characters else { return result }
         guard count >= 0, count <= 1_048_576, let selection, selection.location >= 0, selection.length >= 0,
               selection.location <= count, selection.length <= count-selection.location else {
@@ -27,6 +28,15 @@ struct EditorSnapshot: Equatable {
         }
         if let value, value.utf16.count == count {
             result.verifiable = validSelection(selection,in:value)
+            // A blank multiline editing paragraph can expose one LF which the
+            // editor consumes when its first real text arrives. Preserve that
+            // raw value; prove this narrow representation with an independent
+            // complete range, rather than trimming arbitrary whitespace.
+            if multilineEditor, value == "\n", count == 1, selection == NSRange(location:0,length:0) {
+                let full = readRange(NSRange(location:0,length:1))
+                result.evidence["emptyLineRangeStatus"] = full == nil ? 2 : full == "\n" ? 1 : 3
+                if full == "\n" { result.emptyLineProven = true; result.evidence["emptyLineProven"] = 1 }
+            }
             return result
         }
         // A zero-length range alone proves nothing. A nonempty AXValue is only
@@ -90,6 +100,17 @@ enum PasteAttempt { case posted, notPosted(String) }
               caret != range else { return false }
         return endpoint.text(in: NSRange(location:range.location,length:text.utf16.count)) == text
     }
+    static func verifiedEmptyLine(before:EditorSnapshot,after:EditorSnapshot,text:String) -> Bool {
+        // This is a separate, exact transition, not a relaxed expected-value
+        // match: the entire post-edit document must be this insertion, with its
+        // declared count and caret both matching. Never discard real draft text.
+        !text.isEmpty && before.verifiable && after.verifiable && before.emptyLineProven &&
+        before.value == "\n" && before.selection == NSRange(location:0,length:0) &&
+        before.evidence["characters"] == 1 && before.evidence["multilineEditor"] == 1 &&
+        after.value == text && after.value != before.value &&
+        after.evidence["characters"] == text.utf16.count &&
+        after.selection == NSRange(location:text.utf16.count,length:0)
+    }
     static func deliver(_ text: String, replacingSelection: Bool, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
         try Task.checkCancellation()
         guard !text.isEmpty else { return TextDeliveryResult(status:"card",method:"none",reason:"empty_text") }
@@ -152,6 +173,9 @@ enum PasteAttempt { case posted, notPosted(String) }
             let after = endpoint.snapshot()
             lastAfter = after
             if verified(before:before,after:after,text:text,endpoint:endpoint) { readbackConfirmed = true; return result("inserted","readback_matched") }
+            if method == "native_paste", !replacingSelection, verifiedEmptyLine(before:before,after:after,text:text) {
+                readbackConfirmed = true; return result("inserted","readback_empty_line_normalized")
+            }
             // Rich editors can expose an intermediate accessibility value while
             // consuming a posted paste. Observe within the existing readback
             // window, without another edit, and require the same exact match.

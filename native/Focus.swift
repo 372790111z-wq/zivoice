@@ -95,7 +95,7 @@ import ApplicationServices
             return Int(double)
         }
         if status == .notImplemented {
-            return EditorSnapshot.resolve(value:string(Self.attribute(element,kAXValueAttribute)),selection:Self.range(element),characters:count(Self.attribute(element,kAXNumberOfCharactersAttribute)),placeholder:string(Self.attribute(element,kAXPlaceholderValueAttribute)),readRange:parameterizedText)
+            return EditorSnapshot.resolve(value:string(Self.attribute(element,kAXValueAttribute)),selection:Self.range(element),characters:count(Self.attribute(element,kAXNumberOfCharactersAttribute)),placeholder:string(Self.attribute(element,kAXPlaceholderValueAttribute)),multilineEditor:role == "AXTextArea",readRange:parameterizedText)
         }
         guard status == .success, let array = values as? [Any], array.count == 4 else { return EditorSnapshot(value:nil,selection:nil) }
         var selection: NSRange?
@@ -104,7 +104,7 @@ import ApplicationServices
             var range = CFRange()
             if AXValueGetValue(unsafeBitCast(raw,to:AXValue.self),.cfRange,&range), range.location >= 0, range.length >= 0 { selection = NSRange(location:range.location,length:range.length) }
         }
-        return EditorSnapshot.resolve(value:string(array[0]),selection:selection,characters:count(array[2]),placeholder:string(array[3]),readRange:parameterizedText)
+        return EditorSnapshot.resolve(value:string(array[0]),selection:selection,characters:count(array[2]),placeholder:string(array[3]),multilineEditor:role == "AXTextArea",readRange:parameterizedText)
     }
     private func parameterizedText(_ range:NSRange) -> String? {
         let started = Date(); defer { addTiming("rangeQueryMs",since:started) }
