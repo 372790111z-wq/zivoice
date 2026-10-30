@@ -1,0 +1,31 @@
+{
+  "scope": "Portable installation implementation tested on original M5/32GB/macOS27.0.1; intended target M4/16GB and M6/32GB macOS27 require on-device acceptance",
+  "installerChecks": 34,
+  "applicationChecks": 246,
+  "fresh39WheelEnvironment": "reconstructed and pip check passed",
+  "modelAssets": 11,
+  "modelBytes": 2128977068,
+  "modelPreparation": "Imported from verified original local cache, all11 hashes checked; actual HTTPS ASR-config and VAD downloads also checked",
+  "staticNativeBuilds": [
+    "whisper.cpp1.9.1",
+    "llama.cpp0.6.0"
+  ],
+  "systemDynamicDependenciesOnly": true,
+  "nativeAndWebBuildManifestMatched": true,
+  "freshASRWarmAndSilencePassed": true,
+  "fullLocalRefinementPassed": true,
+  "repeatInstallResourceCountUnchanged": 16,
+  "readOnlyCheckCreatesNoDataRoot": true,
+  "active246AppUnchanged": true,
+  "candidateSHA256": "e33b138cbebf006fc13a8ff43ee52bdefbc556405e3c0e1618ec7a95dcf53960",
+  "targetAcceptance": [
+    {
+      "machine": "M4/16GB/macOS27",
+      "status": "pending-on-device"
+    },
+    {
+      "machine": "M6/32GB/macOS27",
+      "status": "pending-on-device"
+    }
+  ]
+}

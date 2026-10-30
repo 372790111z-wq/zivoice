@@ -41,7 +41,11 @@ int main(int argc, char **argv) {
     if (parent <= 1 || getppid() != parent || std::string(whisper_version()) != "1.9.1") return 2;
     std::thread([parent] { while (getppid() == parent) std::this_thread::sleep_for(std::chrono::milliseconds(250)); _exit(0); }).detach();
     whisper_log_set([](ggml_log_level, const char *, void *) {}, nullptr);
+#ifndef ZIVOICE_STATIC_BACKENDS
+    // Legacy developer builds use the existing Homebrew dynamic backends.
+    // Portable builds link CPU/Metal backends and embed their Metal library.
     ggml_backend_load_all_from_path("/opt/homebrew/opt/ggml/libexec");
+#endif
     const bool vad_only = std::string(argv[2]) == "--vad-only";
     auto cp = whisper_context_default_params(); cp.use_gpu = true; cp.flash_attn = true;
     auto *ctx = vad_only ? nullptr : whisper_init_from_file_with_params(argv[2], cp);

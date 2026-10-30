@@ -29,7 +29,10 @@ enum WhisperInput {
 }
 
 extension ModelServices {
-    static var whisperExecutable: URL { URL(fileURLWithPath: "/opt/homebrew/bin/whisper-cli") }
+    static var whisperExecutable: URL {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/whisper-cli")
+        return FileManager.default.isExecutableFile(atPath:bundled.path) ? bundled : URL(fileURLWithPath:"/opt/homebrew/bin/whisper-cli")
+    }
     static func validateWhisper(_ config: ServiceConfig) throws -> URL {
         guard FileManager.default.isExecutableFile(atPath: whisperExecutable.path) else { throw ZiError("本机 whisper-cli 不可用；应用不会自动安装。") }
         guard config.endpoint.hasPrefix("/"), !config.endpoint.contains("\n") else { throw ZiError("请选择完整的本地 GGML 模型文件路径。") }

@@ -7,7 +7,13 @@ enum LocalTextModel {
     static let alias = "zivoice-qwen2.5-1.5b-q4km"
     static let bytes: UInt64 = 1_117_320_736
     static let sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
-    static let runtime = URL(fileURLWithPath: "/opt/homebrew/bin/llama-server")
+    static var runtime: URL {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/llama-server")
+        if FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }
+        // Preserve the existing development installation; new packages include
+        // their pinned server and do not use a global Homebrew version.
+        return URL(fileURLWithPath: "/opt/homebrew/bin/llama-server")
+    }
     static var file: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ZiVoice/Models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
     static var available: Bool {
         FileManager.default.isExecutableFile(atPath: runtime.path) && ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value == bytes)

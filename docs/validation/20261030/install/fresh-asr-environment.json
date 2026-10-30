@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "freshVenv": true,
+  "staticBundledVAD": true,
+  "readyProtocol": "qwen3-asr-mlx-0.6.3-v1",
+  "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+  "generatedDigitalSilence": "no_speech",
+  "warmAndSilenceMs": 1943,
+  "scope": "Real worker from newly reconstructed39-wheel environment with read-only original fixed model files on M5/macOS27.0.1. Separate11-file import/hash checks validate staged copies. HOME preserved; no microphone, transcript, app state or target UI."
+}

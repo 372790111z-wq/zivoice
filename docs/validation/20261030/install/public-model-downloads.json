@@ -1,0 +1,18 @@
+{
+  "passed": true,
+  "scope": "Actual pinned HTTPS downloads of ASR config and Silero VAD; full11-file set additionally imported from verified local cache and checked",
+  "assets": [
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/config.json",
+      "status": "downloaded",
+      "bytes": 7187,
+      "sha256": "5d104a945fed08728ab010f12bf3ce5ab4d0794bba276d81bff5bd83ae9d2be0"
+    },
+    {
+      "path": "ggml-silero-v6.2.0.bin",
+      "status": "downloaded",
+      "bytes": 885098,
+      "sha256": "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987"
+    }
+  ]
+}

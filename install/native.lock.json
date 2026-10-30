@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "buildContract": 1,
+  "sources": {
+    "whisper": {
+      "path": "whisper-1.9.1.tar.gz",
+      "revision": "f049fff95a089aa9969deb009cdd4892b3e74916",
+      "url": "https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/f049fff95a089aa9969deb009cdd4892b3e74916",
+      "bytes": 9016232,
+      "sha256": "279af4ce60dbf397362868f3bacc75b56a4332ac2541cae155070093f6aaf0e3"
+    },
+    "llama": {
+      "path": "llama-0.6.0.tar.gz",
+      "revision": "d81235049384534c167caea52b85a694f6103d14",
+      "url": "https://codeload.github.com/ggml-org/llama.cpp/tar.gz/d81235049384534c167caea52b85a694f6103d14",
+      "bytes": 37887730,
+      "sha256": "6b58785f0a82898f4c3442417ff962e2d4b231b1bee5d033902ad90b27901e14"
+    }
+  },
+  "whisperCMake": [
+    "-DGGML_METAL=ON",
+    "-DGGML_ACCELERATE=ON"
+  ],
+  "llamaCMake": [
+    "-DBUILD_SHARED_LIBS=OFF",
+    "-DGGML_BACKEND_DL=OFF",
+    "-DGGML_NATIVE=OFF",
+    "-DGGML_OPENMP=OFF",
+    "-DGGML_METAL=ON",
+    "-DGGML_METAL_EMBED_LIBRARY=ON",
+    "-DGGML_ACCELERATE=ON",
+    "-DLLAMA_BUILD_TESTS=OFF",
+    "-DLLAMA_BUILD_TOOLS=ON",
+    "-DLLAMA_BUILD_UI=OFF",
+    "-DLLAMA_USE_PREBUILT_UI=OFF",
+    "-DLLAMA_OPENSSL=OFF",
+    "-DLLAMA_USE_SYSTEM_GGML=OFF",
+    "-DLLAMA_BUILD_IS_DEV=OFF"
+  ]
+}

@@ -474,5 +474,26 @@
     "successfulAudioRemoved": true,
     "musicHUDCurrent246SeparatelyConfirmed": false,
     "musicHUDPrior215Confirmed": true
+  },
+  "artifacts_scope": "Frozen active246 build artifacts; newer portable-install candidate and installer sources are recorded separately.",
+  "portable_install_revision": {
+    "report": "docs/implementation/portable-install-20261030.md",
+    "guide": "docs/INSTALL-MAC.md",
+    "validation": "docs/validation/20261030/install/summary.json",
+    "review": "docs/validation/20261030/install/adversarial-review.md",
+    "installerChecks": 34,
+    "applicationChecks": 246,
+    "candidateSHA256": "e33b138cbebf006fc13a8ff43ee52bdefbc556405e3c0e1618ec7a95dcf53960",
+    "candidate": "build/portable-install-20261030/candidate/ZiVoice.app",
+    "active246Replaced": false,
+    "privateRuntimeBuilds": true,
+    "pinnedPythonWheels": 39,
+    "pinnedModelFiles": 11,
+    "intendedTargets": [
+      "M4/16GB/macOS27",
+      "M6/32GB/macOS27"
+    ],
+    "targetPhysicalAcceptance": "pending-on-device; original M5 isolated setup validation passed",
+    "productionPreferencesOrHistoryOrCredentialsChanged": false
   }
 }

@@ -5,6 +5,12 @@ if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--local-text-h
         guard let parent = Int32(CommandLine.arguments[2]), let port = Int(CommandLine.arguments[3]) else { throw ZiError("无效的模型进程参数。") }
         try runLocalTextHost(parent: parent, port: port)
     } catch { exit(1) }
+} else if CommandLine.arguments.contains("--local-install-check") {
+    Task { @MainActor in
+        do { try await runLocalInstallCheck(); exit(0) }
+        catch { fputs("Local install check failed: \(error.localizedDescription)\n",stderr); exit(1) }
+    }
+    RunLoop.main.run()
 } else if CommandLine.arguments.contains("--public-cloud-asr-probe") {
     Task { @MainActor in
         do { try await runPublicCloudASRProbe(); exit(0) }

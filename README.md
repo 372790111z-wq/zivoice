@@ -1,6 +1,6 @@
 # ZiVoice
 
-[当前交接与首句测试步骤](docs/HANDOFF.md) · [246版测试与审查证据](docs/validation/20261030/README.md) · [215历史检查](docs/validation/20261029/README.md)
+[当前交接](docs/HANDOFF.md) · [新机安装](docs/INSTALL-MAC.md) · [246版测试与审查证据](docs/validation/20261030/README.md) · [215历史检查](docs/validation/20261029/README.md)
 
 当前状态（2026-10-30）：246项检查/72项输入专项版已完成一次重启后真人首句验证。原始识别与完整本机整理均准确，Codex目标机器核验inserted/readback_empty_line_normalized；ASR746ms、完整整理473ms、输入90ms、停止后总1380ms，成功音频已清理。本次实证空白多行框报告单LF，首次粘贴后消除；只支持独立范围证明和严格全文/计数/末尾光标匹配，不重复输入或放宽焦点。音乐/HUD上一轮215用户确认正常，246代码未改、未单独再询问。单次通过不代表所有编辑器或所有录音均已验收。[实现、实测与恢复](docs/implementation/empty-line-readback-20261030.md)。
 
@@ -21,16 +21,26 @@ macOS原生语音输入客户端，AppKit/WKWebView界面，当前0.1.0开发构
 
 ## 构建与使用
 
-要求现有Apple Command Line Tools/Swift；Apple SiliconSwift构建目标macOS14+，但本机现有ggml动态库要求macOS27；当前包只在本机macOS27.0.1验证，不能声称兼容14。构建使用已获授权的固定本地签名，缺少身份则失败并保留旧包，不自行创建证书。
+新机入口见 [Apple Silicon／macOS27安装说明](docs/INSTALL-MAC.md)，适配目标为M4／16GB与M6／32GB。两台需各自运行检查、准备固定环境并处理本机签名和权限；原机成绩不能代替新机验收。
+
+已有macOS27 Command Line Tools和原生Python3.12后：
 
 ```sh
+./scripts/setup-mac.sh --check
+./scripts/setup-mac.sh --install
+security find-identity -v -p codesigning
+export ZIVOICE_CODESIGN_IDENTITY="实际存在的本机签名身份名称或SHA1"
 ./scripts/build.sh
 build/ZiVoice.app/Contents/MacOS/ZiVoice --self-test
+build/ZiVoice.app/Contents/MacOS/ZiVoice --local-install-check
+open build/ZiVoice.app
 ```
 
-本机整理另依赖已授权安装的 `/opt/homebrew/bin/llama-server`（本次Homebrew 0.6.0_1）与Qwen官方固定SHA权重，Whisper依赖现有whisper.cpp 1.9.1/ggml库和完整模型；自有宿主通过匿名管道预加载识别，原whisper-cli保留供诊断；未将模型或运行时打包发布。来源、依赖实际升级和恢复路径见本轮记录。
+首次检查缺少资源时返回1，默认只读。显式安装会按install/中的哈希锁准备39个必要Python wheel、固定CMake、两个固定commit原生源码及11个模型文件；复用已验证资源，拒绝覆盖损坏/未知已有资源。原生运行库静态编译并打包CPU/Metal后端，只链接系统动态库，不依赖Homebrew最新whisper.cpp／llama.cpp／ggml。新构建最低系统版本明确27.0；缺签名、目标应用正在运行或已有输出无法识别为ZiVoice时停止，旧包保留，不创建证书/修改信任或强制退出。
 
-Qwen3另依赖已获授权的隔离Python3.12运行时、固定mlx-audio 0.6.3和约1GB的固定revision权重，来源与完整SHA见本轮记录。在模型与服务中已选择本机Qwen3-ASR，本机整理开关已启用；其他模式使用下方文本配置。Whisper还要求已授权下载的Silero权重，缺失或SHA校验失败将明确报错。在目标应用用Fn或Cmd+Shift+D开始/结束，交付前核对焦点；不能安全输入时保存结果卡片，可手动复制。麦克风、辅助功能、输入监控授权由用户控制，系统密码/触控ID不由自动化操作。
+在应用内选择Qwen3-ASR（本机）并开启完整本机整理，使用当前用户的模型路径。新账户默认Fn；Cmd+Shift+D需要在快捷键设置中添加。普通口述不需要API Key；其他模式在新机应用内配置。具体恢复、缓存导入、权限和逐台真人验收见安装说明。
+
+新机安装本轮另有34项保护检查和真实环境/模型烟测，[查看验证与审查](docs/validation/20261030/install/README.md)。原机运行246包保留，两台目标机实测待各自执行。
 
 ## 验证与限制
 
