@@ -1,0 +1,11 @@
+{
+  "app": "/Users/muyz/Projects/zivoice/build/self-use-package-20261031/\u5019\u9009\u5b89\u88c5/ZiVoice.app",
+  "appBytes": 541501874,
+  "dmg": "/Users/muyz/Projects/zivoice/build/self-use-package-20261031/ZiVoice-self-use-arm64-macOS27.dmg",
+  "dmgBytes": 275292999,
+  "dmgSHA256": "56c6ba85a6e5b35e35ee7e32e89788fb61f311b01c8d98bbf5d209c7d441c3ea",
+  "runtimeFiles": 9720,
+  "pythonMachO": 154,
+  "modelsBundled": false,
+  "modelsDownloadBytes": 2128977068
+}

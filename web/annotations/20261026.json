@@ -1,7 +1,7 @@
 {
   "id": "20261026",
   "label": "ZiVoice v0.1 原生实现（验收进行中）",
-  "current": true,
+  "current": false,
   "requirements": [
     {
       "id": "ZV-001",

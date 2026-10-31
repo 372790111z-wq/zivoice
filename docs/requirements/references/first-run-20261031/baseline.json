@@ -1,0 +1,10 @@
+{
+  "status": "HTML and PRD v0.2 independently user-confirmed on 2026-10-31; implementation and pinned standalone Python download authorized",
+  "scope": "Self-use unnotarized installer, automatic local models/environment, full refinement retained",
+  "sourceSHA256": {
+    "prototypes/first-run-installer/index.html": "496500df7cc7ca9d8bdeb2c97778e0359a42fc89506cdb4cc2bbe5d12db12e48",
+    "prototypes/first-run-installer/style.css": "458785a16d57738d6a6af40f04eb9f42ba283e50789fe1613a7ae96462fa75f6",
+    "prototypes/first-run-installer/app.js": "800415c87fa1d9843f71323071d953309031d822c59e9acbbd2901e2120cfbc9",
+    "native/Resources/ZiVoice.svg": "94c9780c0382e8f7e36aa3f6ad86d3784c150885e6e4035862592d50a5afe3cc"
+  }
+}

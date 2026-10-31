@@ -1,0 +1,30 @@
+[
+  {
+    "file": "download-validation.jsonl",
+    "events": 106,
+    "first": {
+      "phase": "checking",
+      "total": 2128977068,
+      "downloaded": 0
+    },
+    "last": {
+      "phase": "paused"
+    },
+    "largestDownloadedBytes": 162112471
+  },
+  {
+    "file": "download-resume-validation.jsonl",
+    "events": 1031,
+    "first": {
+      "phase": "checking",
+      "total": 2128977068,
+      "downloaded": 0
+    },
+    "last": {
+      "phase": "files_ready",
+      "total": 2128977068,
+      "downloaded": 2128977068
+    },
+    "largestDownloadedBytes": 2128977068
+  }
+]

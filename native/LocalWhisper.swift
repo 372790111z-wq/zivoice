@@ -21,6 +21,7 @@ import Darwin
     static var executable: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/zivoice-asr-worker") }
 
     func warm(model: URL) { Task { try? await prepare(model: model) } }
+    func ensureReady(model: URL) async throws { try await prepare(model:model) }
     func stop() {
         epoch = UUID(); ready = false; busy = false
         preparation?.cancel(); preparation = nil
@@ -50,7 +51,7 @@ import Darwin
             } else {
                 guard FileManager.default.isExecutableFile(atPath:QwenASRModel.python.path), FileManager.default.fileExists(atPath:QwenASRModel.worker.path) else { throw ZiError("本机Qwen3语音识别运行环境缺失，请恢复已授权的安装。") }
                 process.executableURL = QwenASRModel.python
-                process.arguments = ["-I","-u",QwenASRModel.worker.path,String(ProcessInfo.processInfo.processIdentifier),model.path,Self.executable.path,WhisperInput.vadModel.path]
+                process.arguments = ["-I","-B","-u",QwenASRModel.worker.path,String(ProcessInfo.processInfo.processIdentifier),model.path,Self.executable.path,WhisperInput.vadModel.path]
             }
             process.environment = ["HOME":NSHomeDirectory(),"PATH":"/usr/bin:/bin","TMPDIR":NSTemporaryDirectory()]
             if backend == .qwen3 {
@@ -60,6 +61,7 @@ import Darwin
                 process.environment?["HF_HUB_DISABLE_TELEMETRY"] = "1"
                 process.environment?["DO_NOT_TRACK"] = "1"
                 process.environment?["TOKENIZERS_PARALLELISM"] = "false"
+                if ZiVoicePaths.validationRoot != nil { process.environment?["ZIVOICE_VALIDATION_MODEL_ROOT"] = QwenASRModel.directory.path }
             }
             process.standardInput = incoming; process.standardOutput = outgoing; process.standardError = FileHandle.nullDevice
             try process.run()

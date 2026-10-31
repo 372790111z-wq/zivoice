@@ -9,12 +9,12 @@ enum LocalTextModel {
     static let sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
     static var runtime: URL {
         let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/llama-server")
-        if FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }
+        if ZiVoicePaths.isSelfUsePackage || FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }
         // Preserve the existing development installation; new packages include
         // their pinned server and do not use a global Homebrew version.
         return URL(fileURLWithPath: "/opt/homebrew/bin/llama-server")
     }
-    static var file: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ZiVoice/Models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
+    static var file: URL { ZiVoicePaths.support.appendingPathComponent("Models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
     static var available: Bool {
         FileManager.default.isExecutableFile(atPath: runtime.path) && ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value == bytes)
     }
@@ -77,6 +77,7 @@ enum LocalTextModel {
                 guard let executable = Bundle.main.executableURL else { throw ZiError("找不到 ZiVoice 模型管理程序。") }
                 let process = Process(); process.executableURL = executable
                 process.arguments = ["--local-text-host", String(ProcessInfo.processInfo.processIdentifier), String(port)]
+                if let root = ZiVoicePaths.validationRoot { process.arguments! += ["--validation-data-root", root.path] }
                 process.environment = ["HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
                 process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
                 process.terminationHandler = { [weak self] process in

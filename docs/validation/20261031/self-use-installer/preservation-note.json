@@ -1,0 +1,9 @@
+{
+  "productionAppUnchanged": true,
+  "stateByteHashChangedDuringNormalOldAppExit": true,
+  "stateModifiedAt": "2026-10-31T12:22:47.740344",
+  "ASRStillQwen3": true,
+  "fullLocalRefinementStillEnabled": true,
+  "dictationShortcutsStillMatch": true,
+  "scope": "No migration/reset/replacement of production state. Normal old-app exit performs its existing discard-audio cleanup and state save. Pre-exit state body was not copied, so exact field differences are not claimed verified."
+}

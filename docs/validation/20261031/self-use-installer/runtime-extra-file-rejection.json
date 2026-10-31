@@ -1,0 +1,6 @@
+{
+  "scope": "Final DMG copy, inert unknown .pth fixture, rejected before Python execution",
+  "returncode": 1,
+  "stderr": "Bundled runtime integrity failed: 运行环境包含未知或缺失的文件。",
+  "passed": true
+}

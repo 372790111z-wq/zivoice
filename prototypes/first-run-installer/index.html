@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZiVoice · 新 Mac 自动准备方案</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<header class="reviewbar"><span><b>ZiVoice 首次启动</b><span class="draft">交互需求稿</span></span><span>模拟下载与授权，不操作本机环境</span><button id="reviewToggle" aria-expanded="false">演示控制</button></header>
+<section id="reviewControls" hidden aria-label="原型场景控制"><label>测试场景 <select id="scenario"><option value="normal">首次安装 · 正常</option><option value="cached">已有完整模型</option><option value="offline">下载断网</option><option value="space">空间不足</option><option value="integrity">模型校验失败</option><option value="runtime">应用资源不完整</option><option value="unsupported">系统不兼容</option></select></label><button id="resolve">模拟故障条件已修复</button><button id="reset">重新演示首次启动</button><span id="reviewMessage" role="status"></span></section>
+<main class="stage">
+<div class="installation"><span>新 Mac</span><span>打开安装包</span><span>移入应用程序并打开</span><strong>ZiVoice 自动准备</strong></div>
+<section class="window" aria-label="ZiVoice 自动准备窗口">
+  <div class="titlebar"><div class="traffic"><button data-action="background" aria-label="稍后继续准备" title="暂时收起，保留进度"></button><i></i><i></i></div><span>ZiVoice</span><span class="titlemeta">首次启动</span></div>
+  <div class="appbody"><aside><div class="brand"><img src="../../native/Resources/ZiVoice.svg" alt=""><span>ZiVoice</span></div><p class="asideintro">第一次准备好，<br>以后打开就能说。</p><ol id="steps"></ol><div class="privacy"><span class="privacydot"></span>识别与整理在本机完成<p>普通口述无需账号或 API Key。</p></div></aside><section id="content" class="content" aria-live="polite"></section></div>
+</section>
+<section id="backgroundView" hidden><img src="../../native/Resources/ZiVoice.svg" alt=""><h2>准备仍在继续</h2><p id="backgroundStatus"></p><button data-action="foreground" class="primary">查看准备进度</button><small>这是收起至菜单栏后的交互示意；当前浏览器不会创建菜单栏图标。</small></section>
+<footer class="reviewnote"><p><b>拟定方案</b> · 应用自带完整运行环境，首次只下载并校验约 2.13 GB 模型；无需终端、开发工具或手动选模型。关闭窗口可后台准备，暂停或退出应用保留已下载部分。</p><p><b>尚待验证</b> · 实际安装包大小、可分发运行环境与公证；空间数字和速度为演示数据。当前尚未生成可在新 Mac 安装的正式安装包。</p></footer>
+</main>
+<dialog id="permissionDialog" aria-labelledby="permissionTitle"><span class="draft">授权结果模拟</span><h2 id="permissionTitle"></h2><p id="permissionDescription"></p><p class="hint">正式应用会打开 macOS 授权入口，由你在系统中确认；这里仅模拟返回应用后的检查结果，不会请求真实权限。</p><div class="dialogactions"><button id="deny">模拟未允许</button><button id="grant" class="primary">模拟已允许</button></div></dialog>
+<script src="app.js"></script></body></html>

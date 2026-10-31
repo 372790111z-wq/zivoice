@@ -3,6 +3,11 @@
     {
       "id": "20261026",
       "label": "ZiVoice v0.1 原生实现（验收进行中）",
+      "current": false
+    },
+    {
+      "id": "20261031",
+      "label": "ZiVoice v0.2 自用包首次准备（验收进行中）",
       "current": true
     }
   ],

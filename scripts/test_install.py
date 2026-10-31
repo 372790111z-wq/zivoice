@@ -96,6 +96,19 @@ class InstallerChecks(unittest.TestCase):
         self.assertEqual(requested, ["bytes=0-3", "bytes=4-7", "bytes=8-11", "bytes=12-13"])
         self.assertEqual(p.read_bytes(), self.body)
 
+    def test_progress_reports_resumed_real_byte_offsets(self):
+        p = self.root / "fixture.bin"; self.part(p).write_bytes(self.body[:3]); progress=[]
+        s.download(self.entry,p,lambda req:Response(self.body[3:],206,{"Content-Range":"bytes 3-13/14"}),lambda offset,total:progress.append((offset,total)))
+        self.assertEqual(progress[-1],(14,14)); self.assertEqual(p.read_bytes(),self.body)
+
+    def test_pause_callback_preserves_partial_without_publishing(self):
+        p = self.root / "fixture.bin"
+        def pause(offset,total):raise InterruptedError("fixture pause")
+        with self.assertRaises(InterruptedError):s.download(self.entry,p,lambda req:Response(self.body),pause)
+        self.assertFalse(p.exists()); self.assertEqual(self.part(p).read_bytes(),self.body)
+        s.download(self.entry,p,lambda req:Response(self.body))
+        self.assertEqual(p.read_bytes(),self.body)
+
     def test_unavailable_public_route_tries_alternate_https_route(self):
         class Opener:
             def __init__(self, fail): self.fail = fail

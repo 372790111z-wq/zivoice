@@ -179,7 +179,7 @@ def atomic_copy(source, destination, entry):
 DOWNLOAD_RANGE_BYTES = 4 * 1024 * 1024
 
 
-def download(entry, destination, opener=open_https):
+def download(entry, destination, opener=open_https, progress=None):
     validate_entry(entry)
     destination = Path(destination)
     if destination.is_symlink():
@@ -236,7 +236,9 @@ def download(entry, destination, opener=open_https):
                     if offset > entry["bytes"] or received > segment_size:
                         raise InstallError("Artifact exceeds pinned length")
                     f.write(chunk)
-                    if time.monotonic() - last_progress >= 5:
+                    if progress:
+                        progress(offset, entry["bytes"])
+                    elif time.monotonic() - last_progress >= 5:
                         print(destination.name + ": " + str(round(offset / 1048576, 1)) + " MiB", flush=True)
                         last_progress = time.monotonic()
                 if received != segment_size:

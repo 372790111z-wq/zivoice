@@ -1,0 +1,63 @@
+{
+  "scope": "Fresh public model download after real SIGTERM pause and subsequent resume; independent length/SHA256 readback",
+  "passed": true,
+  "totalBytes": 2128977068,
+  "files": [
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/chat_template.json",
+      "bytes": 1161,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/config.json",
+      "bytes": 7187,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/generation_config.json",
+      "bytes": 142,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/merges.txt",
+      "bytes": 1671853,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/model.safetensors",
+      "bytes": 1006229426,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/model.safetensors.index.json",
+      "bytes": 71815,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/preprocessor_config.json",
+      "bytes": 330,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/tokenizer_config.json",
+      "bytes": 12487,
+      "passed": true
+    },
+    {
+      "path": "Qwen3-ASR-0.6B-8bit/vocab.json",
+      "bytes": 2776833,
+      "passed": true
+    },
+    {
+      "path": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "bytes": 1117320736,
+      "passed": true
+    },
+    {
+      "path": "ggml-silero-v6.2.0.bin",
+      "bytes": 885098,
+      "passed": true
+    }
+  ],
+  "remainingPartialFiles": 0
+}

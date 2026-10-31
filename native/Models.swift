@@ -81,7 +81,7 @@ struct VoiceRecord: Codable, Identifiable {
     var cancelSource: String?
 }
 struct Term: Codable, Identifiable { var id = UUID().uuidString; var text: String; var deleted = false }
-struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = [] }
+struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var needsAutomaticLocalSetup: Bool? }
 struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
 struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
 
@@ -90,18 +90,27 @@ final class StateStore {
     let file: URL
     var state: DiskState
     init(directory: URL? = nil) throws {
-        self.directory = directory ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ZiVoice", isDirectory: true)
+        self.directory = directory ?? ZiVoicePaths.support
         file = self.directory.appendingPathComponent("state.json")
         try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if FileManager.default.fileExists(atPath: file.path) {
             do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: file)) }
             catch { throw ZiError("本地数据读取失败。原文件已保留，请先备份后检查；应用不会覆盖损坏的数据。") }
-        } else { state = DiskState() }
+        } else { state = DiskState(); if ZiVoicePaths.isSelfUsePackage { state.needsAutomaticLocalSetup = true } }
     }
     func save() throws {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(state).write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
+    // Called only after the packaged models have actually loaded. Legacy profiles stay untouched.
+    func finishAutomaticLocalSetup() throws {
+        guard state.needsAutomaticLocalSetup == true else { return }
+        let previous = state
+        var config = ServiceConfig(); config.provider = "qwen3"; config.endpoint = QwenASRModel.directory.path; config.model = QwenASRModel.name
+        state.preferences.asr = config; state.preferences.localDictation = true; state.preferences.locale = "zh-CN"
+        state.needsAutomaticLocalSetup = false
+        do { try save() } catch { state = previous; throw error }
     }
     func upsert(_ record: VoiceRecord) throws {
         let previous = state.records

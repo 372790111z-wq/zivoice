@@ -5,10 +5,13 @@ enum QwenASRModel {
     static let repository = "mlx-community/Qwen3-ASR-0.6B-8bit"
     static let revision = "89e96d92ba34aca20b3e29fb10cc284097d1219f"
     static let protocolVersion = "qwen3-asr-mlx-0.6.3-v1"
-    static var support: URL { FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ZiVoice") }
+    static var support: URL { ZiVoicePaths.support }
     static var directory: URL { support.appendingPathComponent("Models/Qwen3-ASR-0.6B-8bit") }
     static var runtime: URL { support.appendingPathComponent("Runtimes/qwen3-asr") }
-    static var python: URL { runtime.appendingPathComponent("venv/bin/python") }
+    static var python: URL {
+        let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Python/bin/python3.12")
+        return ZiVoicePaths.isSelfUsePackage ? bundled : runtime.appendingPathComponent("venv/bin/python")
+    }
     static var worker: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/qwen_asr_worker.py") }
     static var config: ServiceConfig { ServiceConfig(provider:"qwen3",endpoint:directory.path,model:name) }
     static func validate(_ config: ServiceConfig) throws -> URL {

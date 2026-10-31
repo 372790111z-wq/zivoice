@@ -701,6 +701,30 @@ final class FixtureProtocol: URLProtocol {
     let unconfirmedUI = try await ui.web.evaluateJavaScript("(()=>{state.records.unshift({id:'delivery-ui-fixture',mode:'dictation',createdAt:new Date().toISOString(),duration:1,status:'completed',delivery:'unconfirmed',rawText:'fixture',finalText:'fixture'});renderResult('delivery-ui-fixture');const pending=document.querySelector('#resultBody').textContent.includes('输入待确认')&&!document.querySelector('#resultBody').textContent.includes('已输入目标应用');state.records[0].delivery='inserted';renderResult('delivery-ui-fixture');return pending&&document.querySelector('#resultBody').textContent.includes('旧版的输入标记')})()") as? Bool ?? false
     try check(unconfirmedUI,"delivery-ui-distinguishes-unconfirmed-attempts-and-legacy-unverified-marks")
     ui.floating.close(); ui.web.stopLoading(); ui.window.close(); if let item = ui.statusItem { NSStatusBar.system.removeStatusItem(item) }
+    let setupRoot = root.appendingPathComponent("bootstrap-profile")
+    let setupStore = try StateStore(directory:setupRoot)
+    setupStore.state.needsAutomaticLocalSetup = true
+    setupStore.state.preferences.shortcuts["dictation"] = ["Cmd + Shift + D"]
+    try setupStore.finishAutomaticLocalSetup()
+    let reloadedSetup = try StateStore(directory:setupRoot)
+    try check(reloadedSetup.state.needsAutomaticLocalSetup == false && reloadedSetup.state.preferences.asr.provider == "qwen3" && reloadedSetup.state.preferences.localDictation == true, "bootstrap-fresh-profile-persists-full-local-model-defaults")
+    try check(reloadedSetup.state.preferences.shortcuts["dictation"] == ["Cmd + Shift + D"], "bootstrap-preserves-shortcuts")
+    reloadedSetup.state.preferences.asr.provider = "apple"; reloadedSetup.state.preferences.localDictation = false
+    reloadedSetup.state.needsAutomaticLocalSetup = nil
+    try reloadedSetup.save()
+    let beforeLegacy = try Data(contentsOf:reloadedSetup.file)
+    try reloadedSetup.finishAutomaticLocalSetup()
+    let afterLegacy = try Data(contentsOf:reloadedSetup.file)
+    try check(afterLegacy == beforeLegacy && reloadedSetup.state.preferences.asr.provider == "apple", "bootstrap-legacy-profile-is-not-rewritten")
+    let failureStore = try StateStore(directory:root.appendingPathComponent("bootstrap-save-failure"))
+    failureStore.state.needsAutomaticLocalSetup = true
+    try FileManager.default.createDirectory(at:failureStore.file,withIntermediateDirectories:false)
+    do { try failureStore.finishAutomaticLocalSetup(); throw NSError(domain:"assert",code:1) } catch is ZiError { throw ZiError("Expected a filesystem failure") } catch { }
+    try check(failureStore.state.needsAutomaticLocalSetup == true && failureStore.state.preferences.asr.provider == "none", "bootstrap-save-failure-restores-in-memory-preferences")
+    let invalidRuntime = root.appendingPathComponent("bootstrap-invalid-runtime")
+    try FileManager.default.createDirectory(at:invalidRuntime,withIntermediateDirectories:false)
+    try Data("{\"schema\":1,\"files\":{},\"links\":{}}".utf8).write(to:invalidRuntime.appendingPathComponent("self-use-runtime.json"))
+    do { try FirstRunSetup.validateRuntime(invalidRuntime); throw NSError(domain:"assert",code:1) } catch is ZiError { passed.append("bootstrap-incomplete-bundled-runtime-rejected-before-python-execution") }
     let report: [String: Any] = ["passed": passed, "count": passed.count, "scope": "Real persistence/audio conversion and fixture API transport only. No speech quality, microphone, target-app injection or music playback claim.", "network": "URLProtocol in-process fixtures; no remote request", "devicesObserved": Hardware.devices().count]
     let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]); print(String(data:data,encoding:.utf8)!)
 }

@@ -9,6 +9,7 @@ import ServiceManagement
     let recorder = Recorder()
     let services: ModelServices
     let localText = LocalTextRuntime()
+    var firstRun: FirstRunSetup?
     let credentialReader: (String) -> String?
     let sessionCredentials: SessionCredentials
     var credentialPresence: [String: Bool]
@@ -60,8 +61,12 @@ import ServiceManagement
         buildMainMenu(); buildWindow(); buildStatusMenu(); buildFloating()
         localText.onChange = { [weak self] in self?.broadcast() }
         services.onASRStateChange = { [weak self] in self?.broadcast() }
-        if store.state.preferences.localDictation == true { localText.warm() }
-        services.warmASR(store.state.preferences.asr)
+        if ZiVoicePaths.isSelfUsePackage {
+            firstRun = FirstRunSetup(owner:self); firstRun?.onChange = { [weak self] in self?.broadcast() }; if firstRun?.automaticallyRequired == true { firstRun?.start() }
+        } else {
+            if store.state.preferences.localDictation == true { localText.warm() }
+            services.warmASR(store.state.preferences.asr)
+        }
         shortcuts.bindings = store.state.preferences.shortcuts
         shortcuts.onTrigger = { [weak self] mode in Task { @MainActor in guard self?.shortcutCapture.isActive == false else { return }; await self?.toggle(mode: mode, source:"shortcut") } }
         shortcutsEnabled = shortcuts.start()
@@ -74,6 +79,7 @@ import ServiceManagement
         recorder.onFailure = { [weak self] message in self?.cancelRun(message: message, source:"capture_failure") }
         showWindow()
     }
+    func applicationDidBecomeActive(_ notification: Notification) { firstRun?.refreshPermissions() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag { showWindow() }
         return false
@@ -173,7 +179,7 @@ import ServiceManagement
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if phase != "idle" { let alert = NSAlert(); alert.messageText = "当前任务尚未完成"; alert.informativeText = "退出将取消当前任务。按已选择策略，本次失败临时录音在退出时清理；文字历史仍保留。"; alert.addButton(withTitle: "继续任务"); alert.addButton(withTitle: "退出并取消"); if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel } }
-        shortcutCapture.stop(); cancelRun(source:"application_exit"); shortcuts.stop(); recorder.cancel(); localText.stop()
+        firstRun?.stop(); shortcutCapture.stop(); cancelRun(source:"application_exit"); shortcuts.stop(); recorder.cancel(); localText.stop()
         target?.finishPaste(confirmed:false)
         for i in store.state.records.indices where (store.state.records[i].audioRetention ?? store.state.preferences.audioRetention) == "discard" { removeAudio(store.state.records[i]); store.state.records[i].audioPath = nil }
         try? store.save()
@@ -184,7 +190,7 @@ import ServiceManagement
         return .terminateNow
     }
     func snapshot() -> [String: Any] {
-        ["qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "terms": jsonObject(store.state.terms), "devices": jsonObject(Hardware.devices()), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": false, "automaticGain": false, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "terms": jsonObject(store.state.terms), "devices": jsonObject(Hardware.devices()), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": false, "automaticGain": false, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() { emit(["type": "state", "state": snapshot()]) }
@@ -231,6 +237,7 @@ import ServiceManagement
     func toggle(mode: String, source: String = "unspecified") async {
         if phase == "recording" { await stopRun(source:source); return }
         guard phase == "idle" else { return }
+        if let firstRun, !firstRun.canRecord { showTransientNotice("ZiVoice 尚未准备好，请检查资源与授权"); return }
         let preferences = store.state.preferences
         guard preferences.asr.provider != "none" else { lastMessage = "请先在模型与服务中选择语音识别服务。"; showWindow(); emit(["type": "settings", "tab": "模型与服务"]); broadcast(); return }
         if mode != "dictation", ["none", "off"].contains(preferences.text.provider) { lastMessage = "翻译、问答和改写需要先配置文本模型。"; broadcast(); return }
@@ -374,6 +381,12 @@ import ServiceManagement
     func handle(_ action: String, args: [String: Any]) async throws -> Any {
         switch action {
         case "state": return snapshot()
+        case "setupStart":
+            guard phase == "idle" else { throw ZiError("请在当前录入结束后检查资源。") }
+            firstRun?.visible = true; firstRun?.start(); return snapshot()
+        case "setupPause": firstRun?.pause(); return snapshot()
+        case "setupRefresh": firstRun?.refreshPermissions(); return snapshot()
+        case "setupComplete": try firstRun?.complete(); return snapshot()
         case "toggle": await toggle(mode: args["mode"] as? String ?? "dictation", source:"web_button"); return snapshot()
         case "stop": await stopRun(source:"web_stop"); return snapshot()
         case "cancel": cancelRun(source:"web_cancel"); return snapshot()
@@ -446,7 +459,7 @@ import ServiceManagement
             if args["kind"] as? String == "accessibility" { let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]; _ = AXIsProcessTrustedWithOptions(options as CFDictionary) }
             else if args["kind"] as? String == "input" { _ = CGRequestListenEventAccess(); shortcutsEnabled = shortcuts.start() }
             else if args["kind"] as? String == "microphone" { _ = await AVCaptureDevice.requestAccess(for: .audio) }
-            broadcast(); return snapshot()
+            firstRun?.refreshPermissions(); broadcast(); return snapshot()
         case "refreshShortcuts": shortcutsEnabled = shortcuts.start(); broadcast(); return snapshot()
         case "openData": NSWorkspace.shared.open(store.directory); return ["success": true]
         case "quit": NSApp.terminate(nil); return ["success": true]

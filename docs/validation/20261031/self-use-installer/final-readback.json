@@ -1,0 +1,11 @@
+{
+  "sourceFiles": 52,
+  "sourceMatches": true,
+  "runtimeFiles": 9720,
+  "modelWeightsInsideApp": 0,
+  "originalPreservation": {
+    "productionAppUnchanged": true,
+    "productionStateUnchanged": false
+  },
+  "mainExecutableSHA256": "16da502f54e8902109ee10cda7b1e7520ee9cd0777a903df1318d2425831f526"
+}

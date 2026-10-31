@@ -3,7 +3,7 @@ import AVFoundation
 import CryptoKit
 
 enum WhisperInput {
-    static var vadModel: URL { FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ZiVoice/Models/ggml-silero-v6.2.0.bin") }
+    static var vadModel: URL { ZiVoicePaths.support.appendingPathComponent("Models/ggml-silero-v6.2.0.bin") }
     static func validatedVAD(_ url: URL = vadModel) throws -> URL {
         guard let data = try? Data(contentsOf:url), data.count == 885098,
               SHA256.hash(data:data).map({ String(format:"%02x",$0) }).joined() == "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987" else {

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "implementation": "CPython",
+  "version": "3.12.16",
+  "release": "20261026",
+  "architecture": "aarch64-apple-darwin",
+  "filename": "cpython-3.12.16+20261026-aarch64-apple-darwin-install_only_stripped.tar.gz",
+  "bytes": 25035343,
+  "sha256": "353d5f1b4fd2715e7053f12f068435d5bbad16b91e057006b5d01e0925709a7e",
+  "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz",
+  "source": "https://github.com/astral-sh/python-build-standalone",
+  "license": "https://github.com/astral-sh/python-build-standalone/blob/main/LICENSE"
+}

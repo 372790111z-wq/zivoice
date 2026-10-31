@@ -36,7 +36,7 @@ def main():
     try:parent=int(sys.argv[1])
     except ValueError:return 2
     model_path=Path(sys.argv[2]);gate_path=Path(sys.argv[3]);vad=Path(sys.argv[4])
-    expected=Path.home()/'Library/Application Support/ZiVoice/Models/Qwen3-ASR-0.6B-8bit'
+    expected=Path(os.environ['ZIVOICE_VALIDATION_MODEL_ROOT']) if os.environ.get('ZIVOICE_VALIDATION_MODEL_ROOT') else Path.home()/'Library/Application Support/ZiVoice/Models/Qwen3-ASR-0.6B-8bit'
     if parent<=1 or os.getppid()!=parent or model_path.resolve()!=expected.resolve():return 2
     def monitor():
         while os.getppid()==parent:time.sleep(.25)
