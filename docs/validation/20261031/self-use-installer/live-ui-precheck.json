@@ -1,0 +1,22 @@
+{
+  "date": "2026-10-31",
+  "candidateCommit": "003801f",
+  "mainExecutableSHA256": "16da502f54e8902109ee10cda7b1e7520ee9cd0777a903df1318d2425831f526",
+  "appPath": "build/self-use-package-20261031/重定位 空格/ZiVoice.app",
+  "codeRebuilt": false,
+  "observations": [
+    "Native WebKit URL points to the exact relocated candidate bundle",
+    "Models page reports Qwen3-ASR and Qwen2.5 local runtimes ready; full local dictation refinement is enabled",
+    "Actual resource check progresses to ready and Start Using returns to home",
+    "Ready screen visually inspected at 1080x750 points; integrated brand icon, three steps, model names and primary action fit",
+    "Candidate PID changed from 13176 to 14392 after normal quit/query sequence; no new dictation record before restart baseline",
+    "TextEdit blank untitled document created; candidate hidden; no subsequent UI actions while human dictation is pending"
+  ],
+  "ordinaryDictationShortcuts": [
+    "Fn",
+    "Cmd + Shift + D"
+  ],
+  "humanAcceptance": "pending",
+  "backgroundWindowAcceptance": "not independently verified; CUA quit/query sequence reopens the app, so it is not used to infer product auto-open behavior",
+  "targetMacAcceptance": "M4 and M6 pending"
+}

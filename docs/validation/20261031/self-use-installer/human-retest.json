@@ -1,0 +1,336 @@
+{
+  "date": "2026-10-31",
+  "candidateCommit": "003801f",
+  "codeRebuilt": false,
+  "targetApp": "Codex (native record display name: ChatGPT)",
+  "userConfirmed": {
+    "threeTextsAutomaticallyAppearedUnmodified": true,
+    "thirdTextIsDictationTestOnly": true,
+    "musicSmoothAndNotQuieter": true,
+    "waveformAndProcessingSpinnerNormal": true,
+    "silentCaptureNoTextAndNoHomeWindow": true
+  },
+  "firstPostRestartUtteranceMachineVerified": true,
+  "continuousAppendMachineVerification": "2 of 3 speech records remain unconfirmed; do not promote based on user confirmation",
+  "controlledSentencesAccuracy": "Both pre-specified amount/time/negation/leading-zero sentences matched exactly; free dictation has no independent pre-record ground truth",
+  "refinementGap": "Managed local prompt preserves ALL words; mandatory grammar units forbid omission, including isolated hesitation tokens. Full model invoked, but hesitation deletion requirement fails. Not a fidelity fallback: processingNote absent.",
+  "rows": [
+    {
+      "id": "628FE30A-A02B-4061-930C-478D136D0D95",
+      "expectedOrUserProvidedTestText": "明天中午十二点十五分开会，预算是一千零八元零六分，请不要转账。",
+      "rawText": "明天中午十二点十五分开会，预算是一千零八元零六分，请不要转账。",
+      "finalText": "明天中午十二点十五分开会，预算是一千零八元零六分，请不要转账。",
+      "matchesProvidedTestText": true,
+      "status": "completed",
+      "error": "",
+      "durationSeconds": 6.762666666666667,
+      "asrMs": 600,
+      "refinementMs": 635,
+      "deliveryMs": 91,
+      "postStopElapsedMs": 1404,
+      "asrProvider": "qwen3",
+      "asrModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "refinementProvider": "local",
+      "refinementModel": "zivoice-qwen2.5-1.5b-q4km",
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 1,
+          "after_characters": 31,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 31,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 31,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 31,
+          "after_verifiable": 1,
+          "before_characters": 1,
+          "before_emptyLineProven": 1,
+          "before_emptyLineRangeStatus": 1,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 1,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 0,
+          "before_singleLF": 1,
+          "before_source": 1,
+          "before_valueUTF16": 1,
+          "before_verifiable": 1,
+          "expectedUTF16": 32,
+          "insertedUTF16": 31
+        },
+        "reason": "readback_empty_line_normalized",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.04792213439941406,
+          "clipboardPreparationMs": 4.3801069259643555,
+          "eventPostedAfterMs": 6.620049476623535,
+          "focusQueryMs": 0.7690191268920898,
+          "postEventVerificationMs": 85.29698848724365,
+          "rangeQueryMs": 0.16701221466064453,
+          "snapshotQueryMs": 0.8368492126464844,
+          "totalMs": 91.91703796386719
+        }
+      },
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "audioFilesPresent": []
+    },
+    {
+      "id": "FD4743D1-0220-4E5C-A882-3CE8DDCEFD36",
+      "expectedOrUserProvidedTestText": "编号是零零七零零八，下午两点零五分开会。",
+      "rawText": "编号是零零七零零八，下午两点零五分开会。",
+      "finalText": "编号是零零七零零八，下午两点零五分开会。",
+      "matchesProvidedTestText": true,
+      "status": "completed",
+      "error": "",
+      "durationSeconds": 4.757333333333333,
+      "asrMs": 373,
+      "refinementMs": 228,
+      "deliveryMs": 347,
+      "postStopElapsedMs": 1016,
+      "asrProvider": "qwen3",
+      "asrModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "refinementProvider": "local",
+      "refinementModel": "zivoice-qwen2.5-1.5b-q4km",
+      "delivery": "unconfirmed",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 52,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 52,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 51,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 52,
+          "after_verifiable": 1,
+          "before_characters": 32,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 32,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 31,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 32,
+          "before_verifiable": 1,
+          "expectedUTF16": 52,
+          "insertedUTF16": 20
+        },
+        "reason": "unexpected_value_change",
+        "status": "unconfirmed",
+        "timings": {
+          "capabilityQueryMs": 0.05793571472167969,
+          "clipboardPreparationMs": 0.8490085601806641,
+          "eventPostedAfterMs": 5.646944046020508,
+          "focusQueryMs": 11.4288330078125,
+          "postEventVerificationMs": 342.1139717102051,
+          "snapshotQueryMs": 2.6160478591918945,
+          "totalMs": 347.7609157562256
+        }
+      },
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "audioFilesPresent": []
+    },
+    {
+      "id": "DB6CADCE-6FC0-4D9C-B762-2327CA8FB038",
+      "expectedOrUserProvidedTestText": "",
+      "rawText": "",
+      "finalText": "",
+      "matchesProvidedTestText": true,
+      "status": "failed",
+      "error": "未听到有效语音，请重试。",
+      "durationSeconds": 2.1013333333333333,
+      "asrMs": null,
+      "refinementMs": null,
+      "deliveryMs": null,
+      "postStopElapsedMs": null,
+      "asrProvider": "qwen3",
+      "asrModel": null,
+      "refinementProvider": null,
+      "refinementModel": null,
+      "delivery": "pending",
+      "deliveryRun": null,
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "audioFilesPresent": [
+        "caf",
+        "wav"
+      ]
+    },
+    {
+      "id": "3289AC2D-BD1E-4872-B731-BB6ADFD8BE6C",
+      "expectedOrUserProvidedTestText": "检查一下我今天的工作内容，然后确定是不是可以真的，呃，有效进行工作。",
+      "rawText": "检查一下我今天的工作内容，然后确定是不是可以真的，呃，有效进行工作。",
+      "finalText": "检查一下我今天的工作内容，然后确定是不是可以真的，呃，有效进行工作。",
+      "matchesProvidedTestText": true,
+      "status": "completed",
+      "error": "",
+      "durationSeconds": 10.389333333333333,
+      "asrMs": 632,
+      "refinementMs": 295,
+      "deliveryMs": 348,
+      "postStopElapsedMs": 1344,
+      "asrProvider": "qwen3",
+      "asrModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "refinementProvider": "local",
+      "refinementModel": "zivoice-qwen2.5-1.5b-q4km",
+      "delivery": "unconfirmed",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 87,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 87,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 85,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 87,
+          "after_verifiable": 1,
+          "before_characters": 53,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 53,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 51,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 53,
+          "before_verifiable": 1,
+          "expectedUTF16": 87,
+          "insertedUTF16": 34
+        },
+        "reason": "unexpected_value_change",
+        "status": "unconfirmed",
+        "timings": {
+          "capabilityQueryMs": 0.12505054473876953,
+          "clipboardPreparationMs": 0.7669925689697266,
+          "eventPostedAfterMs": 2.7620792388916016,
+          "focusQueryMs": 3.9980411529541016,
+          "postEventVerificationMs": 345.28398513793945,
+          "snapshotQueryMs": 4.124045372009277,
+          "totalMs": 348.04606437683105
+        }
+      },
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 172,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "audioFilesPresent": []
+    }
+  ]
+}
