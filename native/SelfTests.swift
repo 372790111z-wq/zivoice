@@ -518,6 +518,9 @@ final class FixtureProtocol: URLProtocol {
     let nestedAfter = try await ui.web.evaluateJavaScript("document.querySelector('#infoModal').hidden && !document.querySelector('#settingsModal').hidden && !document.querySelector('#settingsModal').inert && document.querySelector('.shell').inert && document.activeElement.dataset.info==='privacy'") as? Bool ?? false
     try check(nestedBefore && nestedAfter, "nested-info-dialog-restores-settings-focus-with-background-inert")
     let menu = ui.statusItem.menu!
+    try check(ui.statusItem.button?.image?.isTemplate == true && ui.statusItem.button?.image?.size.height == 20, "brand-menu-icon-packaged-vector-template")
+    let brandResource = Bundle.main.url(forResource: "ZiVoice", withExtension: "icns")
+    try check(brandResource.flatMap { NSImage(contentsOf: $0) } != nil && Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String == "ZiVoice.icns", "brand-application-icon-bundle-reference-loads")
     let microphoneMenu = menu.items.first(where: { $0.title == "选择麦克风" })?.submenu
     try check(menu.items[2].action == #selector(ApplicationController.addDictionaryTerm) && microphoneMenu?.items.count == Hardware.devices().filter({ $0.input }).count + 1 && menu.items.contains(where: { $0.title == "ZiVoice 0.1.0" }), "native-status-menu-real-actions-version-and-input-devices")
     let fixtureMic = AudioDevice(id: 424242, name: "Fixture microphone", input: true, output: false, builtIn: false, bluetooth: false, isDefaultInput: false, isDefaultOutput: false)

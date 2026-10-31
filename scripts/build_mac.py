@@ -58,7 +58,8 @@ def sources(repo):
     files += [repo / p for p in ("native/WhisperWorker.cpp", "native/CMakeLists.txt", "native/Info.plist",
                                "native/qwen_asr_worker.py", "install/native.lock.json", "install/models.lock.json",
                                "install/asr-requirements.lock", "install/build-tools.lock",
-                               "web/index.html", "web/app.js", "web/app.css", "web/product.css")]
+                               "web/index.html", "web/app.js", "web/app.css", "web/product.css",
+                               "native/Resources/ZiVoice.svg", "scripts/render_brand.swift")]
     return {str(p.relative_to(repo)): digest(p) for p in sorted(files)}
 
 
@@ -98,6 +99,13 @@ def build(args):
         macos, resources = app / "Contents/MacOS", app / "Contents/Resources"
         macos.mkdir(parents=True)
         (resources / "web").mkdir(parents=True)
+        subprocess.run(["/usr/bin/xcrun", "swift", str(REPO / "scripts/render_brand.swift"),
+                        str(REPO / "native/Resources/ZiVoice.svg"), str(resources)], check=True, env=clean_env())
+        subprocess.run(["/usr/bin/iconutil", "-c", "icns", str(resources / "ZiVoice.iconset"),
+                        "-o", str(resources / "ZiVoice.icns")], check=True)
+        shutil.rmtree(resources / "ZiVoice.iconset")
+        (resources / "ZiVoice-preview.png").unlink()
+        shutil.copy2(REPO / "native/Resources/ZiVoice.svg", resources / "ZiVoice.svg")
         command = ["/usr/bin/xcrun", "swiftc", "-swift-version", "5", "-O", "-module-name", "ZiVoice",
                    "-module-cache-path", str(cache), "-target", "arm64-apple-macosx27.0"]
         command += [str(p) for p in sorted((REPO / "native").glob("*.swift"))]

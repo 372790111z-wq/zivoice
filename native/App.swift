@@ -54,6 +54,7 @@ import ServiceManagement
         try store.save()
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
+        ZiVoiceBrand.installApplicationIcon()
         NSApp.setActivationPolicy(store.state.preferences.showDock ? .regular : .accessory)
         NSApp.appearance = NSAppearance(named: store.state.preferences.theme == "dark" ? .darkAqua : .aqua)
         buildMainMenu(); buildWindow(); buildStatusMenu(); buildFloating()
@@ -109,7 +110,7 @@ import ServiceManagement
     }
     func buildStatusMenu() {
         if statusItem == nil { statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength) }
-        statusItem.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "ZiVoice")
+        statusItem.button?.image = ZiVoiceBrand.menuIcon()
         statusItem.button?.setAccessibilityLabel("ZiVoice"); statusItem.button?.toolTip = "ZiVoice"
         let menu = NSMenu()
         func item(_ title: String, _ action: Selector, _ key: String = "") { let row = NSMenuItem(title: title, action: action, keyEquivalent: key); row.target = self; menu.addItem(row) }

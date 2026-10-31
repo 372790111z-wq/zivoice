@@ -1,0 +1,23 @@
+{
+  "codeDirectoryHash": "d3e40bba50ec56e4ab3b963336b5e9201db83b3a",
+  "codesignDeepStrict": "passed",
+  "deployedBinaryMatchesRecordedDeployment": true,
+  "executableSHA256": "842cf23f6334a74829b0fc20dcb691f54e56c586991fbbbd45c10da7a479c75a",
+  "iconSHA256": {
+    "ZiVoice.icns": "17cb0b32b791270f1ca3118eb7d6cea515a3792d317f667b0335bb93d9749bf6",
+    "ZiVoice.svg": "94c9780c0382e8f7e36aa3f6ad86d3784c150885e6e4035862592d50a5afe3cc",
+    "ZiVoiceMenu.pdf": "9592b06bc2e788ff0728cf0dd634a67991c310539cd52b7f263c53d24610463f"
+  },
+  "preservedRuntimeAndWebFiles": {
+    "Contents/MacOS/zivoice-asr-worker": "02feda9917bf37ab43c884c1b39828fa6c8d132f0ec7ed6d24ba28b11b4bb3bd",
+    "Contents/Resources/qwen_asr_worker.py": "b582674f4c75c7713f2018570a93c3094728833b856c116e79f9ae4d8a809219",
+    "Contents/Resources/web/app.css": "d4753b0f27cf1607f8a549db730465ea31176b2aed5728790268f3674b26e712",
+    "Contents/Resources/web/app.js": "31d7b05bd854a3a2dd092bb4c09c9dbf208eda9eb206e831214561930d4351c9",
+    "Contents/Resources/web/index.html": "a8c29e55f73d794c4283f590223f5e42a2c8030b368e9afb27db23f2a223ed35",
+    "Contents/Resources/web/product.css": "847ee1a64a48e6820d1ff6260f868720e713fbe6659013f21044556ad505b0ef"
+  },
+  "scope": "Checksums and code signature; no microphone or target-editor acceptance",
+  "signingAuthority": "Zilan Local Development Code Signing",
+  "sourceManifestEntriesMatch": 43,
+  "sourceSVGEqualsPackaged": true
+}

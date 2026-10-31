@@ -1,0 +1,19 @@
+{
+  "applicationChecks": 248,
+  "applicationTestTarget": "Current icon-updated deployed app",
+  "applicationTestTargetSHA256": "842cf23f6334a74829b0fc20dcb691f54e56c586991fbbbd45c10da7a479c75a",
+  "installerChecks": 34,
+  "livePermissions": "2026-10-30 observed all three authorized; not repeated on 2026-10-31",
+  "menuBarPixelScreenshot": "not-captured; desktop read timed out on 2026-10-30",
+  "newHumanRecordingTest": "not-run; 246-check human input evidence retained as historical baseline",
+  "priorStandardBuild": "2026-10-30 passed; 43 source hashes revalidated unchanged on 2026-10-31",
+  "priorSystemIconReadback": "2026-10-30; screenshot contains only system application icon",
+  "privacy": "No recordings, history, credentials, models, virtual environments or app bundles included",
+  "recompiled": false,
+  "sourceHashes": 48,
+  "targetMacAcceptance": {
+    "M4/16GB/macOS27": "pending-on-device",
+    "M6/32GB/macOS27": "pending-on-device"
+  },
+  "verifiedAt": "2026-10-31T09:58:48.577601+08:00"
+}

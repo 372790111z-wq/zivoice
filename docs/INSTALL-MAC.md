@@ -106,6 +106,8 @@ export ZIVOICE_CODESIGN_IDENTITY="本机实际列出的身份名称或SHA1"
 ./scripts/build.sh --output build/install-candidate/ZiVoice.app
 ```
 
+正式细线Z麦克风图标来自 `native/Resources/ZiVoice.svg`。构建时用macOS自带工具生成并打包应用ICNS与菜单栏矢量模板，无须下载图标依赖、复制旧机设计草稿或手动修改应用包。菜单栏模板由系统适配深浅色；应用包重新签名后不要再手工替换包内资源。
+
 ## 4. 先做本机核验，再打开界面
 
 ```sh
