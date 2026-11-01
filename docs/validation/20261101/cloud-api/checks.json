@@ -1,0 +1,12 @@
+{
+  "scope": "One public fixture per cloud purpose through unchanged production adapter. Connectivity and selected key facts only, not general semantic accuracy or real speech/UI delivery acceptance.",
+  "connectionPassed": true,
+  "translationKeyFactsPreserved": true,
+  "translationReviewNote": "English supplies an implicit we/will subject for the Chinese subject-omitted confirmation clause. No blanket guarantee on all subjects/modality; key amount, currency, time and prohibition preserved in this sample.",
+  "questionExactAnswer42": true,
+  "rewriteExactThreeLinesAndFacts": true,
+  "reportedModelMatchesConfigured": true,
+  "apiRequests": 4,
+  "privateAudioHistoryDictionarySent": false,
+  "productionPreferencesUnchanged": true
+}

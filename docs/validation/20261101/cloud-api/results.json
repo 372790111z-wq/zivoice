@@ -1,0 +1,70 @@
+{
+  "configuredModel" : "glm-5.3-flash",
+  "endpoint" : "https:\/\/open.bigmodel.cn\/api\/coding\/paas\/v4",
+  "localDictationUnchanged" : true,
+  "provider" : "remote",
+  "refinementLevelUnchanged" : "natural",
+  "rows" : [
+    {
+      "elapsedMs" : 1402,
+      "message" : "短文本调用通过 · 服务回报 glm-5.3-flash；未写入录入历史",
+      "mode" : "connection",
+      "status" : "success"
+    },
+    {
+      "input" : "请不要转账，金额是人民币123.45元，明天下午四点再确认。",
+      "language" : "English",
+      "mode" : "translation",
+      "output" : "Please do not transfer the money. The amount is 123.45 RMB. We will confirm again tomorrow at 4 p.m.",
+      "reportedModelMatchesSaved" : true,
+      "run" : {
+        "configuredModel" : "glm-5.3-flash",
+        "elapsedMs" : 1891,
+        "endpoint" : "https:\/\/open.bigmodel.cn\/api\/coding\/paas\/v4\/chat\/completions",
+        "provider" : "remote",
+        "reportedModel" : "glm-5.3-flash",
+        "requestedModel" : "glm-5.3-flash",
+        "status" : "success"
+      },
+      "selected" : "",
+      "status" : "success"
+    },
+    {
+      "input" : "只回答一个数字：17加25等于多少？",
+      "language" : "简体中文",
+      "mode" : "ask",
+      "output" : "42",
+      "reportedModelMatchesSaved" : true,
+      "run" : {
+        "configuredModel" : "glm-5.3-flash",
+        "elapsedMs" : 1349,
+        "endpoint" : "https:\/\/open.bigmodel.cn\/api\/coding\/paas\/v4\/chat\/completions",
+        "provider" : "remote",
+        "reportedModel" : "glm-5.3-flash",
+        "requestedModel" : "glm-5.3-flash",
+        "status" : "success"
+      },
+      "selected" : "",
+      "status" : "success"
+    },
+    {
+      "input" : "将选中的内容分成三条编号清单，保留所有事实、时间、金额和否定，不增删信息。",
+      "language" : "简体中文",
+      "mode" : "command",
+      "output" : "1. 会议时间：明天下午4点。\n2. 预算：1008.06元。\n3. 请不要转账。",
+      "reportedModelMatchesSaved" : true,
+      "run" : {
+        "configuredModel" : "glm-5.3-flash",
+        "elapsedMs" : 1338,
+        "endpoint" : "https:\/\/open.bigmodel.cn\/api\/coding\/paas\/v4\/chat\/completions",
+        "provider" : "remote",
+        "reportedModel" : "glm-5.3-flash",
+        "requestedModel" : "glm-5.3-flash",
+        "status" : "success"
+      },
+      "selected" : "会议时间：明天下午4点。预算：1008.06元。请不要转账。",
+      "status" : "success"
+    }
+  ],
+  "scope" : "Four requests at most via unchanged production ModelServices: one probe, one translation, one ask, one selected-text rewrite. Saved Coding endpoint\/model\/key only; public text, no audio\/history\/config changes. API-only, not speech\/UI delivery acceptance."
+}

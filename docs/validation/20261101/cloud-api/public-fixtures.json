@@ -1,0 +1,22 @@
+{
+  "scope": "Public expected examples, not returned cloud results",
+  "fixtures": [
+    {
+      "mode": "translation",
+      "input": "请不要转账，金额是人民币123.45元，明天下午四点再确认。",
+      "language": "English",
+      "check": "保留禁止转账、人民币123.45、明天下午四点确认"
+    },
+    {
+      "mode": "ask",
+      "input": "只回答一个数字：17加25等于多少？",
+      "check": "答案为42"
+    },
+    {
+      "mode": "command",
+      "selected": "会议时间：明天下午4点。预算：1008.06元。请不要转账。",
+      "input": "将选中的内容分成三条编号清单，保留所有事实、时间、金额和否定，不增删信息。",
+      "check": "三条清单、明天下午4点、1008.06元、不要转账均保留"
+    }
+  ]
+}

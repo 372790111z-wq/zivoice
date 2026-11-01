@@ -1,0 +1,11 @@
+{
+  "scope": "Isolated signed diagnostic using unchanged production ModelServices and credential adapter; no production build replacement",
+  "liveBinarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "productionSourceFilesUnchanged": 57,
+  "serviceSourceSHA256": {
+    "native/Services.swift": "802c55548e859623dad0a555a3165e55501787269bd9543c07fd6ee386087526",
+    "native/SessionCredentials.swift": "fcfde5cad3a2ecbfed6e25c26f39d5e5b941febe5016f0654c35a5a031ec59ba",
+    "native/Models.swift": "017f9ec9d5ab669dd10e62a5ee5e86fb4a3828830ab939bd54cd983b3aad4595",
+    "native/ChatStreaming.swift": "63679479b194a364ee08aec21619bca4a14572285a48f9937c6ffd8f4e6b7210"
+  }
+}
