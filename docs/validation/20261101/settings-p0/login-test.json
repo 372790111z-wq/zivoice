@@ -1,0 +1,19 @@
+{
+  "authorizedTarget": "/Users/muyz/Applications/ZiVoice.app",
+  "originalObservedStatus": "not_found",
+  "originalUILabel": "服务不可用；系统未找到可注册的应用服务",
+  "originalEnabled": false,
+  "permissionsObserved": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "registrationAttempted": true,
+  "restored": true,
+  "realLoginTested": false,
+  "registeredObservedStatus": "enabled",
+  "registrationReturnedAndReadBack": true,
+  "unregisteredObservedStatus": "not_registered",
+  "refreshConfirmedDisabled": true,
+  "restoreMeaning": "恢复未启用；初始not_found与注销后not_registered为不同系统枚举，未伪造相等"
+}

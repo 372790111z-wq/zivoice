@@ -1,0 +1,10 @@
+{
+  "targetApp": "/Users/muyz/Applications/ZiVoice.app",
+  "source": "已有公开测试句的完整最终结果",
+  "expected": "今天下午四点开会，请不要转账。",
+  "observedPasteInOwnSearchField": "今天下午四点开会，请不要转账。",
+  "nativeSuccessFeedback": true,
+  "pastedWithSystemShortcut": true,
+  "codexUiOperated": false,
+  "privateTranscriptCopied": false
+}

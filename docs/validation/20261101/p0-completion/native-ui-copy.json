@@ -1,0 +1,75 @@
+{
+  "scope": "Same frozen production app, explicitly isolated public-only profile, real native CUA clicks through production bridge to general pasteboard; native NSTextView Paste menu, exact complete equality receiver. No mocked native bridge, no private data or Codex interaction.",
+  "checks": [
+    {
+      "name": "最终文字优先且不弹详情",
+      "recordID": "p0-public-final",
+      "matchedUTF16": 18,
+      "passed": true
+    },
+    {
+      "name": "仅原文回退",
+      "recordID": "p0-public-raw",
+      "matchedUTF16": 16,
+      "passed": true
+    },
+    {
+      "name": "多段与空行全文",
+      "recordID": "p0-public-multi",
+      "matchedUTF16": 27,
+      "passed": true
+    },
+    {
+      "name": "长文全文不复制卡片截断",
+      "recordID": "p0-public-long",
+      "matchedUTF16": 2807,
+      "passed": true
+    },
+    {
+      "name": "搜索筛选后仍复制完整正确记录",
+      "recordID": "p0-public-search",
+      "matchedUTF16": 18,
+      "passed": true
+    },
+    {
+      "name": "连续切换另一条记录",
+      "recordID": "p0-public-other",
+      "matchedUTF16": 17,
+      "passed": true
+    },
+    {
+      "name": "同条重复点击复制",
+      "recordID": "p0-public-other",
+      "matchedUTF16": 17,
+      "passed": true
+    },
+    {
+      "name": "页面重绘后记录ID与复制内容不串",
+      "recordID": "p0-public-final",
+      "matchedUTF16": 18,
+      "passed": true
+    },
+    {
+      "name": "无字记录复制按钮禁用",
+      "recordID": null,
+      "matchedUTF16": null,
+      "passed": true
+    },
+    {
+      "name": "删除态不能直接复制",
+      "recordID": null,
+      "matchedUTF16": null,
+      "passed": true
+    },
+    {
+      "name": "恢复后按正确ID复制全文",
+      "recordID": "p0-public-deleted",
+      "matchedUTF16": 6,
+      "passed": true
+    }
+  ],
+  "count": 11,
+  "testReceiverInitialIssue": "Receiver omitted Edit menu, so Cmd+V initially did nothing. Native Paste menu then matched actual source clipboard; retained as harness issue, not product failure.",
+  "actualOSClipboardWriteFailureForced": false,
+  "writeFailureCoverage": "existing isolated failure-injection tests only"
+}

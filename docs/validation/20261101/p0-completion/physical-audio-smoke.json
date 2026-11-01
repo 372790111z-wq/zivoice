@@ -1,0 +1,87 @@
+{
+  "passed" : true,
+  "rows" : [
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "muted",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : true,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "restored",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "optional-mute-stop",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "muted",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : true,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "restored",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "optional-mute-cancel",
+      "passed" : true
+    }
+  ],
+  "scope" : "Actual installed hardware through unchanged Audio.swift\/InputOnlyCapture.swift\/OutputMuteLease.swift, minimal data types; 600ms each, no ASR\/refinement\/UI\/delivery or listener subjective acceptance claim; owned audio removed at exit"
+}

@@ -1,0 +1,8 @@
+{
+  "scope": "Physical audio smoke compiled unchanged production capture sources with minimal equivalent data types, not production application binary",
+  "sourceSHA256": {
+    "native/Audio.swift": "0b9fe4848be112f8387cd86028c3979fcabb23e91c4a7a4ba365b581e2c1639a",
+    "native/InputOnlyCapture.swift": "c71e49113d4156736626559705adb1863b54189f0029f066425236bee17268bc",
+    "native/OutputMuteLease.swift": "0aa1ac5bf38c372e919e565d9a7457e7d8cc4fb3fea781654fe2768eb4df04bf"
+  }
+}

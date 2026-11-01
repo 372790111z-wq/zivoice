@@ -1,0 +1,7 @@
+{
+  "scope": "Git index exact source equality with the live accepted frozen bundle, not relying on its older build-time base commit",
+  "sourceFiles": 57,
+  "allIndexSourcesMatch": true,
+  "binarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "mismatches": []
+}

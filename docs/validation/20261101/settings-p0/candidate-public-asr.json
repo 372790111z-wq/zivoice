@@ -1,0 +1,580 @@
+{
+  "coldReadyMs": 10004,
+  "rows": [
+    {
+      "name": "amount",
+      "reference": "请不要转账，金额是一百二十三元四角五分。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "请不要转账，金额是一百二十三元四角五分。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 244,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 245,
+      "audioSHA256": "f47d291075e97307e366446afe386a91abb94844052e22d5bdaa7290ddd2fdc7"
+    },
+    {
+      "name": "unseen-amount",
+      "reference": "本次退款为六百零七元零八分，不是一千零七元八角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "本次退款为六百零七元零八分，不是一千零七元八角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 292,
+        "vadMs": 14,
+        "speechSegments": 1
+      },
+      "elapsedMs": 292,
+      "audioSHA256": "bae4f5dd34a338c05a328d0ddb8ad283e374533b96f4b68b71edd650db39eefb"
+    },
+    {
+      "name": "meeting",
+      "reference": "今天下午三点半开会，请带上会议资料。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "今天下午三点半开会，请带上会议资料。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 195,
+        "vadMs": 11,
+        "speechSegments": 1
+      },
+      "elapsedMs": 195,
+      "audioSHA256": "03b5f602afd2c9ec096c18dd8c588a1ddee705e29d8a5504c04d15ddc671e1f2"
+    },
+    {
+      "name": "quiet-amount",
+      "reference": "请不要转账，金额是一百二十三元四角五分。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "请不要转账，金额是一百二十三元四角五分。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 240,
+        "vadMs": 10,
+        "speechSegments": 1
+      },
+      "elapsedMs": 241,
+      "audioSHA256": "9a8b7cf165341f376a6586d5c91ae87a636b8a807f558491287ff91b91d2acb3"
+    },
+    {
+      "name": "very-quiet-greeting",
+      "reference": "你好，这是一条输入测试。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "你好，这是一条输入测试。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 164,
+        "vadMs": 6,
+        "speechSegments": 1
+      },
+      "elapsedMs": 164,
+      "audioSHA256": "d34b1da7b8de79f75ad1ea2da6518d5bfb32c3d56cef8f85936b709a09a71fad"
+    },
+    {
+      "name": "low-noise",
+      "reference": "",
+      "noSpeechExpected": true,
+      "response": {
+        "status": "no_speech"
+      },
+      "elapsedMs": 5,
+      "audioSHA256": "bb8664e8a597e5376a7398124f5b946fc60f85a081215b2eb6794afa9ae2683b"
+    },
+    {
+      "name": "paused-thousand",
+      "reference": "退款是六百零七元零八分，不是一千零七元八角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "退款是六百零七元零八分，不是一千零七元八角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 278,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 278,
+      "audioSHA256": "41a85467f615abba26ca4b1d05ad23f92aab103bbedd410029283aeac049367b"
+    },
+    {
+      "name": "new-amount",
+      "reference": "不要付款，应付是两千零九元零三分，不是两百九十元三角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "不要付款。应付是两千零九元零三分，不是两百九十元三角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 283,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 284,
+      "audioSHA256": "42ff3b8dd9525229ed1ccf5059ba231473697d2ee3c6ef081e8c46af855d71f7"
+    },
+    {
+      "name": "ids",
+      "reference": "订单编号是一零零七零八，不是十万零七百零八。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "订单编号是一零零七零八，不是十万零七百零八。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 257,
+        "vadMs": 10,
+        "speechSegments": 1
+      },
+      "elapsedMs": 257,
+      "audioSHA256": "98659a951e04c210559cbe934628f7de2a0f5a0bbac1887eff87b4684dcea835"
+    },
+    {
+      "name": "date-decimal",
+      "reference": "十二月五日下午两点零五分，比例是百分之零点零六。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "十二月五日下午两点零五分，比例是百分之零点零六。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 261,
+        "vadMs": 12,
+        "speechSegments": 1
+      },
+      "elapsedMs": 261,
+      "audioSHA256": "89e4db4f301dca6f013677a3b9510625a7d97b0d34d68771658d1a6a2c117a3e"
+    },
+    {
+      "name": "heldout-money",
+      "reference": "实付三万零五十元零九分，不是三千零五元九角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "十负三万零五十元零九分，不是三千零五元九角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 278,
+        "vadMs": 12,
+        "speechSegments": 1
+      },
+      "elapsedMs": 279,
+      "audioSHA256": "2c49398dadcd609304ab7bb4de92a0796472dc623bf8b15233aa1b6e6d5fda2a"
+    },
+    {
+      "name": "heldout-zeros",
+      "reference": "编号零零一零七，数量是一百零七件。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "编号零零一零七，数量是一百零七件。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 228,
+        "vadMs": 10,
+        "speechSegments": 1
+      },
+      "elapsedMs": 228,
+      "audioSHA256": "32d6dc256620c6b4e20d5d95dc4519dfd28fa9ef1f4d2714e75d167e345a8eb4"
+    },
+    {
+      "name": "heldout-negative",
+      "reference": "温度是负十二点五度，变化率是百分之零点零六。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "温度是负十二点五度，变化率是百分之零点零六。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 255,
+        "vadMs": 10,
+        "speechSegments": 1
+      },
+      "elapsedMs": 256,
+      "audioSHA256": "5a36158caee7c6751273d27ee3fadcb531830d68219cedc7c278a3974cd80c9e"
+    },
+    {
+      "name": "heldout-version",
+      "reference": "模型是GPT四点一，接口是V二，不是V十二。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "模型是GPT四点一，接口是V二，不是V十二。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 298,
+        "vadMs": 18,
+        "speechSegments": 1
+      },
+      "elapsedMs": 298,
+      "audioSHA256": "210e6081338ed4a423c42c0c0f51f2ab99062293c1552e4a4bd0fc3c968bdbef"
+    },
+    {
+      "name": "heldout-negation",
+      "reference": "不需要支付任何费用，也不要转账。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "不需要支付任何费用，也不要转账。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 168,
+        "vadMs": 8,
+        "speechSegments": 1
+      },
+      "elapsedMs": 168,
+      "audioSHA256": "bdb4b49458575176a91bee67c309522820df590588717d3f030dd6bb87fea389"
+    },
+    {
+      "name": "heldout-tiny-money",
+      "reference": "退款九元零二分，不是九元两角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "退款九元零二分，不是九元两角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 214,
+        "vadMs": 7,
+        "speechSegments": 1
+      },
+      "elapsedMs": 214,
+      "audioSHA256": "643e4524faff19327f818caaec75e3b3f1f37a78a79e7950747d775d76968c06"
+    },
+    {
+      "name": "greeting",
+      "reference": "你好，这是一条输入测试。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "你好，这是一条输入测试。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 161,
+        "vadMs": 7,
+        "speechSegments": 1
+      },
+      "elapsedMs": 161,
+      "audioSHA256": "1a6c867daeb6d7e2416eff0993fa097cf95c6e3d54514550cb198660c2c54a85"
+    },
+    {
+      "name": "refund",
+      "reference": "这笔退款是八百零四元零六分，不是八百四十元六角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "这笔退款是八百零四元零六分，不是八百四十元六角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 291,
+        "vadMs": 11,
+        "speechSegments": 1
+      },
+      "elapsedMs": 291,
+      "audioSHA256": "3409b52c49be016901bfea3bb615efa6ef2d4e4905f74a89cce42d74d6979594"
+    },
+    {
+      "name": "small-decimal",
+      "reference": "价格是零点零五元，不是零点五元。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "价格是零点零五元，不是零点五元。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 226,
+        "vadMs": 9,
+        "speechSegments": 1
+      },
+      "elapsedMs": 226,
+      "audioSHA256": "cde710b7b330ca789f1783786973db7e061844f44296e0371a23498e49ea9d78"
+    },
+    {
+      "name": "workflow",
+      "reference": "项目分两步推进，先确认需求，再检查数据，不要直接覆盖原始记录。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "项目分两步推进：先确认需求，再检查数据。不要直接覆盖原始记录。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 315,
+        "vadMs": 18,
+        "speechSegments": 1
+      },
+      "elapsedMs": 315,
+      "audioSHA256": "1ba83a7c928ae86f9b3a9e3cb2a3289a6e573903e85867c60c5ec18d72ee57e2"
+    },
+    {
+      "name": "date",
+      "reference": "请在十月三十一日上午九点十五分提醒我开会。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "请在十月三十一日上午九点十五分提醒我开会。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 233,
+        "vadMs": 11,
+        "speechSegments": 1
+      },
+      "elapsedMs": 234,
+      "audioSHA256": "dd5c7f6209e1bfea0eccc63e80c598cfbc99f2c132c83d920d54cbdc35252269"
+    },
+    {
+      "name": "silence",
+      "reference": "",
+      "noSpeechExpected": true,
+      "response": {
+        "status": "no_speech"
+      },
+      "elapsedMs": 0,
+      "audioSHA256": "643f8a8dc8bd9c19225afffad2becfec5426180b3749cb208abdf1a6c8354efc"
+    },
+    {
+      "name": "quiet-greeting",
+      "reference": "你好，这是一条输入测试。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "你好，这是一条输入测试。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 160,
+        "vadMs": 6,
+        "speechSegments": 1
+      },
+      "elapsedMs": 160,
+      "audioSHA256": "b9247ee07d9640ea38d55114d7c0e3286bbe14cd4e66558d2498c889839e3018"
+    },
+    {
+      "name": "loud-noise",
+      "reference": "",
+      "noSpeechExpected": true,
+      "response": {
+        "status": "no_speech"
+      },
+      "elapsedMs": 5,
+      "audioSHA256": "42d455163e73f9ef359fe61ff4cdefe615b17e97ba494a945ecefad468e45412"
+    },
+    {
+      "name": "tone",
+      "reference": "",
+      "noSpeechExpected": true,
+      "response": {
+        "status": "no_speech"
+      },
+      "elapsedMs": 5,
+      "audioSHA256": "b410211ea933fd9f42ef3563d3b1d5bd3165b5bb67e14405b9a5de5f7091b50b"
+    },
+    {
+      "name": "instrumental-surrogate",
+      "reference": "",
+      "noSpeechExpected": true,
+      "response": {
+        "status": "no_speech"
+      },
+      "elapsedMs": 4,
+      "audioSHA256": "184b975ede7300ee116299c9e3a23d0644ac99dfb07ad47f478196abc4a09729"
+    },
+    {
+      "name": "final-unseen-money",
+      "reference": "应收两千零五十元七角，退回三百零二元零四分。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "应收两千零五十元七角，退回三百零二元零四分。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 258,
+        "vadMs": 10,
+        "speechSegments": 1
+      },
+      "elapsedMs": 258,
+      "audioSHA256": "9d87c3a704d1a62ce47d62584a001968beb4f4d63923b06f8ea298d181bbc43f"
+    },
+    {
+      "name": "final-unseen-id",
+      "reference": "工单编号零零九一零，件数是九百一十，不是九十一。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "工单编号零零九一零，剑术是九百一十，不是九十一。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 298,
+        "vadMs": 12,
+        "speechSegments": 1
+      },
+      "elapsedMs": 298,
+      "audioSHA256": "0f420c5568e538abe23f5ad44847c12586f089b18a35b9cbcb483719d80a1d86"
+    },
+    {
+      "name": "qwen-unseen-money",
+      "reference": "请核对两笔金额，第一笔一千零四十六元零七分，第二笔八百三十二元九角，不要合并。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "请核对两笔金额：第一笔一千零四十六元零七分，第二笔八百三十二元九角。不要合并。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 407,
+        "vadMs": 18,
+        "speechSegments": 1
+      },
+      "elapsedMs": 407,
+      "audioSHA256": "bfb94bb3ac32bbf64291865ee28a0cb8f7f63a71d4665fb87ce9f52aea9fb2b5"
+    },
+    {
+      "name": "qwen-unseen-rate-id",
+      "reference": "比例是百分之零点零七，编号是零零三一九，数量不是三百一十九。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "比例是百分之零点零七，编号是零零三一九，数量不是三百一十九。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 326,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 327,
+      "audioSHA256": "1effe0fa045dc07f2d730f246444836eb59b5601bc995eb66d5abcb33488dbe0"
+    },
+    {
+      "name": "qwen-unit-contrast",
+      "reference": "金额是九元四角六分，角度的角，不是数字九。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "金额是九元四角六分，角度的角不是数字九。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 253,
+        "vadMs": 12,
+        "speechSegments": 1
+      },
+      "elapsedMs": 253,
+      "audioSHA256": "7fc1943adb763e0c2002645555be5dfb13a141766c72cd13023d80ec1fa131ab"
+    },
+    {
+      "name": "p0-budget",
+      "reference": "预算为两千零九十元零二分，不是两千零九元两角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "预算为两千零九十元零二分，不是两千零九元两角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 287,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 288,
+      "audioSHA256": "cb7d8616dde4140b2e9dda8ef4cffadc9c53018fcad8869a5ef431889ffe3616"
+    },
+    {
+      "name": "p0-clock",
+      "reference": "明天下午两点零五分开会，不是零点零一分。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "明天下午两点零五分开会，不是零点零一分。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 237,
+        "vadMs": 10,
+        "speechSegments": 1
+      },
+      "elapsedMs": 237,
+      "audioSHA256": "c4cfafe630d14d26cd8f78e7602bf216954a9d379c1726cba7e1ca5cd2b2d9e0"
+    },
+    {
+      "name": "p0-leading",
+      "reference": "编号是零零四零二一，不要删掉前面的两个零。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "编号是零零四零二一，不要删掉前面的两个零。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 263,
+        "vadMs": 12,
+        "speechSegments": 1
+      },
+      "elapsedMs": 263,
+      "audioSHA256": "219f4f31de336e6ac14154f313eb9e188a32eafe721e6b1252262d6b70af40ce"
+    },
+    {
+      "name": "p0-condition",
+      "reference": "如果小林没有确认，今天不要付款。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "如果小林没有确认，今天不要付款。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 191,
+        "vadMs": 8,
+        "speechSegments": 1
+      },
+      "elapsedMs": 191,
+      "audioSHA256": "d21617f4069b3fa275e21bdc231c63eafadb7a116e41bf5213bc627ba5bb304f"
+    },
+    {
+      "name": "p0-correction",
+      "reference": "今天下午三点，不对，下午四点开会，不要改成五点。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "今天下午三点不对，下午四点开会，不要改成五点。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 247,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 247,
+      "audioSHA256": "38ab575e5060f17528cbc3e95e6c286400c7416169d13a111c62595a50d7dc4c"
+    },
+    {
+      "name": "p0-two-amounts",
+      "reference": "第一笔退款九百零二元零三分，第二笔三千零四十元五角。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "第一笔退款九百零二元零三分，第二笔三千零四十元五角。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 298,
+        "vadMs": 13,
+        "speechSegments": 1
+      },
+      "elapsedMs": 298,
+      "audioSHA256": "eb1e08090be04df4d3f480d0f60c1a00678973c1512f067b41229675f85aa92f"
+    },
+    {
+      "name": "p0-negative",
+      "reference": "不是不退款，是今天先不退，周五再退。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "不是不退款，是今天先不退，周五再退。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 247,
+        "vadMs": 16,
+        "speechSegments": 1
+      },
+      "elapsedMs": 247,
+      "audioSHA256": "49cfb86b82c4e13b2959d1ad62d9c7efa9369b2dce336d4100523eab95372720"
+    },
+    {
+      "name": "p0-decimal",
+      "reference": "单价是零点零五元，数量是一千零一件。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "单价是零点零五元，数量是一千零一件。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 241,
+        "vadMs": 14,
+        "speechSegments": 1
+      },
+      "elapsedMs": 241,
+      "audioSHA256": "7bf39695bd941b2ee65a228efbc8b39316c8573f4b7d3f91e2df010756efde71"
+    },
+    {
+      "name": "p0-time-range",
+      "reference": "会议从上午九点零七分到十点十五分，请不要迟到。",
+      "noSpeechExpected": false,
+      "response": {
+        "status": "ok",
+        "text": "会议从上午九点零七分到十点十五分，请不要迟到。",
+        "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "inferenceMs": 277,
+        "vadMs": 18,
+        "speechSegments": 1
+      },
+      "elapsedMs": 278,
+      "audioSHA256": "5fa0899f643b964c5a1323bebedee0828fb8bd0ea061eb2d8a8e28d1ec496f45"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "scope": "Same public text through actual complete local model, sequential baseline/candidate batches on M5; not same-audio end-to-end, real microphone, delivery, or music acceptance",
+  "generationsPerBuild": 204,
+  "exactContentOrRefinementStatusDifferences": [],
+  "perLevel": {
+    "punct": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 400,
+        "p95Ms": 691
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 234,
+        "p95Ms": 424
+      },
+      "medianWithinRelativeBudget": true,
+      "p95WithinRelativeBudget": true
+    },
+    "light": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 354,
+        "p95Ms": 700
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 208,
+        "p95Ms": 419
+      },
+      "medianWithinRelativeBudget": true,
+      "p95WithinRelativeBudget": true
+    },
+    "natural": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 343,
+        "p95Ms": 691
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 201,
+        "p95Ms": 419
+      },
+      "medianWithinRelativeBudget": true,
+      "p95WithinRelativeBudget": true
+    },
+    "written": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 366,
+        "p95Ms": 690
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 217,
+        "p95Ms": 424
+      },
+      "medianWithinRelativeBudget": true,
+      "p95WithinRelativeBudget": true
+    }
+  },
+  "relativeTextStageBudgetPassed": true,
+  "fullEndToEndBudgetAccepted": false,
+  "coldLoadMs": {
+    "baseline": 7436,
+    "candidate": 7735
+  }
+}

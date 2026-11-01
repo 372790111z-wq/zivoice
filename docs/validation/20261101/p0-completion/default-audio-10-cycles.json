@@ -1,0 +1,276 @@
+{
+  "passed" : true,
+  "rows" : [
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-1",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29696,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-2",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 28672,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-3",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-4",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29696,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-5",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-6",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 28672,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-7",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 29184,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-8",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 30720,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-9",
+      "passed" : true
+    },
+    {
+      "after" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "before" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "beginStatus" : "not_requested",
+      "capturedFrames" : 28672,
+      "during" : {
+        "deviceID" : 135,
+        "muted" : false,
+        "name" : "WH-1000XM6",
+        "sampleRate" : 44100
+      },
+      "endStatus" : "not_requested",
+      "inputName" : "MacBook Pro麦克风",
+      "inputSampleRate" : 48000,
+      "name" : "default-stop-10",
+      "passed" : true
+    }
+  ],
+  "scope" : "Actual installed hardware through unchanged Audio.swift\/InputOnlyCapture.swift\/OutputMuteLease.swift, minimal data types; 600ms each, no ASR\/refinement\/UI\/delivery or listener subjective acceptance claim; owned audio removed at exit"
+}

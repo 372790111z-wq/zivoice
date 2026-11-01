@@ -57,6 +57,7 @@ final class FixtureProtocol: URLProtocol {
             else if Self.route == "balance-error" { object = ["error": ["code": "1113", "message": "fixture-secret-must-not-appear"]] }
             else if Self.route == "invalid" { object = ["unexpected": true] }
             else if path.hasSuffix("audio/transcriptions") { object = ["text": Self.route == "empty-asr" ? " \n" : "契约测试文字", "model": "fixture-reported-asr"] }
+            else if Self.route == "no-finish" { object = ["model":"fixture-reported-text","choices":[["message":["content":"今天上午10点开会。"]]]] }
             else if path.hasSuffix("chat/completions") {
                 let local = Self.route.hasPrefix("local-")
                 object = ["model": local && Self.route != "local-mismatch" ? LocalTextModel.alias : "fixture-reported-text", "choices": [["finish_reason": Self.route == "truncated" ? "length" : "stop", "message": ["content": Self.route == "dictation-expansion" ? "上午吃点东西，然后开会。" : Self.route == "dictation-format" || local ? "今天上午10点开会。" : "契约测试处理结果"]]]]
@@ -73,7 +74,8 @@ final class FixtureProtocol: URLProtocol {
 }
 
 @MainActor func runSelfTests() async throws {
-    var passed: [String] = []
+    var passed: [String] = try refinementPolicyTests()
+    passed += try settingsIntegrationTests()
     passed += try await runTextDeliveryChecks()
     func check(_ condition: @autoclosure () -> Bool, _ name: String) throws { guard condition() else { throw ZiError("断言失败：" + name) }; passed.append(name); if ProcessInfo.processInfo.environment["ZIVOICE_TEST_TRACE"] == "1" { fputs("PASS \(name)\n", stderr) } }
     let moneyCases = [("¥123四角五分", "¥123.45"),("¥3002一角", "¥3002.10"),("804元零六分", "804.06元"),("7块8角9分", "7.89块"),("¥-12三角", "¥-12.30"),("¥0零五分", "¥0.05"),("总额21元1角，退款8元2分", "总额21.10元，退款8.02元")]
@@ -97,6 +99,7 @@ final class FixtureProtocol: URLProtocol {
     defer { try? FileManager.default.removeItem(at: root) }
     let store = try StateStore(directory: root.appendingPathComponent("state"))
     try check(store.state.records.isEmpty && store.state.terms.isEmpty, "fresh-store-no-demo-data")
+    try check(store.state.preferences.refinementLevel == "natural", "new-profile-defaults-to-natural-without-touching-legacy-decode")
     try store.addTerm("ZiVoice")
     do { try store.addTerm(" zivoice "); throw NSError(domain: "assert", code: 1) } catch is ZiError { passed.append("dictionary-normalization-and-duplicate-rejection") }
     var record = VoiceRecord(); record.rawText = "本地持久化测试"; record.status = "completed"
@@ -340,9 +343,9 @@ final class FixtureProtocol: URLProtocol {
     var routing = preferences; routing.localDictation = true
     try check(LocalTextModel.usesLocal(routing, mode: "dictation") && ["translation","ask","command"].allSatisfy { !LocalTextModel.usesLocal(routing, mode: $0) } && routing.text == preferences.text, "local-dictation-routing-retains-other-mode-service-and-key-config")
     let oldJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(routing)) as! [String:Any]
-    var legacyJSON = oldJSON; legacyJSON.removeValue(forKey:"localDictation")
+    var legacyJSON = oldJSON; legacyJSON.removeValue(forKey:"localDictation"); legacyJSON.removeValue(forKey:"refinementLevel")
     let legacyPreferences = try JSONDecoder().decode(Preferences.self, from: JSONSerialization.data(withJSONObject: legacyJSON))
-    try check(legacyPreferences.localDictation == nil && !LocalTextModel.usesLocal(legacyPreferences, mode:"dictation"), "pre-local-model-preferences-decode-without-migration-or-route-change")
+    try check(legacyPreferences.refinementLevel == nil && legacyPreferences.localDictation == nil && !LocalTextModel.usesLocal(legacyPreferences, mode:"dictation"), "pre-local-model-preferences-decode-without-migration-or-route-change")
     let localConfig = LocalTextModel.config(port: 43210)
     FixtureProtocol.route = "local-format"
     let localFormatted = try await services.process(text: "今天上午10点开会", selected: "", mode: "dictation", language: "zh-CN", config: localConfig, key: "fixture-ephemeral-local-key", terms: [])
@@ -355,6 +358,9 @@ final class FixtureProtocol: URLProtocol {
     let pathsBeforeOversize = FixtureProtocol.paths.count
     do { _ = try await services.process(text:String(repeating:"字", count:3001), selected:"", mode:"dictation", language:"zh-CN", config:localConfig, key:nil, terms:[]); throw NSError(domain:"assert",code:1) }
     catch let error as ZiError { try check(error.message.contains("不会截断") && FixtureProtocol.paths.count == pathsBeforeOversize, "oversize-local-input-fails-before-network-without-truncating-or-changing-route") }
+    FixtureProtocol.route = "no-finish"
+    do { _ = try await services.process(text:"今天上午10点开会",selected:"",mode:"dictation",language:"zh-CN",config:config,key:nil,terms:[],refinementLevel:"natural"); throw NSError(domain:"assert",code:1) }
+    catch let error as ZiError { try check(error.message.contains("完整结束"), "new-remote-refinement-rejects-missing-finish-marker") }
     let localRuntime = LocalTextRuntime()
     try check(localRuntime.services.session.configuration.connectionProxyDictionary?.isEmpty == true, "managed-loopback-session-bypasses-system-proxies")
     localRuntime.stop()
@@ -482,7 +488,7 @@ final class FixtureProtocol: URLProtocol {
     _ = try await ui.web.evaluateJavaScript("document.querySelector('#asrProvider').value='local';document.querySelector('#asrProvider').dispatchEvent(new Event('change'));document.querySelector('#asrEndpoint').value='https://example.com/v1';document.querySelector('#asrModel').value='fixture';document.querySelector('#saveSettings').click()")
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("!document.querySelector('#settingsError').hidden")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     try check(restored.state.preferences.asr.provider == "none", "invalid-native-model-settings-not-saved")
-    _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-settings-tab=音频]').click()")
+    _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-settings-tab=音频]').click();document.querySelector('#refinementDiscardChanges').click()")
     let disabled = try await ui.web.evaluateJavaScript("['echo','noise','agc','monitor'].every(id=>document.getElementById(id).disabled)") as? Bool ?? false
     try check(disabled, "unsupported-audio-processing-disabled")
     _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-settings-tab=设置]').click()")
@@ -510,8 +516,10 @@ final class FixtureProtocol: URLProtocol {
     _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-edit-shortcut=ask]').click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
     let firstEscape = try await ui.web.evaluateJavaScript("!document.querySelector('#settingsModal').hidden && !document.querySelector('#shortcutValue') && document.querySelector('.shell').inert") as? Bool ?? false
     _ = try await ui.web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
+    let dirtyEscape = try await ui.web.evaluateJavaScript("!document.querySelector('#refinementDiscard').hidden && !document.querySelector('#settingsModal').hidden") as? Bool ?? false
+    _ = try await ui.web.evaluateJavaScript("document.querySelector('#refinementDiscardChanges').click()")
     let secondEscape = try await ui.web.evaluateJavaScript("document.querySelector('#settingsModal').hidden && !document.querySelector('.shell').inert") as? Bool ?? false
-    try check(firstEscape && secondEscape, "escape-cancels-inline-edit-before-closing-dialog-and-restores-background")
+    try check(firstEscape && dirtyEscape && secondEscape, "escape-cancels-inline-edit-then-protects-unsaved-draft-before-closing-dialog")
     _ = try await ui.web.evaluateJavaScript("document.querySelector('button[aria-label=设置]').click();document.querySelector('[data-settings-tab=关于]').click();document.querySelector('[data-info=privacy]').click()")
     let nestedBefore = try await ui.web.evaluateJavaScript("document.querySelector('#settingsModal').inert && !document.querySelector('#infoModal').inert && !document.querySelector('#infoModal').hidden") as? Bool ?? false
     _ = try await ui.web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
@@ -645,7 +653,7 @@ final class FixtureProtocol: URLProtocol {
     ui.phase = "idle"; ui.finishHUDNotice(secondNotice)
     try check(!ui.floating.isVisible && ui.hudNoticeID == nil, "current-empty-speech-notice-dismisses-without-showing-main-window")
     ui.failRun(ZiError("fixture actionable model failure"))
-    try check(ui.window.isVisible && ui.lastMessage.contains("model failure"), "actionable-model-errors-retain-visible-recovery-instead-of-being-hidden-as-silence")
+    try check(!ui.window.isVisible && ui.floating.isVisible && ui.lastMessage.contains("model failure"), "actionable-model-error-shows-short-notice-without-opening-home")
     ui.window.orderOut(nil)
     var external = VoiceRecord(); external.mode = "dictation"; external.startSource = "shortcut"; external.finalText = "公开结果"; external.status = "completed"
     try ui.store.upsert(external)
@@ -700,6 +708,7 @@ final class FixtureProtocol: URLProtocol {
     try check(ui.current?.cancelSource == "menu_cancel", "menu-cancellation-is-distinct-from-shortcut-or-hud-finish")
     let unconfirmedUI = try await ui.web.evaluateJavaScript("(()=>{state.records.unshift({id:'delivery-ui-fixture',mode:'dictation',createdAt:new Date().toISOString(),duration:1,status:'completed',delivery:'unconfirmed',rawText:'fixture',finalText:'fixture'});renderResult('delivery-ui-fixture');const pending=document.querySelector('#resultBody').textContent.includes('输入待确认')&&!document.querySelector('#resultBody').textContent.includes('已输入目标应用');state.records[0].delivery='inserted';renderResult('delivery-ui-fixture');return pending&&document.querySelector('#resultBody').textContent.includes('旧版的输入标记')})()") as? Bool ?? false
     try check(unconfirmedUI,"delivery-ui-distinguishes-unconfirmed-attempts-and-legacy-unverified-marks")
+    passed += try await settingsPageChecks(ui.web)
     ui.floating.close(); ui.web.stopLoading(); ui.window.close(); if let item = ui.statusItem { NSStatusBar.system.removeStatusItem(item) }
     let setupRoot = root.appendingPathComponent("bootstrap-profile")
     let setupStore = try StateStore(directory:setupRoot)
@@ -725,6 +734,7 @@ final class FixtureProtocol: URLProtocol {
     try FileManager.default.createDirectory(at:invalidRuntime,withIntermediateDirectories:false)
     try Data("{\"schema\":1,\"files\":{},\"links\":{}}".utf8).write(to:invalidRuntime.appendingPathComponent("self-use-runtime.json"))
     do { try FirstRunSetup.validateRuntime(invalidRuntime); throw NSError(domain:"assert",code:1) } catch is ZiError { passed.append("bootstrap-incomplete-bundled-runtime-rejected-before-python-execution") }
+    passed += try await backgroundSetupCheck(root:root.appendingPathComponent("background-no-download"))
     let report: [String: Any] = ["passed": passed, "count": passed.count, "scope": "Real persistence/audio conversion and fixture API transport only. No speech quality, microphone, target-app injection or music playback claim.", "network": "URLProtocol in-process fixtures; no remote request", "devicesObserved": Hardware.devices().count]
     let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]); print(String(data:data,encoding:.utf8)!)
 }

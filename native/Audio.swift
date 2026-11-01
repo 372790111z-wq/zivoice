@@ -62,7 +62,7 @@ final class Recorder {
     private var readySent = false
     private var startupWatchdog: DispatchWorkItem?
     private var lastLevel = Date.distantPast
-    private var mutedDevice: UInt32?
+    var outputMute = OutputMuteLease()
     private let writeLock = NSLock()
     private var writeFailed = false
     var frames: AVAudioFramePosition = 0
@@ -117,7 +117,9 @@ final class Recorder {
             if stalled { self.onFailure?("麦克风未返回音频帧，请检查设备后重试。") }
         }
         startupWatchdog = watchdog; DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: watchdog)
-        if preferences.muteWhileRecording, let device = Hardware.devices().first(where: { $0.isDefaultOutput }), Hardware.muted(device.id) == false, Hardware.setMute(device.id, true) { mutedDevice = device.id }
+        outputMute = OutputMuteLease()
+        if preferences.muteWhileRecording { outputMute.begin(deviceID: Hardware.devices().first(where: { $0.isDefaultOutput })?.id) }
+        diagnostics?.temporaryMute = outputMute.result
     }
     func stop(onInputEnded: () -> Void = {}) throws -> (URL, Double) {
         guard let capture, let source = sourceURL else { throw ZiError("没有正在进行的录音。") }
@@ -133,7 +135,7 @@ final class Recorder {
         return (output, duration)
     }
     func cancel() { capture?.stop(); capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil; writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0) }
-    func restoreMute() { if let id = mutedDevice, Hardware.muted(id) == true { _ = Hardware.setMute(id, false) }; mutedDevice = nil }
+    func restoreMute() { outputMute.end(); diagnostics?.temporaryMute = outputMute.result }
     static func convert(source: URL, output: URL) throws {
         let input = try AVAudioFile(forReading: source)
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false), let converter = AVAudioConverter(from: input.processingFormat, to: format) else { throw ZiError("无法转换音频格式。") }

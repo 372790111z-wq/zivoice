@@ -1,0 +1,25 @@
+{
+  "scope": "Three-purpose prototype only; no native configuration changes",
+  "checks": [
+    {
+      "name": "three purposes each expose full model location and configuration",
+      "passed": true
+    },
+    {
+      "name": "four degrees belong only to refinement model",
+      "passed": true
+    },
+    {
+      "name": "remote refinement reuse is explicit and unsaved",
+      "passed": true
+    },
+    {
+      "name": "refinement configuration collapse retains draft",
+      "passed": true
+    },
+    {
+      "name": "discard restores local refinement model and name",
+      "passed": true
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "viewport": [
+      1120,
+      900
+    ],
+    "pageNoOverflow": true,
+    "contentNoOverflow": true,
+    "footerVisible": true,
+    "roles": [
+      {
+        "text": "语音识别 · ASRQwen3-ASR-0.6B 8bit (MLX)本机 · 已就绪 · UI夹具有未保存修改；上方为已保存配置配置",
+        "bottom": 217.3828125,
+        "visible": true
+      },
+      {
+        "text": "AI 整理 · 普通口述Qwen2.5-1.5B-Instruct Q4_K_M本机 · 已就绪 · UI夹具草稿：使用本机完整整理；尚未保存配置",
+        "bottom": 315.375,
+        "visible": true
+      },
+      {
+        "text": "翻译、问答和改写glm-5.3-flash云端 · 已配置 · 尚未验证有未保存修改；上方为已保存配置配置",
+        "bottom": 637.0546875,
+        "visible": true
+      }
+    ],
+    "degreeUnderRefinement": true
+  },
+  {
+    "viewport": [
+      760,
+      850
+    ],
+    "pageNoOverflow": true,
+    "contentNoOverflow": true,
+    "footerVisible": true,
+    "roles": [
+      {
+        "text": "语音识别 · ASRQwen3-ASR-0.6B 8bit (MLX)本机 · 已就绪 · UI夹具有未保存修改；上方为已保存配置配置",
+        "bottom": 209.3828125,
+        "visible": true
+      },
+      {
+        "text": "AI 整理 · 普通口述Qwen2.5-1.5B-Instruct Q4_K_M本机 · 已就绪 · UI夹具草稿：使用本机完整整理；尚未保存配置",
+        "bottom": 307.375,
+        "visible": true
+      },
+      {
+        "text": "翻译、问答和改写glm-5.3-flash云端 · 已配置 · 尚未验证有未保存修改；上方为已保存配置配置",
+        "bottom": 646.6484375,
+        "visible": true
+      }
+    ],
+    "degreeUnderRefinement": true
+  }
+]

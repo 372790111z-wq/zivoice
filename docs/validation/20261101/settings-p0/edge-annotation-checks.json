@@ -1,0 +1,212 @@
+{
+  "scope": "真实业务DOM+公开UI夹具，P1/P2仅说明元素不代表功能实现",
+  "checks": [
+    {
+      "name": "设备刷新更新只读输出并保留输入草稿",
+      "passed": true
+    },
+    {
+      "name": "四档可用键盘切换且不会自动保存",
+      "passed": true
+    }
+  ],
+  "matches": [
+    {
+      "tab": "模型与服务",
+      "found": [
+        {
+          "requirement": "ZV-SET-001",
+          "page": "模型与服务",
+          "selector": "[data-annotation-id='zv-model-asr']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-001",
+          "page": "模型与服务",
+          "selector": "[data-annotation-id='zv-model-refinement']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-001",
+          "page": "模型与服务",
+          "selector": "[data-annotation-id='zv-model-transform']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-002",
+          "page": "模型与服务→AI整理",
+          "selector": "[data-annotation-id='zv-refinement-levels']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-002",
+          "page": "模型与服务",
+          "selector": "[data-annotation-id='zv-refinement-save']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-010",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-settings-save-state']",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tab": "音频",
+      "found": [
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-004",
+          "page": "音频",
+          "selector": "[data-annotation-id='zv-audio-mute']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-006",
+          "page": "音频",
+          "selector": "[data-annotation-id='zv-audio-routing']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-006",
+          "page": "音频",
+          "selector": "[data-annotation-id='zv-audio-mute']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-007",
+          "page": "音频",
+          "selector": "[data-annotation-id='zv-audio-future-capabilities']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-008",
+          "page": "音频",
+          "selector": "[data-annotation-id='zv-audio-future-capabilities']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-010",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-settings-save-state']",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tab": "设置",
+      "found": [
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-005",
+          "page": "设置→常规",
+          "selector": "[data-annotation-id='zv-login-item']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-010",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-settings-save-state']",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tab": "关于",
+      "found": [
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-009",
+          "page": "个性化/账户/关于",
+          "selector": "[data-annotation-id='zv-settings-unavailable']",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tab": "个性化",
+      "found": [
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-009",
+          "page": "个性化/账户/关于",
+          "selector": "[data-annotation-id='zv-settings-unavailable']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-010",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-settings-save-state']",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tab": "账户",
+      "found": [
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-009",
+          "page": "个性化/账户/关于",
+          "selector": "[data-annotation-id='zv-settings-unavailable']",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tab": "历史详情",
+      "found": [
+        {
+          "requirement": "ZV-SET-003",
+          "page": "历史记录",
+          "selector": "[data-annotation-id='zv-history-copy']",
+          "count": 3
+        },
+        {
+          "requirement": "ZV-SET-004",
+          "page": "历史→详情",
+          "selector": "[data-annotation-id='zv-result-delivery-status']",
+          "count": 1
+        },
+        {
+          "requirement": "ZV-SET-009",
+          "page": "个性化/账户/关于",
+          "selector": "[data-annotation-id='zv-settings-unavailable']",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,387 @@
+{
+  "candidate": "build/refinement-20261101/finish/ZiVoice.app",
+  "ruleVersion": "refinement-v0.3-7",
+  "scope": "Third human public-phrase round after observed same-package restart; actual target delivery verified by strict readback, no audio copied",
+  "firstRecordingPassed": true,
+  "firstRecordingStopToInputMs": 905,
+  "musicHUDAndScreenshotLineNewHumanConfirmation": "not separately asked this round; prior round confirmed normal",
+  "rows": [
+    {
+      "id": "DCF68509-F825-47A0-84F4-BF5D13975004",
+      "status": "completed",
+      "rawText": "今天下午开会不对，下午四点开会，请不要转账。",
+      "finalText": "今天下午四点开会，请不要转账。",
+      "refinement": {
+        "attemptID": "D8081666-A5A4-4C8F-AC38-9B464D312C77",
+        "corrections": [
+          {
+            "basis": "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length": 15,
+            "location": 0,
+            "original": "今天下午开会不对，下午四点开会",
+            "replacement": "今天下午四点开会"
+          }
+        ],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-7",
+        "status": "success",
+        "validationMs": 0
+      },
+      "postStopElapsedMs": 905,
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 1,
+          "after_characters": 15,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 15,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 15,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 15,
+          "after_verifiable": 1,
+          "before_characters": 1,
+          "before_emptyLineProven": 1,
+          "before_emptyLineRangeStatus": 1,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 1,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 0,
+          "before_singleLF": 1,
+          "before_source": 1,
+          "before_valueUTF16": 1,
+          "before_verifiable": 1,
+          "expectedUTF16": 16,
+          "insertedUTF16": 15
+        },
+        "reason": "readback_empty_line_normalized",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.07092952728271484,
+          "clipboardPreparationMs": 6.241917610168457,
+          "eventPostedAfterMs": 8.481025695800781,
+          "focusQueryMs": 1.1789798736572266,
+          "postEventVerificationMs": 128.10492515563965,
+          "rangeQueryMs": 0.23186206817626953,
+          "snapshotQueryMs": 1.2600421905517578,
+          "totalMs": 136.58595085144043
+        }
+      },
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.120147705078125,
+          "rms": 0.012917682223235388,
+          "samples": 90624
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 428,
+        "inferenceMs": 425,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 250,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "successfulAudioAbsent": {
+        "caf": true,
+        "wav": true
+      }
+    },
+    {
+      "id": "D8C11E5A-D99E-430D-92B3-3193B6A9C4C9",
+      "status": "completed",
+      "rawText": "今天下午开会，三点开会。哦，不对，四点开会。",
+      "finalText": "今天下午开会，三点开会。哦，不对，四点开会。",
+      "refinement": {
+        "attemptID": "DA5101F6-E136-4A48-957D-51D7726E3822",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-7",
+        "status": "success",
+        "validationMs": 0
+      },
+      "postStopElapsedMs": 769,
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 37,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 37,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 37,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 37,
+          "after_verifiable": 1,
+          "before_characters": 15,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 15,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 15,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 15,
+          "before_verifiable": 1,
+          "expectedUTF16": 37,
+          "insertedUTF16": 22
+        },
+        "reason": "readback_matched",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.04696846008300781,
+          "clipboardPreparationMs": 0.9169578552246094,
+          "eventPostedAfterMs": 1.9210577011108398,
+          "focusQueryMs": 2.1669864654541016,
+          "postEventVerificationMs": 46.388983726501465,
+          "snapshotQueryMs": 0.6451606750488281,
+          "totalMs": 48.310041427612305
+        }
+      },
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.11444091796875,
+          "rms": 0.01296796025319243,
+          "samples": 90624
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 365,
+        "inferenceMs": 363,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 278,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "successfulAudioAbsent": {
+        "caf": true,
+        "wav": true
+      }
+    },
+    {
+      "id": "95BCC692-8BFB-4C3D-8C29-8B9A0095F76E",
+      "status": "completed",
+      "rawText": "今天下午三点开会，不对，下午四点开会，请不要转账。",
+      "finalText": "今天下午四点开会，请不要转账。",
+      "refinement": {
+        "attemptID": "E8B33795-0DF2-4D2C-A649-38651BD1BFE2",
+        "corrections": [
+          {
+            "basis": "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length": 18,
+            "location": 0,
+            "original": "今天下午三点开会，不对，下午四点开会",
+            "replacement": "今天下午四点开会"
+          }
+        ],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-7",
+        "status": "success",
+        "validationMs": 0
+      },
+      "postStopElapsedMs": 809,
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 30,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 30,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 30,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 30,
+          "after_verifiable": 1,
+          "before_characters": 15,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 15,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 15,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 15,
+          "before_verifiable": 1,
+          "expectedUTF16": 30,
+          "insertedUTF16": 15
+        },
+        "reason": "readback_matched",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.07593631744384766,
+          "clipboardPreparationMs": 1.0609626770019531,
+          "eventPostedAfterMs": 2.0769834518432617,
+          "focusQueryMs": 0.7348060607910156,
+          "postEventVerificationMs": 43.53904724121094,
+          "snapshotQueryMs": 0.5420446395874023,
+          "totalMs": 45.6160306930542
+        }
+      },
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.096405029296875,
+          "rms": 0.01231855707219611,
+          "samples": 99669
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 523,
+        "inferenceMs": 519,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 160,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "successfulAudioAbsent": {
+        "caf": true,
+        "wav": true
+      }
+    },
+    {
+      "id": "D2960C9E-408F-4BF4-B5A5-411BAED3D320",
+      "status": "completed",
+      "rawText": "今天开会，今天下午三点开会吧。哎，不对，下午四点开会，请不要转账。",
+      "finalText": "今天开会，今天下午三点开会吧。哎，不对，下午四点开会，请不要转账。",
+      "refinement": {
+        "attemptID": "924170D8-DBBC-464B-97EF-4BF43E89DDC5",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-7",
+        "status": "success",
+        "validationMs": 0
+      },
+      "postStopElapsedMs": 1224,
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 48,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 48,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 48,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 48,
+          "after_verifiable": 1,
+          "before_characters": 15,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 15,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 15,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 15,
+          "before_verifiable": 1,
+          "expectedUTF16": 48,
+          "insertedUTF16": 33
+        },
+        "reason": "readback_matched",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.06008148193359375,
+          "clipboardPreparationMs": 1.7080307006835938,
+          "eventPostedAfterMs": 2.763986587524414,
+          "focusQueryMs": 0.6570816040039062,
+          "postEventVerificationMs": 44.68405246734619,
+          "snapshotQueryMs": 0.6650686264038086,
+          "totalMs": 47.448039054870605
+        }
+      },
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.0953369140625,
+          "rms": 0.012718889884158997,
+          "samples": 125952
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 712,
+        "inferenceMs": 711,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 380,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "successfulAudioAbsent": {
+        "caf": true,
+        "wav": true
+      }
+    }
+  ]
+}

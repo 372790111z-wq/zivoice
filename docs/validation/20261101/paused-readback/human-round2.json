@@ -1,0 +1,359 @@
+{
+  "scope": "Installed frozen candidate restarted, first two actual user microphone dictations plus no-speech; current observed loop acceptance, not all ambiguous corrections/13-character root cause or a statistical latency matrix",
+  "app": "/Users/muyz/Applications/ZiVoice.app",
+  "mainPID": 95088,
+  "binarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "rows": [
+    {
+      "id": "4760B695-49D3-493D-BAEF-84231D34E9F5",
+      "mode": "dictation",
+      "status": "completed",
+      "duration": 10.165333333333333,
+      "rawText": "明天中午十二点开会。不对，十二点十五分开会。预算是一千零八元零六分，请不要转账。",
+      "asrSourceText": null,
+      "finalText": "明天中午十二点十五分开会。预算是一千零八元零六分，请不要转账。",
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 1,
+          "after_characters": 31,
+          "after_documentRangeAttempted": 0,
+          "after_documentRangeUTF16": -1,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 31,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 31,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 31,
+          "after_verifiable": 1,
+          "before_characters": 1,
+          "before_documentRangeAttempted": 0,
+          "before_documentRangeUTF16": -1,
+          "before_emptyLineProven": 1,
+          "before_emptyLineRangeStatus": 1,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 1,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 0,
+          "before_singleLF": 1,
+          "before_source": 1,
+          "before_valueUTF16": 1,
+          "before_verifiable": 1,
+          "expectedUTF16": 32,
+          "insertedUTF16": 31
+        },
+        "reason": "readback_empty_line_normalized",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.05710124969482422,
+          "clipboardPreparationMs": 2.6090145111083984,
+          "eventPostedAfterMs": 5.180001258850098,
+          "focusQueryMs": 1.293182373046875,
+          "postEventVerificationMs": 126.46591663360596,
+          "rangeQueryMs": 0.18680095672607422,
+          "snapshotQueryMs": 0.9111166000366211,
+          "totalMs": 131.64591789245605
+        }
+      },
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "402082E1-FAD1-4EEB-A031-93D0A717B2EC",
+        "corrections": [
+          {
+            "basis": "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length": 21,
+            "location": 0,
+            "original": "明天中午十二点开会。不对，十二点十五分开会",
+            "replacement": "明天中午十二点十五分开会"
+          }
+        ],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-9",
+        "status": "success",
+        "validationMs": 0
+      },
+      "processingNote": null,
+      "recognitionNote": null,
+      "audioFinalizeMs": 19,
+      "deliveryMs": 131,
+      "postStopElapsedMs": 1436,
+      "localModelWaitMs": 0,
+      "credentialWaitMs": 0,
+      "error": "",
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000,
+        "temporaryMute": {
+          "message": "未请求临时静音；采集不主动修改输出音量",
+          "status": "not_requested"
+        }
+      },
+      "createdAtUTC": "2026-11-01T10:57:05.625004+00:00",
+      "asrRun": {
+        "provider": "qwen3",
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "status": "success",
+        "elapsedMs": 555,
+        "inferenceMs": 541,
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "provider": "local",
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success",
+        "elapsedMs": 642,
+        "inferenceMs": null,
+        "transport": null
+      },
+      "cafExists": false,
+      "wavExists": false
+    },
+    {
+      "id": "4748DD4F-E79E-46A3-831D-D14D27D4E170",
+      "mode": "dictation",
+      "status": "completed",
+      "duration": 7.168,
+      "rawText": "编号是零零七零零八，下午三点开会。哦，不对，下午四点开会，请不要转账。",
+      "asrSourceText": null,
+      "finalText": "编号是零零七零零八，下午四点开会，请不要转账。",
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 54,
+          "after_documentRangeAttempted": 0,
+          "after_documentRangeUTF16": -1,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 54,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 54,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 54,
+          "after_verifiable": 1,
+          "before_characters": 31,
+          "before_documentRangeAttempted": 0,
+          "before_documentRangeUTF16": -1,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 31,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 31,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 31,
+          "before_verifiable": 1,
+          "expectedUTF16": 54,
+          "insertedUTF16": 23
+        },
+        "reason": "readback_matched",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.06413459777832031,
+          "clipboardPreparationMs": 0.48601627349853516,
+          "eventPostedAfterMs": 1.6241073608398438,
+          "focusQueryMs": 0.8840560913085938,
+          "postEventVerificationMs": 44.04497146606445,
+          "snapshotQueryMs": 2.4509429931640625,
+          "totalMs": 45.6690788269043
+        }
+      },
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "4CDBDFF1-CBAE-4EB7-9A25-B1D07EFD8070",
+        "corrections": [
+          {
+            "basis": "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length": 18,
+            "location": 10,
+            "original": "下午三点开会。哦，不对，下午四点开会",
+            "replacement": "下午四点开会"
+          }
+        ],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-9",
+        "status": "success",
+        "validationMs": 0
+      },
+      "processingNote": null,
+      "recognitionNote": null,
+      "audioFinalizeMs": 19,
+      "deliveryMs": 45,
+      "postStopElapsedMs": 823,
+      "localModelWaitMs": 0,
+      "credentialWaitMs": 0,
+      "error": "",
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000,
+        "temporaryMute": {
+          "message": "未请求临时静音；采集不主动修改输出音量",
+          "status": "not_requested"
+        }
+      },
+      "createdAtUTC": "2026-11-01T10:57:24.176545+00:00",
+      "asrRun": {
+        "provider": "qwen3",
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "status": "success",
+        "elapsedMs": 396,
+        "inferenceMs": 394,
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "provider": "local",
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success",
+        "elapsedMs": 268,
+        "inferenceMs": null,
+        "transport": null
+      },
+      "cafExists": false,
+      "wavExists": false
+    },
+    {
+      "id": "7CE43ADA-79DB-4B7F-9A88-E3A6D3CEC7E2",
+      "mode": "dictation",
+      "status": "failed",
+      "duration": 2.72,
+      "rawText": "",
+      "asrSourceText": null,
+      "finalText": "",
+      "delivery": "pending",
+      "deliveryRun": null,
+      "refinementLevel": "natural",
+      "refinement": null,
+      "processingNote": null,
+      "recognitionNote": null,
+      "audioFinalizeMs": 16,
+      "deliveryMs": null,
+      "postStopElapsedMs": null,
+      "localModelWaitMs": null,
+      "credentialWaitMs": null,
+      "error": "未听到有效语音，请重试。",
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputDeviceID": 115,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 188,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000,
+        "temporaryMute": {
+          "message": "未请求临时静音；采集不主动修改输出音量",
+          "status": "not_requested"
+        }
+      },
+      "createdAtUTC": "2026-11-01T10:57:47.522849+00:00",
+      "asrRun": {
+        "provider": "qwen3",
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "reportedModel": null,
+        "status": "failed",
+        "elapsedMs": null,
+        "inferenceMs": null,
+        "transport": null
+      },
+      "textRun": null,
+      "cafExists": true,
+      "wavExists": true
+    }
+  ],
+  "userConfirmation": {
+    "rawRecognition": "用户表示“原始识别应该没问题”；不额外声称逐字确认每个撤回词",
+    "automaticInput": "用户确认均自动出现、未修改",
+    "musicHudScreenshotEmptyUi": "用户确认体验都正常"
+  },
+  "thisObservedLoopAccepted": true,
+  "bothStrictMachineReadbacksPassed": true,
+  "original13CharacterAnomalyReproduced": false,
+  "newDocumentMarkerBranchExercised": false,
+  "newBushiRuleExercisedInHumanRound": false,
+  "bushiAmbiguityPolicy": "用户已明确确认保留原话并标歧义；完整模型公开样例及对抗自检覆盖，真人本轮原始ASR为不对",
+  "allOriginalRootCausesProvenResolved": false,
+  "fullLatencyMatrixAccepted": false
+}

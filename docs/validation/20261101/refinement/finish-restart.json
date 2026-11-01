@@ -1,0 +1,22 @@
+{
+  "candidate": "build/refinement-20261101/finish/ZiVoice.app",
+  "ruleVersion": "refinement-v0.3-7",
+  "refinementLevel": "natural",
+  "processesBeforeRestart": [
+    "46758     1 /Users/muyz/Projects/zivoice/build/refinement-20261101/finish/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "46945 46758 /Users/muyz/Projects/zivoice/build/refinement-20261101/finish/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "processesAfterRestart": [
+    "47661     1 /Users/muyz/Projects/zivoice/build/refinement-20261101/finish/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "47835 47661 /Users/muyz/Projects/zivoice/build/refinement-20261101/finish/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "actualRestartObserved": true,
+  "permissionsBeforeRestart": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "modelsReadyAfterRestart": true,
+  "mainWindowClosedForHumanTest": true,
+  "humanResult": "pending"
+}

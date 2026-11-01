@@ -1,0 +1,41 @@
+test_archive_multiple_roots_rejected (__main__.InstallerChecks.test_archive_multiple_roots_rejected) ... ok
+test_archive_regular_files_with_spaces (__main__.InstallerChecks.test_archive_regular_files_with_spaces) ... ok
+test_archive_traversal_and_links_rejected_before_writes (__main__.InstallerChecks.test_archive_traversal_and_links_rejected_before_writes) ... ok
+test_bad_asset_contracts_rejected (__main__.InstallerChecks.test_bad_asset_contracts_rejected) ... ok
+test_bad_hash_quarantined_without_final (__main__.InstallerChecks.test_bad_hash_quarantined_without_final) ... ok
+test_corrupt_existing_not_overwritten (__main__.InstallerChecks.test_corrupt_existing_not_overwritten) ... ok
+test_download_complete_and_idempotent (__main__.InstallerChecks.test_download_complete_and_idempotent) ... ok
+test_download_symlink_not_followed (__main__.InstallerChecks.test_download_symlink_not_followed) ... ok
+test_existing_unknown_venv_preserved (__main__.InstallerChecks.test_existing_unknown_venv_preserved) ... ok
+test_https_redirect_cannot_downgrade_or_add_credentials (__main__.InstallerChecks.test_https_redirect_cannot_downgrade_or_add_credentials) ... ok
+test_ignored_range_restarts_only_partial (__main__.InstallerChecks.test_ignored_range_restarts_only_partial) ... ok
+test_import_rejects_concurrent_destination (__main__.InstallerChecks.test_import_rejects_concurrent_destination) ... ok
+test_inconsistent_range_never_installs (__main__.InstallerChecks.test_inconsistent_range_never_installs) ... ok
+test_index_cannot_replace_locked_wheel (__main__.InstallerChecks.test_index_cannot_replace_locked_wheel) ... ok
+test_install_mutex (__main__.InstallerChecks.test_install_mutex) ... ok
+test_large_asset_download_uses_bounded_ranges (__main__.InstallerChecks.test_large_asset_download_uses_bounded_ranges) ... ok
+test_managed_symlink_rejected (__main__.InstallerChecks.test_managed_symlink_rejected) ... ok
+test_modified_native_cache_rejected_without_rebuilding (__main__.InstallerChecks.test_modified_native_cache_rejected_without_rebuilding) ... ok
+test_native_lock_sources_pinned (__main__.InstallerChecks.test_native_lock_sources_pinned) ... ok
+test_nested_app_output_rejected (__main__.InstallerChecks.test_nested_app_output_rejected) ... ok
+test_no_signing_fallback (__main__.InstallerChecks.test_no_signing_fallback) ... ok
+test_output_alias_resolved_before_running_check (__main__.InstallerChecks.test_output_alias_resolved_before_running_check) ... ok
+test_oversize_cannot_be_published (__main__.InstallerChecks.test_oversize_cannot_be_published) ... ok
+test_partial_interruption_preserved (__main__.InstallerChecks.test_partial_interruption_preserved) ... ok
+test_partial_resume_exact_range (__main__.InstallerChecks.test_partial_resume_exact_range) ... ok
+test_pause_callback_preserves_partial_without_publishing (__main__.InstallerChecks.test_pause_callback_preserves_partial_without_publishing) ... ok
+test_pinned_real_contracts (__main__.InstallerChecks.test_pinned_real_contracts) ... ok
+test_progress_reports_resumed_real_byte_offsets (__main__.InstallerChecks.test_progress_reports_resumed_real_byte_offsets) ... ok
+test_readonly_check_does_not_create_data_root (__main__.InstallerChecks.test_readonly_check_does_not_create_data_root) ... ok
+test_resume_hardlink_rejected (__main__.InstallerChecks.test_resume_hardlink_rejected) ... ok
+test_running_app_is_not_replaced (__main__.InstallerChecks.test_running_app_is_not_replaced) ... ok
+test_traversal_paths_rejected (__main__.InstallerChecks.test_traversal_paths_rejected) ... ok
+test_unavailable_public_route_tries_alternate_https_route (__main__.InstallerChecks.test_unavailable_public_route_tries_alternate_https_route) ... ok
+test_unexpected_model_code_rejected (__main__.InstallerChecks.test_unexpected_model_code_rejected) ... ok
+test_unknown_app_directory_preserved (__main__.InstallerChecks.test_unknown_app_directory_preserved) ... ok
+test_valid_cached_wheel_needs_no_index (__main__.InstallerChecks.test_valid_cached_wheel_needs_no_index) ... ok
+
+----------------------------------------------------------------------
+Ran 36 tests in 0.046s
+
+OK

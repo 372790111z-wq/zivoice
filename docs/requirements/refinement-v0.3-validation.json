@@ -1,0 +1,508 @@
+{
+  "schema": 1,
+  "date": "2026-10-31",
+  "scope": "Historical 2026-10-31 PRD drafting checks before implementation. Original PRD hash and checks retained; current implementation/approval evidence is separate.",
+  "prd": "docs/requirements/zivoice-refinement-prd-v0.3.md",
+  "prdSHA256": "ba6d2b0be08e11c903b19053e33ca6d3ad017a2e2c686522dd8d088cca71407a",
+  "featureCount": 7,
+  "exampleGroups": 17,
+  "expectedOutputs": 68,
+  "confirmedSnapshotFiles": 6,
+  "checks": [
+    {
+      "name": "confirmed-snapshot-hash:prototypes/refinement-levels/index.html",
+      "passed": true
+    },
+    {
+      "name": "confirmed-snapshot-hash:prototypes/refinement-levels/style.css",
+      "passed": true
+    },
+    {
+      "name": "confirmed-snapshot-hash:prototypes/refinement-levels/app.js",
+      "passed": true
+    },
+    {
+      "name": "confirmed-snapshot-hash:prototypes/refinement-levels/rules-data.json",
+      "passed": true
+    },
+    {
+      "name": "confirmed-snapshot-hash:prototypes/refinement-levels/README.md",
+      "passed": true
+    },
+    {
+      "name": "confirmed-snapshot-hash:prototypes/refinement-levels/assets/ZiVoice.svg",
+      "passed": true
+    },
+    {
+      "name": "seventeen-unique-example-groups",
+      "passed": true
+    },
+    {
+      "name": "example-source:fillers",
+      "passed": true
+    },
+    {
+      "name": "example-output:fillers:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:fillers:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:fillers:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:fillers:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:fillers",
+      "passed": true
+    },
+    {
+      "name": "example-source:repetition",
+      "passed": true
+    },
+    {
+      "name": "example-output:repetition:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:repetition:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:repetition:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:repetition:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:repetition",
+      "passed": true
+    },
+    {
+      "name": "example-source:amount-correction",
+      "passed": true
+    },
+    {
+      "name": "example-output:amount-correction:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:amount-correction:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:amount-correction:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:amount-correction:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:amount-correction",
+      "passed": true
+    },
+    {
+      "name": "example-source:time-correction",
+      "passed": true
+    },
+    {
+      "name": "example-output:time-correction:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:time-correction:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:time-correction:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:time-correction:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:time-correction",
+      "passed": true
+    },
+    {
+      "name": "example-source:ambiguous",
+      "passed": true
+    },
+    {
+      "name": "example-output:ambiguous:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:ambiguous:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:ambiguous:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:ambiguous:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:ambiguous",
+      "passed": true
+    },
+    {
+      "name": "example-source:negation",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:negation",
+      "passed": true
+    },
+    {
+      "name": "example-source:emphasis",
+      "passed": true
+    },
+    {
+      "name": "example-output:emphasis:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:emphasis:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:emphasis:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:emphasis:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:emphasis",
+      "passed": true
+    },
+    {
+      "name": "example-source:identifiers",
+      "passed": true
+    },
+    {
+      "name": "example-output:identifiers:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:identifiers:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:identifiers:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:identifiers:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:identifiers",
+      "passed": true
+    },
+    {
+      "name": "example-source:quote",
+      "passed": true
+    },
+    {
+      "name": "example-output:quote:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:quote:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:quote:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:quote:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:quote",
+      "passed": true
+    },
+    {
+      "name": "example-source:uncertainty",
+      "passed": true
+    },
+    {
+      "name": "example-output:uncertainty:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:uncertainty:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:uncertainty:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:uncertainty:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:uncertainty",
+      "passed": true
+    },
+    {
+      "name": "example-source:contrast",
+      "passed": true
+    },
+    {
+      "name": "example-output:contrast:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:contrast:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:contrast:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:contrast:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:contrast",
+      "passed": true
+    },
+    {
+      "name": "example-source:conditional",
+      "passed": true
+    },
+    {
+      "name": "example-output:conditional:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:conditional:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:conditional:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:conditional:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:conditional",
+      "passed": true
+    },
+    {
+      "name": "example-source:correction-negation",
+      "passed": true
+    },
+    {
+      "name": "example-output:correction-negation:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:correction-negation:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:correction-negation:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:correction-negation:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:correction-negation",
+      "passed": true
+    },
+    {
+      "name": "example-source:literal-instruction",
+      "passed": true
+    },
+    {
+      "name": "example-output:literal-instruction:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:literal-instruction:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:literal-instruction:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:literal-instruction:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:literal-instruction",
+      "passed": true
+    },
+    {
+      "name": "example-source:list",
+      "passed": true
+    },
+    {
+      "name": "example-output:list:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:list:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:list:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:list:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:list",
+      "passed": true
+    },
+    {
+      "name": "example-source:oral-connectors",
+      "passed": true
+    },
+    {
+      "name": "example-output:oral-connectors:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:oral-connectors:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:oral-connectors:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:oral-connectors:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:oral-connectors",
+      "passed": true
+    },
+    {
+      "name": "example-source:negation-correction",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation-correction:punct",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation-correction:light",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation-correction:natural",
+      "passed": true
+    },
+    {
+      "name": "example-output:negation-correction:written",
+      "passed": true
+    },
+    {
+      "name": "example-protection:negation-correction",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-001",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-002",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-003",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-004",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-005",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-006",
+      "passed": true
+    },
+    {
+      "name": "eight-dimensions:ZV-REF-007",
+      "passed": true
+    },
+    {
+      "name": "independent-prd-code-gates",
+      "passed": true
+    },
+    {
+      "name": "confirmed-latency-and-pairing",
+      "passed": true
+    },
+    {
+      "name": "unchanged-tracked-business-and-annotation-files",
+      "passed": true
+    },
+    {
+      "name": "retains-existing-design-drafts",
+      "passed": true
+    },
+    {
+      "name": "existing-annotation-pointer-consistent",
+      "passed": true
+    },
+    {
+      "name": "existing-annotation-full-prds-still-exact",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "businessFilesChanged": false,
+  "modelLatencyMeasured": false,
+  "humanAcceptanceRun": false,
+  "githubPushed": false,
+  "historicalBaseline": true,
+  "supersededBy": "docs/validation/20261101/refinement/README.md"
+}

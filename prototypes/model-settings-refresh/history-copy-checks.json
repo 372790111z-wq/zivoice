@@ -1,0 +1,41 @@
+{
+  "scope": "History prototype with simulated copy only; system clipboard and native app untouched",
+  "checks": [
+    {
+      "name": "list copy uses full final text and does not open detail",
+      "passed": true
+    },
+    {
+      "name": "copy failure preserves record and previous clipboard simulation",
+      "passed": true
+    },
+    {
+      "name": "copy failure can retry",
+      "passed": true
+    },
+    {
+      "name": "refinement failure explicitly copies recognition source",
+      "passed": true
+    },
+    {
+      "name": "no speech has no copy action and cannot clear content",
+      "passed": true
+    },
+    {
+      "name": "search retains per-record copy target",
+      "passed": true
+    },
+    {
+      "name": "detail and list use same final text",
+      "passed": true
+    },
+    {
+      "name": "processing and delivery states are distinct",
+      "passed": true
+    },
+    {
+      "name": "narrow history has no horizontal overflow",
+      "passed": true
+    }
+  ]
+}

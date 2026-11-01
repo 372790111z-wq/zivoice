@@ -1,0 +1,21 @@
+{
+  "method": "Repackage exact verified frozen app without recompilation or runtime installation",
+  "app": "/Users/muyz/Projects/zivoice/build/self-use-p0-20261101/image/ZiVoice.app",
+  "sourceApp": "/Users/muyz/Applications/ZiVoice.app",
+  "binarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "sourceCount": 57,
+  "modelsBundled": false,
+  "modelsDownloadBytes": 2128977068,
+  "appBytes": 541993809,
+  "releaseGate": "self-use prerelease; explicit pending acceptance retained",
+  "dmg": "/Users/muyz/Projects/zivoice/build/self-use-p0-20261101/ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg",
+  "dmgBytes": 276847228,
+  "dmgSHA256": "a4ce7b606fb2cd7310316c1547f38110e69ea695c72d3b0de4f8fab8398b61f0",
+  "mountedReadOnlyVerified": true,
+  "relocatedCodeSignatureVerified": true,
+  "relocatedSelfTestCount": 381,
+  "firstRunVerifiedCacheIntegrationPassed": true,
+  "firstRunVerifiedCacheElapsedMs": 28608,
+  "freshNetworkDownloadRepeated": false,
+  "sourceFilesMatched": 57
+}

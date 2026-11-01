@@ -1,0 +1,36 @@
+{
+  "scope": "Prototype responsive UI, not native WebView or installed build",
+  "base": {
+    "viewport": [
+      760,
+      850
+    ],
+    "page": [
+      760,
+      850
+    ],
+    "contentWidth": [
+      568,
+      568
+    ],
+    "footerVisible": true,
+    "remoteSummaryVisible": true
+  },
+  "expanded": {
+    "viewport": [
+      760,
+      850
+    ],
+    "page": [
+      760,
+      850
+    ],
+    "contentWidth": [
+      568,
+      568
+    ],
+    "footerVisible": true,
+    "asrOpen": true,
+    "remoteOpen": true
+  }
+}

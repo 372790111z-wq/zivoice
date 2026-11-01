@@ -1,0 +1,24 @@
+{
+  "candidate": "build/refinement-20261101/spoken/ZiVoice.app",
+  "ruleVersion": "refinement-v0.3-8",
+  "refinementLevel": "natural",
+  "permissionsBeforeRestart": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "processesBeforeRestart": [
+    "55730     1 /Users/muyz/Projects/zivoice/build/refinement-20261101/spoken/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "55808 55730 /Users/muyz/Projects/zivoice/build/refinement-20261101/spoken/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "processesAfterRestart": [
+    "55996     1 /Users/muyz/Projects/zivoice/build/refinement-20261101/spoken/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "56045 55996 /Users/muyz/Projects/zivoice/build/refinement-20261101/spoken/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "actualRestartObserved": true,
+  "modelsReadyAfterRestart": true,
+  "mainWindowClosedForHumanTest": true,
+  "humanResult": "passed-first-recording-explicit-correction-and-strict-delivery",
+  "humanEvidence": "human-round4.json",
+  "userConfirmedMusicHUDScreenshotLineAndEmptyNoHome": true
+}

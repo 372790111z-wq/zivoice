@@ -15,6 +15,7 @@ import ApplicationServices
     private var focusStatus = "not_checked"
     private var deliveryStarted: Date?
     private var timings: [String:Double] = [:]
+    private var documentRangeEvidence: [String:Int] = [:]
     private func addTiming(_ key:String, since date:Date) { timings[key,default:0] += Date().timeIntervalSince(date)*1000 }
     var selectedTextAtCapture: String { selectedText }
     init(pid: pid_t, application: String, bundleIdentifier: String?, element: AXUIElement, selectedText: String, selection: NSRange?, role: String, subrole: String, webEditor: Bool) {
@@ -51,17 +52,24 @@ import ApplicationServices
         let selected = readSelection && TextDelivery.allowsEditing(role:role,subrole:subrole) ? attribute(element,kAXSelectedTextAttribute) as? String ?? "" : ""
         return FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element))
     }
-    func isCurrent() -> Bool {
+    func isCurrent() -> Bool { if case .same = focusState() { return true }; return false }
+    func didRetryFocus() { timings["focusRetryCount",default:0] += 1 }
+    func focusState() -> EditorFocusState {
         let started = Date(); defer { addTiming("focusQueryMs",since:started) }
-        guard AXIsProcessTrusted() else { focusStatus = "accessibility_unavailable"; return false }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { focusStatus = "application_changed"; return false }
+        guard AXIsProcessTrusted() else { focusStatus = "accessibility_unavailable"; return .unavailable }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { focusStatus = "application_changed"; return .changed }
         let app = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(app,0.25)
         var focused: CFTypeRef?
         let status = AXUIElementCopyAttributeValue(app,kAXFocusedUIElementAttribute as CFString,&focused)
-        guard status == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { focusStatus = "focused_element_unreadable_" + String(status.rawValue); return false }
+        // The foreground may change while a slow AX server is answering.
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { focusStatus = "application_changed"; return .changed }
+        guard status == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
+            focusStatus = "focused_element_unreadable_" + String(status.rawValue)
+            return status == .cannotComplete ? .retryableUnavailable : .unavailable
+        }
         let matches = CFEqual(focused,element)
         focusStatus = matches ? "same_element" : "focused_element_changed"
-        return matches
+        return matches ? .same : .changed
     }
     private func settable(_ name: String) -> Bool {
         let started = Date(); defer { addTiming("capabilityQueryMs",since:started) }
@@ -94,8 +102,16 @@ import ApplicationServices
             guard double.isFinite, double >= 0, double <= 1_048_576, double.rounded() == double else { return nil }
             return Int(double)
         }
+        func resolved(_ value:String?,_ selection:NSRange?,_ characters:Int?,_ placeholder:String?) -> EditorSnapshot {
+            let probe = webEditor && role == "AXTextArea" && selection == NSRange(location:0,length:0) && (value?.utf16.count ?? 0) > 1
+            documentRangeEvidence = [:]
+            var result = EditorSnapshot.resolve(value:value,selection:selection,characters:characters,placeholder:placeholder,multilineEditor:role == "AXTextArea",documentText:probe ? editorDocumentText(value:value,characters:characters) : nil,readRange:parameterizedText)
+            result.evidence["documentRangeAttempted"] = probe ? 1 : 0
+            for (key,value) in documentRangeEvidence { result.evidence[key] = value }
+            return result
+        }
         if status == .notImplemented {
-            return EditorSnapshot.resolve(value:string(Self.attribute(element,kAXValueAttribute)),selection:Self.range(element),characters:count(Self.attribute(element,kAXNumberOfCharactersAttribute)),placeholder:string(Self.attribute(element,kAXPlaceholderValueAttribute)),multilineEditor:role == "AXTextArea",readRange:parameterizedText)
+            return resolved(string(Self.attribute(element,kAXValueAttribute)),Self.range(element),count(Self.attribute(element,kAXNumberOfCharactersAttribute)),string(Self.attribute(element,kAXPlaceholderValueAttribute)))
         }
         guard status == .success, let array = values as? [Any], array.count == 4 else { return EditorSnapshot(value:nil,selection:nil) }
         var selection: NSRange?
@@ -104,7 +120,36 @@ import ApplicationServices
             var range = CFRange()
             if AXValueGetValue(unsafeBitCast(raw,to:AXValue.self),.cfRange,&range), range.location >= 0, range.length >= 0 { selection = NSRange(location:range.location,length:range.length) }
         }
-        return EditorSnapshot.resolve(value:string(array[0]),selection:selection,characters:count(array[2]),placeholder:string(array[3]),multilineEditor:role == "AXTextArea",readRange:parameterizedText)
+        return resolved(string(array[0]),selection,count(array[2]),string(array[3]))
+    }
+    private func editorDocumentText(value:String?,characters:Int?) -> EditorSnapshot.DocumentText? {
+        let started = Date(); defer { addTiming("documentRangeQueryMs",since:started) }
+        // Four bounded optional requests at most (100 ms total AX timeout).
+        // Never fall back to a parent: its range could contain the whole chat.
+        AXUIElementSetMessagingTimeout(element,0.025)
+        defer { AXUIElementSetMessagingTimeout(element,0.1) }
+        func query(_ name:String,_ parameter:CFTypeRef) -> CFTypeRef? {
+            var result:CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(element,name as CFString,parameter,&result) == .success else { return nil }
+            return result
+        }
+        let markerRange = query("AXTextMarkerRangeForUIElement",element)
+        documentRangeEvidence["documentMarkerAvailable"] = markerRange == nil ? 0 : 1
+        // Unsupported marker APIs remain unknown. A regular range supplies
+        // length/equality diagnostics only; a clipped range cannot prove blank.
+        if markerRange == nil, let count = characters, count >= 0, count <= 1_048_576 {
+            let full = parameterizedText(NSRange(location:0,length:count))
+            documentRangeEvidence["regularFullRangeUTF16"] = full?.utf16.count ?? -1
+            documentRangeEvidence["regularFullRangeMatchesValue"] = full == nil ? -1 : full == value ? 1 : 0
+        }
+        guard let range = markerRange,
+              CFGetTypeID(range) == AXTextMarkerRangeGetTypeID(),
+              let rawLength = query("AXLengthForTextMarkerRange",range),
+              CFGetTypeID(rawLength) == CFNumberGetTypeID(), let number = rawLength as? NSNumber,
+              number.doubleValue.isFinite, number.doubleValue >= 0, number.doubleValue <= 1_048_576,
+              number.doubleValue.rounded() == number.doubleValue,
+              let text = query("AXStringForTextMarkerRange",range) as? String else { return nil }
+        return EditorSnapshot.DocumentText(text:text,length:number.intValue)
     }
     private func parameterizedText(_ range:NSRange) -> String? {
         let started = Date(); defer { addTiming("rangeQueryMs",since:started) }
@@ -124,7 +169,7 @@ import ApplicationServices
     func beginPaste(_ text: String) -> PasteAttempt {
         guard canPaste else { return .notPosted("not_editable_at_paste") }
         guard CGPreflightPostEventAccess() else { return .notPosted("event_permission_unavailable") }
-        guard isCurrent() else { return .notPosted("focus_changed_before_paste") }
+        if let reason = pasteFocusFailure() { return .notPosted(reason) }
         guard let source = CGEventSource(stateID:.combinedSessionState),
               let down = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:true),
               let up = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:false) else { return .notPosted("event_creation_failed") }
@@ -132,7 +177,7 @@ import ApplicationServices
         let clipboardStarted = Date()
         defer { if timings["clipboardPreparationMs"] == nil { addTiming("clipboardPreparationMs",since:clipboardStarted) } }
         do { pasteboard = try TemporaryPasteboard(text:text); addTiming("clipboardPreparationMs",since:clipboardStarted) } catch { return .notPosted("clipboard_unavailable") }
-        guard isCurrent() else { pasteboard?.restore(); pasteboard = nil; return .notPosted("focus_changed_before_paste") }
+        if let reason = pasteFocusFailure() { pasteboard?.restore(); pasteboard = nil; return .notPosted(reason) }
         guard snapshot() == beforePreparation else { pasteboard?.restore(); pasteboard = nil; return .notPosted("editor_changed_during_preparation") }
         down.flags = .maskCommand; up.flags = .maskCommand
         // Product input path, invoked only by the user's dictation action. No
@@ -140,6 +185,13 @@ import ApplicationServices
         down.postToPid(pid); up.postToPid(pid)
         if let deliveryStarted { timings["eventPostedAfterMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
         return .posted
+    }
+    private func pasteFocusFailure() -> String? {
+        switch focusState() {
+        case .same: return nil
+        case .changed: return "focus_changed_before_paste"
+        case .retryableUnavailable, .unavailable: return "focus_unavailable_before_paste"
+        }
     }
     func finishPaste(confirmed: Bool) {
         // Confirmed readback proves consumption. For an unconfirmed/cancelled

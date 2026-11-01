@@ -1,0 +1,50 @@
+{
+  "scope": "Frozen native application UI with isolated public-only state; actual preference bridge/disk persistence and OS activation policy, never user production state.",
+  "checks": [
+    {
+      "name": "有草稿离开确认",
+      "passed": true
+    },
+    {
+      "name": "取消恢复已保存外观",
+      "passed": true
+    },
+    {
+      "name": "真实原生保存拒绝4种翻译目标且保留草稿",
+      "passed": true
+    },
+    {
+      "name": "真实保存黑暗外观、Dock关闭和日本語翻译目标",
+      "passed": true
+    },
+    {
+      "name": "显式麦克风选择禁用自动优先覆盖",
+      "passed": true
+    },
+    {
+      "name": "刷新真实输出设备不丢麦克风草稿",
+      "passed": true
+    },
+    {
+      "name": "常规设置可逆恢复并真实保存",
+      "passed": true
+    },
+    {
+      "name": "音频设置恢复自动内置优先、提示音关、静音关",
+      "passed": true
+    },
+    {
+      "name": "正常退出再启动后读取非默认黑暗外观及已保存语言",
+      "passed": true
+    }
+  ],
+  "count": 9,
+  "darkThemeRenderingObserved": true,
+  "accessoryActivationPolicyObserved": true,
+  "restartWithNonDefaultThemeObserved": true,
+  "harnessIssues": [
+    "Initial fixture used empty global hotkey arrays to avoid conflict; native backend correctly rejected it before language validation. Corrected to legal, non-conflicting Cmd+Ctrl+Alt+Shift+A/B/C/E and retested.",
+    "Native popup AX option clicks did not commit selection; keyboard selection and settled state/disk checks used. Immediate stale observation retained in task trace; no product success inferred from an uncommitted selection."
+  ],
+  "finalState": "Independent app normally exited; test audio removed on exit. Only isolated fixture theme reset offline afterward. Production preferences untouched."
+}

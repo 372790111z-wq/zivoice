@@ -1,0 +1,16 @@
+{
+  "app": "build/paused-readback-20261101/frozen/ZiVoice.app",
+  "sourceCount": 57,
+  "sourceMatches": true,
+  "mismatch": [],
+  "changesSinceInstalledP0": [
+    "native/Focus.swift",
+    "native/RefinementBenchmark.swift",
+    "native/RefinementPolicy.swift",
+    "native/Services.swift",
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "binarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "protectedPipelineUnchanged": true
+}

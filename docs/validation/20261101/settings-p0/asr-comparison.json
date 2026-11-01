@@ -1,0 +1,8 @@
+{
+  "scope": "Offline public synthetic fixtures through each bundle's unchanged owned worker.\nNot a microphone, production audio conversion, refinement, delivery, or music test.\n",
+  "samples": 40,
+  "exactStatusAndTextDifferences": [],
+  "outputsUnchanged": true,
+  "fullEndToEndLatencyAccepted": false,
+  "humanAccuracyAccepted": false
+}

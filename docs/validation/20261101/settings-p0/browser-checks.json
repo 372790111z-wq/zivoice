@@ -1,0 +1,77 @@
+{
+  "scope": "生产DOM、公开测试数据、mock原生桥；非原生设备/模型/剪贴板验收",
+  "checks": [
+    {
+      "name": "三个用途与唯一保存入口",
+      "passed": true
+    },
+    {
+      "name": "本机权重隐藏密钥字段",
+      "passed": true
+    },
+    {
+      "name": "关闭本机整理明确共享云端且草稿不改保存摘要",
+      "passed": true
+    },
+    {
+      "name": "折叠配置不丢草稿",
+      "passed": true
+    },
+    {
+      "name": "保存并离开失败保留对话框与草稿",
+      "passed": true
+    },
+    {
+      "name": "保存后整理区显示实际共享模型",
+      "passed": true
+    },
+    {
+      "name": "模型身份改变撤回发送授权",
+      "passed": true
+    },
+    {
+      "name": "开发位置登录项不可注册",
+      "passed": true
+    },
+    {
+      "name": "常规页草稿离开有保护",
+      "passed": true
+    },
+    {
+      "name": "取消恢复偏好且不改登录真值",
+      "passed": true
+    },
+    {
+      "name": "任务中设置与保存锁定",
+      "passed": true
+    },
+    {
+      "name": "显式输入禁用自动优先策略",
+      "passed": true
+    },
+    {
+      "name": "刷新不丢设备草稿",
+      "passed": true
+    },
+    {
+      "name": "历史常驻复制与原文无字分支",
+      "passed": true
+    },
+    {
+      "name": "处理完成与输入未确认分离",
+      "passed": true
+    },
+    {
+      "name": "复制失败反馈且可重试不弹详情",
+      "passed": true
+    },
+    {
+      "name": "复制按稳定记录ID且不打开详情",
+      "passed": true
+    },
+    {
+      "name": "筛选后复制正确记录并提示原文",
+      "passed": true
+    }
+  ]
+}

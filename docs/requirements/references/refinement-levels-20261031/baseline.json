@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "confirmedOn": "2026-10-31",
+  "status": "User confirmed four levels, rules, defaults and latency goals; formal PRD is pending independent confirmation; no implementation authorization",
+  "requirement": "ZV-REF",
+  "prd": "docs/requirements/zivoice-refinement-prd-v0.3.md",
+  "historicalLabels": "Snapshot intentionally retains pre-confirmation draft labels. PRD controls current requirement and approval status.",
+  "files": [
+    {
+      "source": "prototypes/refinement-levels/index.html",
+      "snapshot": "docs/requirements/references/refinement-levels-20261031/html/index.html",
+      "sha256": "c55e1da7c11149ba7c08f0261fd5e0faadba8e9cc3a0dc4416a2571f924ef000"
+    },
+    {
+      "source": "prototypes/refinement-levels/style.css",
+      "snapshot": "docs/requirements/references/refinement-levels-20261031/html/style.css",
+      "sha256": "5fa6674d9ec4d4fb516db07318e4bc2c42f63b31ad4b44275809311276eedd78"
+    },
+    {
+      "source": "prototypes/refinement-levels/app.js",
+      "snapshot": "docs/requirements/references/refinement-levels-20261031/html/app.js",
+      "sha256": "6d27ee78a78079ee9a9e6b4db138864dc2b16e758b2bb0274a70ff7829235960"
+    },
+    {
+      "source": "prototypes/refinement-levels/rules-data.json",
+      "snapshot": "docs/requirements/references/refinement-levels-20261031/html/rules-data.json",
+      "sha256": "4f8867effb152722478dfa8ebb81a7a08dfcc4f341fdb39803fc93be5a5006b4"
+    },
+    {
+      "source": "prototypes/refinement-levels/README.md",
+      "snapshot": "docs/requirements/references/refinement-levels-20261031/html/README.md",
+      "sha256": "a67b91da219d2af1661ba78c73928d78e6c3612a3d814c109bde4f16c3fc9cf5"
+    },
+    {
+      "source": "prototypes/refinement-levels/assets/ZiVoice.svg",
+      "snapshot": "docs/requirements/references/refinement-levels-20261031/html/assets/ZiVoice.svg",
+      "sha256": "94c9780c0382e8f7e36aa3f6ad86d3784c150885e6e4035862592d50a5afe3cc"
+    }
+  ]
+}

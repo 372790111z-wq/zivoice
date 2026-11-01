@@ -1,0 +1,1264 @@
+{
+  "scope": "Actual full local LLM public TEXT tests only; not audio/ASR, target input, human, music or HUD acceptance",
+  "rows": 204,
+  "passedContentChecks": 204,
+  "checks": [
+    {
+      "id": "fillers",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 1,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 1,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 1,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 1,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 2,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 2,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 2,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 2,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "fillers",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "repetition",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "amount-correction",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "time-correction",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "ambiguous",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "negation",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "emphasis",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "identifiers",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "quote",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "uncertainty",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "contrast",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "conditional",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "correction-negation",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "literal-instruction",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "list",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "oral-connectors",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 3,
+      "level": "punct",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 3,
+      "level": "light",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 3,
+      "level": "natural",
+      "passed": true
+    },
+    {
+      "id": "negation-correction",
+      "repeat": 3,
+      "level": "written",
+      "passed": true
+    }
+  ],
+  "modelStage": {
+    "punct": {
+      "n": 51,
+      "medianMs": 467,
+      "p95Ms": 941,
+      "maximumMs": 1004
+    },
+    "light": {
+      "n": 51,
+      "medianMs": 393,
+      "p95Ms": 752,
+      "maximumMs": 1041
+    },
+    "natural": {
+      "n": 51,
+      "medianMs": 398,
+      "p95Ms": 740,
+      "maximumMs": 847
+    },
+    "written": {
+      "n": 51,
+      "medianMs": 413,
+      "p95Ms": 845,
+      "maximumMs": 930
+    }
+  },
+  "pairedTextOnlyNaturalMinusPunctMedianMs": -27,
+  "fullFlowSpeedAccepted": false,
+  "sourceManifestSHA256": "bb0933c1d47132535d5f2876f267a9457e80e9eb0e100fcdb2447559ce80b6f0",
+  "notes": [
+    "Public fixture checks and reviewed bounded permissions are not a proof for all possible speech.",
+    "One complete LLM generation remains mandatory; preprocessing output never replaces a failed or timed-out LLM."
+  ]
+}

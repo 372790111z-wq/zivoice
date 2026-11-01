@@ -1,0 +1,12 @@
+[
+  {
+    "activationPolicy" : 0,
+    "path" : "\/Users\/muyz\/Applications\/ZiVoice.app",
+    "pid" : 95088
+  },
+  {
+    "activationPolicy" : 1,
+    "path" : "\/Users\/muyz\/Projects\/zivoice\/build\/p0-acceptance-20261101\/ui\/ZiVoice.app",
+    "pid" : 21586
+  }
+]

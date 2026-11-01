@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ZiVoice · 设置补齐需求稿</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="completion.css"></head>
+<body>
+<div class="review-strip"><span><b>需求演示</b> · 不操作系统、不保存真实设置</span><label>测试状态<select id="scenario"><option value="normal">P0 · 默认</option><option value="unsupported">设备不支持静音</option><option value="savefail">保存失败</option><option value="busy">录音进行中</option><option value="p1">P1处理器就绪 · 模拟</option></select></label></div>
+<main class="stage"><div class="settings-window">
+<aside class="sidebar"><div class="brand"><img src="brand.svg" alt=""><span>ZiVoice</span></div><div class="nav-caption">设置</div><nav><button data-view="general" class="selected">常规</button><button data-view="audio">音频</button><a href="./">模型与服务</a><a href="history.html">历史记录 · 复制</a></nav><div class="sidebar-bottom"><span>v0.4 待确认</span></div></aside>
+<section class="workspace"><header class="page-header"><div><h1 id="heading">常规</h1><p>保存偏好与系统实际状态分别显示。</p></div></header>
+<div class="scroll-content">
+<section id="general" aria-label="常规设置">
+<div class="setting-row"><div><h2>外观</h2><p>沿用现有明暗模式，保存后生效。</p></div><select id="theme" aria-label="外观"><option value="light">明亮</option><option value="dark">深色</option></select></div>
+<div class="setting-row"><div><h2>在 Dock 中显示应用</h2><p>关闭后仍可从菜单栏打开窗口。</p></div><label class="switch"><input id="dock" type="checkbox" checked aria-label="在 Dock 中显示应用"><span></span></label></div>
+<div class="login-section"><div class="setting-row"><div><h2>登录时启动 <em>P0补齐</em></h2><p>独立即时操作，不受下方保存或取消影响。</p></div><span class="badge" id="loginState">未启用</span></div><p id="loginDescription">默认关闭。实际版本只允许稳定安装位置注册。</p><div class="login-actions"><button id="loginAction">启用登录启动</button><button id="refreshLogin">刷新系统状态 · 模拟</button></div><p class="demo-help">演示不注册登录项。点启用后可在此模拟系统批准或撤销：</p><div class="login-actions"><button id="approveLogin" disabled>模拟批准</button><button id="revokeLogin" disabled>模拟撤销批准</button></div></div>
+<details class="future"><summary>暂不支持的功能</summary><p>自动风格学习、账户/云同步、完整更新服务、更多界面语言：后续单独设计。本机词典和现有设置保留。</p><p>更新源：未配置。不能据此判断“已是最新版”。</p></details>
+</section>
+<section id="audio" hidden aria-label="音频设置">
+<div class="setting-row"><div><h2>麦克风</h2><p>仅本应用输入，不改变系统默认输入。</p></div><select id="inputDevice" aria-label="麦克风"><option value="auto">自动检测</option><option value="builtin">内置麦克风</option></select></div>
+<div class="setting-row"><div><h2>自动优先内置麦克风</h2><p id="preferHelp">仅“自动检测”时生效。</p></div><label class="switch"><input id="prefer" type="checkbox" checked aria-label="自动优先内置麦克风"><span></span></label></div>
+<div class="setting-row"><div><h2>音乐播放输出</h2><p>跟随系统，不切换其他应用路由。</p></div><span class="badge">跟随系统 · 只读</span></div>
+<p class="device-line">当前输出：<b>WH-1000XM6 · 演示设备</b> <button id="refreshOutput">刷新</button></p>
+<div class="setting-row"><div><h2>交互声音</h2><p>开始与结束时播放提示音。</p></div><label class="switch"><input id="sounds" type="checkbox" aria-label="交互声音"><span></span></label></div>
+<div class="setting-row"><div><h2>录音期间静音音乐</h2><p>可选临时静音；不暂停播放器。默认关闭。</p></div><label class="switch"><input id="mute" type="checkbox" aria-label="录音期间静音音乐"><span></span></label></div>
+<p class="effective" id="muteState">已保存：关闭；本次效果：尚未录音。</p>
+<div class="setting-row"><div><h2>输出音量保持</h2><p>采集路径不主动修改系统输出音量；听感需实际验收。</p></div><span class="badge">采集策略</span></div>
+<h2 class="section-title">录音信号处理 <em>P1 · 独立验收</em></h2><p class="demo-help" id="processorHelp">尚未接入处理器。默认关闭，不提供假开启。</p>
+<div class="setting-row"><div><h2>降噪 NS</h2><p>本机处理录音；不连接音乐播放输出。</p></div><label class="switch"><input id="ns" type="checkbox" disabled aria-label="降噪 NS"><span></span></label></div>
+<div class="setting-row"><div><h2>数字自动增益 AGC</h2><p>不写系统硬件输入增益或音乐音量。</p></div><label class="switch"><input id="agc" type="checkbox" disabled aria-label="数字自动增益 AGC"><span></span></label></div>
+<p class="effective" id="processorState">请求：关闭；实际处理：未接入。</p>
+<details class="future"><summary>暂不支持：AEC、监听、系统音乐输出切换</summary><p>AEC需要明确回放参考与权限；监听需要耳机路由与反馈保护。系统音乐输出影响其他应用，不能用提示音输出选择替代。均归P2，不在本期提供可启用开关。</p></details>
+</section>
+<p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+</div>
+<footer class="save-footer"><div><p id="saveState">偏好无未保存修改</p><small>登录项为独立即时操作；这里仅保存本页偏好。</small></div><div class="footer-actions"><button id="cancel" disabled>取消</button><button class="primary" id="save" disabled>保存设置</button></div></footer>
+</section></div></main>
+<dialog id="dirtyDialog"><h2>还没有保存</h2><p>离开将丢弃本页偏好草稿；已完成的登录项即时操作不会回滚。</p><div class="dialog-actions"><button id="keepEditing">继续编辑</button><button id="discard">放弃并离开</button><button id="saveLeave" class="primary">保存并离开</button></div><p id="dialogError" role="alert"></p></dialog>
+<script src="completion.js"></script>
+</body></html>

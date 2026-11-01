@@ -1,0 +1,83 @@
+{
+  "scope": "HTML requirement prototype only; no native app/model or real settings changes",
+  "checks": [
+    {
+      "name": "save failure keeps saved value and draft",
+      "passed": true
+    },
+    {
+      "name": "retry commits draft",
+      "passed": true
+    },
+    {
+      "name": "continue editing preserves draft",
+      "passed": true
+    },
+    {
+      "name": "discard and reopen restores saved choice",
+      "passed": true
+    },
+    {
+      "name": "changed remote destination requires renewed consent",
+      "passed": true
+    },
+    {
+      "name": "collapse preserves remote draft and consent",
+      "passed": true
+    },
+    {
+      "name": "global save includes expanded model fields",
+      "passed": true
+    },
+    {
+      "name": "busy disables degree model edits and save without losing draft",
+      "passed": true
+    },
+    {
+      "name": "unready preserves choice and keeps cards unavailable",
+      "passed": true
+    },
+    {
+      "name": "empty recording is separate from model failure",
+      "passed": true
+    },
+    {
+      "name": "service failure is visible without claiming ready",
+      "passed": true
+    },
+    {
+      "name": "next-recording comparison can be cancelled",
+      "passed": true
+    },
+    {
+      "name": "save and close commits then restores context",
+      "passed": true
+    },
+    {
+      "name": "failed save and close keeps dialog and draft",
+      "passed": true
+    },
+    {
+      "name": "17 examples and four-way comparison retain leading zeros amount and percentage in static previews",
+      "passed": true
+    },
+    {
+      "name": "eight complete rules remain accessible through disclosure",
+      "passed": true
+    },
+    {
+      "name": "keyboard Tab and ArrowRight select a degree and mark draft dirty",
+      "passed": true
+    },
+    {
+      "name": "Escape opens unsaved guard and second Escape keeps the draft",
+      "passed": true
+    }
+  ],
+  "limitations": [
+    "Mock save and model status only; not installed app acceptance",
+    "No real API Key or native settings are read or saved",
+    "First waitForSelector on an opacity-zero radio timed out; the page loaded, readiness check now uses DOM count",
+    "An initial test incorrectly collapsed diagnostics before clicking a hidden control; corrected test opens only if hidden and the full 14-flow run passed"
+  ]
+}

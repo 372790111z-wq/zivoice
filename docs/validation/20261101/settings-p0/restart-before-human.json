@@ -1,0 +1,42 @@
+{
+  "observedAtUTC": "2026-11-01T08:46:30.637539+00:00",
+  "processes": [
+    {
+      "pid": 58761,
+      "parent": 1
+    },
+    {
+      "pid": 58838,
+      "parent": 58761
+    }
+  ],
+  "installedBinarySHA256": "a4bac0de042349bfd4e12def996943f133658dc95227dbc44b29cd947c5e345a",
+  "preferences": {
+    "refinementLevel": "natural",
+    "localDictation": true,
+    "microphone": "auto",
+    "preferBuiltIn": true,
+    "sound": false,
+    "muteWhileRecording": false,
+    "theme": "light",
+    "showDock": true
+  },
+  "asrProvider": "qwen3",
+  "asrModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+  "transformModel": "glm-5.3-flash",
+  "totalRecordsBeforeHumanTest": 173,
+  "permissionsNeedUIReadback": false,
+  "existingRecordIDsSHA256": "a3146235b777a4bcbe64bee4bb01e3c92bda67cf37d8bdbab1b5d75c9dd28ee4",
+  "permissionsObserved": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "modelStatesObserved": {
+    "asr": "已就绪 · 仅本机",
+    "refinement": "已就绪 · 仅本机"
+  },
+  "naturalLevelObserved": true,
+  "loginDisabledAfterRestart": true,
+  "mainWindowReadCanTriggerReopen": true
+}

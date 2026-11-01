@@ -1,0 +1,38 @@
+{
+  "scope": "Actual full frozen app optional-mute recording, ended through HUD cancellation; exceeded planned brief duration. Not a normal-stop or human transcription test. No transcript or audio exported.",
+  "duration": 23.338666666666665,
+  "startSource": "web_button",
+  "cancelSource": "hud_cancel",
+  "status": "cancelled",
+  "audioCapture": {
+    "bluetoothInput": false,
+    "channels": 1,
+    "inputDeviceID": 115,
+    "inputName": "MacBook Pro麦克风",
+    "outputAfter": {
+      "deviceID": 135,
+      "muted": false,
+      "name": "WH-1000XM6",
+      "sampleRate": 44100
+    },
+    "outputBefore": {
+      "deviceID": 135,
+      "muted": false,
+      "name": "WH-1000XM6",
+      "sampleRate": 44100
+    },
+    "outputDuring": {
+      "deviceID": 135,
+      "muted": false,
+      "name": "WH-1000XM6",
+      "sampleRate": 44100
+    },
+    "sampleRate": 48000,
+    "temporaryMute": {
+      "deviceID": 135,
+      "message": "已恢复本应用的临时静音",
+      "status": "restored"
+    }
+  },
+  "audioRemovedOnNormalExit": true
+}

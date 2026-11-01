@@ -1,0 +1,174 @@
+{
+  "scope": "Actual human tests using requested public example phrases; source audio stays out of repository",
+  "userFeedback": "三段均自动出现且未修改；音乐/HUD/空录正常。用户发现只有有文字并完成转录后的截图挂绳会重复上一张图片，空录不会。",
+  "candidateRevision": "refinement-v0.3-1",
+  "rows": [
+    {
+      "id": "3B33E966-74F6-4740-A8D0-951E262CB374",
+      "status": "completed",
+      "rawText": "哦，明天中午十二点十五分开会，预算是一千零八元零六分，请不要转账。",
+      "finalText": "哦，明天中午十二点十五分开会，预算是一千零八元零六分，请不要转账。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "E107611C-6EA4-48B0-80F2-D14517E68F12",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-1",
+        "status": "success",
+        "validationMs": 0
+      },
+      "delivery": "unconfirmed",
+      "postStopElapsedMs": 1317,
+      "asrMs": 471,
+      "refinementMs": 414,
+      "deliveryMs": 353,
+      "readbackReason": "unexpected_value_change",
+      "audioPresent": false,
+      "outputDevices": [
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        }
+      ]
+    },
+    {
+      "id": "51E08643-5FE6-4690-AA5A-B44607E00435",
+      "status": "completed",
+      "rawText": "这个这个方案，我们今天今天先评审，评审完再提交。",
+      "finalText": "这个方案，我们今天先评审，评审完再提交。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "9EFEC55B-F642-4477-9E10-F2383062DE04",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-1",
+        "status": "success",
+        "validationMs": 0
+      },
+      "delivery": "inserted",
+      "postStopElapsedMs": 647,
+      "asrMs": 282,
+      "refinementMs": 222,
+      "deliveryMs": 65,
+      "readbackReason": "readback_matched",
+      "audioPresent": false,
+      "outputDevices": [
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        }
+      ]
+    },
+    {
+      "id": "2BB5F776-3544-48E2-BB9C-947BE626EB82",
+      "status": "completed",
+      "rawText": "今天下午三点，不对，下午四点开会。不要改成五点。",
+      "finalText": "今天下午三点，不对，下午四点开会。不要改成五点。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "9D08ACC9-B003-4243-986D-5B27A11CB242",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-1",
+        "status": "success",
+        "validationMs": 0
+      },
+      "delivery": "inserted",
+      "postStopElapsedMs": 693,
+      "asrMs": 287,
+      "refinementMs": 293,
+      "deliveryMs": 43,
+      "readbackReason": "readback_matched",
+      "audioPresent": false,
+      "outputDevices": [
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        }
+      ]
+    },
+    {
+      "id": "4BE354A5-293B-4310-A10D-678762C92B0B",
+      "status": "failed",
+      "rawText": "",
+      "finalText": "",
+      "refinementLevel": "natural",
+      "refinement": null,
+      "delivery": "pending",
+      "postStopElapsedMs": null,
+      "asrMs": null,
+      "refinementMs": null,
+      "deliveryMs": null,
+      "readbackReason": null,
+      "audioPresent": true,
+      "outputDevices": [
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        {
+          "deviceID": 168,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        }
+      ]
+    }
+  ],
+  "userAutomaticInputConfirmed": true,
+  "userMusicHUDAndEmptyConfirmed": true,
+  "screenshotLineRegressionReported": true
+}

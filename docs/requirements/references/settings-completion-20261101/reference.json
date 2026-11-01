@@ -1,0 +1,51 @@
+{
+  "scope": "v0.4实施交互参考；不伪称逐份HTML独立确认，不是产品代码",
+  "prd": "docs/requirements/zivoice-settings-completion-prd-v0.4.md",
+  "userApproval": "2026-11-01确认PRD/分期/速度预算并明确开始P0",
+  "files": {
+    "prototypes/model-settings-refresh/index.html": {
+      "snapshot": "prototypes/model-settings-refresh/index.html",
+      "sha256": "9b8d160c59092c1d26a48eb9294f7dc99ec64b8881c754fc82591a8bfbbd95d0"
+    },
+    "prototypes/model-settings-refresh/style.css": {
+      "snapshot": "prototypes/model-settings-refresh/style.css",
+      "sha256": "973bdc66db6b44c70e41fa799d5cf4966c6e3500c068f6bd986fac6fc42a5748"
+    },
+    "prototypes/model-settings-refresh/app.js": {
+      "snapshot": "prototypes/model-settings-refresh/app.js",
+      "sha256": "d05e404b989d44cad84dbf16a1e9ece8c7d6bc28cfa9b2aebb2f75021f48c8fb"
+    },
+    "prototypes/model-settings-refresh/history.html": {
+      "snapshot": "prototypes/model-settings-refresh/history.html",
+      "sha256": "2c35bf2591976da4f10f994b8f92e606fd261b00d4aaab311adb1234bc3042d3"
+    },
+    "prototypes/model-settings-refresh/history.css": {
+      "snapshot": "prototypes/model-settings-refresh/history.css",
+      "sha256": "3d1921b1c61290550ac17ab8f55dd3603df556ec59c034da59864ec05b2b26e7"
+    },
+    "prototypes/model-settings-refresh/history.js": {
+      "snapshot": "prototypes/model-settings-refresh/history.js",
+      "sha256": "6daab53a1902ff9153edb62ccee88acc84806dcb981b2a9b2ace980a0c4858b4"
+    },
+    "prototypes/model-settings-refresh/completion.html": {
+      "snapshot": "prototypes/model-settings-refresh/completion.html",
+      "sha256": "e6d4b42a4db1bce43255b2d35bf6b705a1941a2e5da925e4070a0c4108a554d8"
+    },
+    "prototypes/model-settings-refresh/completion.css": {
+      "snapshot": "prototypes/model-settings-refresh/completion.css",
+      "sha256": "5414bf3b36327a00ba83bfd35498b9302040b27e264893487c2bc55710b35fa0"
+    },
+    "prototypes/model-settings-refresh/completion.js": {
+      "snapshot": "prototypes/model-settings-refresh/completion.js",
+      "sha256": "b4748dcc5abaf47f4f0a837129816ff48198d1b0053ce11c65933e671eeb08fe"
+    },
+    "prototypes/model-settings-refresh/brand.svg": {
+      "snapshot": "prototypes/model-settings-refresh/brand.svg",
+      "sha256": "94c9780c0382e8f7e36aa3f6ad86d3784c150885e6e4035862592d50a5afe3cc"
+    },
+    "prototypes/refinement-levels/rules-data.json": {
+      "snapshot": "prototypes/refinement-levels/rules-data.json",
+      "sha256": "4f8867effb152722478dfa8ebb81a7a08dfcc4f341fdb39803fc93be5a5006b4"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "mainApp": "/Users/muyz/Applications/ZiVoice.app",
+  "mainPID": 95088,
+  "binarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "sourceManifestStillMatches": true,
+  "productionPreferences": {
+    "localDictation": true,
+    "refinementLevel": "natural",
+    "microphone": "auto",
+    "preferBuiltIn": true,
+    "sound": false,
+    "muteWhileRecording": false,
+    "theme": "light",
+    "showDock": true,
+    "audioRetention": "discard"
+  },
+  "testAudioCleanedOnExit": true,
+  "noModelOrRuntimeChanges": true,
+  "noProductionHistoryOrCredentialsCopiedToFixtures": true
+}

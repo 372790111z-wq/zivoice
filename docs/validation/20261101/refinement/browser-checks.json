@@ -1,0 +1,51 @@
+{
+  "scope": "Production UI with explicit mock native bridge only; not model or native acceptance",
+  "checks": [
+    {
+      "name": "single-save-button",
+      "passed": true
+    },
+    {
+      "name": "four-degrees",
+      "passed": true
+    },
+    {
+      "name": "17-examples",
+      "passed": true
+    },
+    {
+      "name": "literal-quote-retained",
+      "passed": true
+    },
+    {
+      "name": "comparison-no-duplicate-current",
+      "passed": true
+    },
+    {
+      "name": "no-service-keeps-saved-choice",
+      "passed": true
+    },
+    {
+      "name": "native-menu-respects-unsaved-draft-observed",
+      "passed": true
+    },
+    {
+      "name": "save-next-draft-observed",
+      "passed": true
+    },
+    {
+      "name": "minimum-native-window-no-horizontal-overflow",
+      "passed": true
+    }
+  ],
+  "layout": {
+    "viewport": 760,
+    "page": 760,
+    "settingsWidth": 532,
+    "overflow": false,
+    "columns": "442px"
+  },
+  "notes": [
+    "Initial page overflow was from developer annotation boxes left at previous viewport coordinates; actual production settings had no overflow. Only developer boxes hidden for screenshot."
+  ]
+}

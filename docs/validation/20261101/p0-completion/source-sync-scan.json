@@ -1,0 +1,17 @@
+{
+  "filesReviewed": 162,
+  "filesStagedBeforeReceipt": 162,
+  "totalReviewedBytes": 6044784,
+  "tokenFindings": [],
+  "businessTranscriptCandidates": [],
+  "explicitAllowlist": true,
+  "modelsRuntimeAudioDesignExcluded": true,
+  "remote": "372790111z-wq/zivoice",
+  "visibility": "private",
+  "target": "main",
+  "forcedPush": false,
+  "reviewCorrections": [
+    "Included four referenced static SVG assets to avoid incomplete prototype/reference snapshots.",
+    "Normalized insignificant padding in copied hdiutil text logs; original raw logs remain local."
+  ]
+}

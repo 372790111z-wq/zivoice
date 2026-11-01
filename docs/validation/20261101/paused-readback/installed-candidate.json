@@ -1,0 +1,31 @@
+{
+  "installedApp": "/Users/muyz/Applications/ZiVoice.app",
+  "rollbackApp": "/Users/muyz/Projects/zivoice/build/paused-readback-20261101/rollback/ZiVoice.app",
+  "binarySHA256": "8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42",
+  "sourceApp": "/Users/muyz/Projects/zivoice/build/paused-readback-20261101/frozen/ZiVoice.app",
+  "signatureVerified": true,
+  "humanAcceptancePassed": false,
+  "mainPID": 95088,
+  "restartedFromMainPID": 58761,
+  "nativeUIObserved": {
+    "asrReady": true,
+    "fullLocalTextReady": true,
+    "refinementLevel": "natural",
+    "microphoneAuthorized": true,
+    "accessibilityAuthorized": true,
+    "inputMonitoringAuthorized": true,
+    "loginItem": "disabled"
+  },
+  "storedPreferences": {
+    "localDictation": true,
+    "refinementLevel": "natural",
+    "microphone": "auto",
+    "preferBuiltIn": true,
+    "sound": false,
+    "muteWhileRecording": false,
+    "audioRetention": "discard"
+  },
+  "recordCountBeforeHuman": 179,
+  "snapshotStage": "安装/模型权限核对后、真人测试前；后续验收另见human-round2.json",
+  "humanFollowup": "human-round2.json"
+}

@@ -1,0 +1,19 @@
+{
+  "target": "/Users/muyz/Applications/ZiVoice.app",
+  "source": "/Users/muyz/Projects/zivoice/build/settings-p0-20261101/ready/ZiVoice.app",
+  "oldPackagePreserved": true,
+  "installedMainExecutableSHA256": "a4bac0de042349bfd4e12def996943f133658dc95227dbc44b29cd947c5e345a",
+  "loginMutated": true,
+  "userAuthorizedInstallAndLoginTest": true,
+  "loginTestRestored": true,
+  "nativeCopySmokePassed": true,
+  "initialInstalledMainPID": 57373,
+  "normalQuitBeforeFirstRecording": true,
+  "normalQuitVerifiedNoInstalledProcess": true,
+  "intermediateToolRelaunchMainPID": 58089,
+  "restartedMainPID": 58761,
+  "modelsReadyObserved": true,
+  "threePermissionsRetained": true,
+  "naturalLevelRetained": true,
+  "loginDisabledAfterRestart": true
+}

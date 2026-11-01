@@ -1,51 +1,44 @@
 # ZiVoice
 
-[当前交接](docs/HANDOFF.md) · [新机安装](docs/INSTALL-MAC.md) · [246版测试与审查证据](docs/validation/20261030/README.md) · [215历史检查](docs/validation/20261029/README.md)
+[下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
 
-当前状态（2026-10-30）：246项检查/72项输入专项版已完成一次重启后真人首句验证。原始识别与完整本机整理均准确，Codex目标机器核验inserted/readback_empty_line_normalized；ASR746ms、完整整理473ms、输入90ms、停止后总1380ms，成功音频已清理。本次实证空白多行框报告单LF，首次粘贴后消除；只支持独立范围证明和严格全文/计数/末尾光标匹配，不重复输入或放宽焦点。音乐/HUD上一轮215用户确认正常，246代码未改、未单独再询问。单次通过不代表所有编辑器或所有录音均已验收。[实现、实测与恢复](docs/implementation/empty-line-readback-20261030.md)。
+macOS 本机语音输入客户端。当前为 **2026-11-01 P0 自用测试版**，不是 Typeless 全功能或全部设备的 1:1 完成版。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
 
-历史证据：[VAD接入](docs/implementation/vad-turbo-20261029.md)、[turbo对照](docs/implementation/whisper-turbo-20261029.md)、[输入回读](docs/implementation/editor-insertion-20261028.md)、[空录对照](docs/implementation/empty-speech-same-audio-20261028.md)。
+## 使用
 
-macOS原生语音输入客户端，AppKit/WKWebView界面，当前0.1.0开发构建。尚未完成Typeless全部功能和1:1验收。
+打开 DMG，将 ZiVoice 拖入 Applications，弹出镜像后打开应用。按应用引导完成模型准备，再亲自处理 macOS 的麦克风、辅助功能及输入监控授权。本包为本地开发签名、未公证；若系统拦截，按隐私与安全性页面处理，不关闭系统安全功能。私有 GitHub 下载需仓库访问权限，也可直接拷贝 DMG 到新机。
 
-## 模型与数据
+点击目标输入框，按 Fn 开始/结束口述；现有用户保留原快捷键，新用户可在设置修改。不会自动按 Enter 发送。详见[安装、升级和恢复](docs/INSTALL-SELF-USE.md)。
 
-- 当前中文：Qwen3-ASR-0.6B 8bit（MLX社区转换），先用Silero v6.2.0检测人声，再完整本机识别。Whisper large-v3-turbo、base和Apple设备端路径保留供恢复/选择，不自动上传或回退。VAD不保证排除歌曲人声，轻声也仍可能识别错误。
-- 普通口述：Qwen2.5-1.5B-Instruct Q4_K_M，通过本机llama.cpp完整推理。受约束生成保留字词、金额、否定、编号与顺序，模型决定标点、分段；额外内容校验保持启用。单次最多3000字，超限或截断明确失败，无定时基础整理回退、无自动云端回退。
-- 翻译、问答、改写：原智谱Coding兼容API（glm-5.3-flash），配置和密钥不被本机口述设置覆盖。也可配置其他兼容服务；具体可用性须真实调用核验。
-- 模型设置与首页区分本机/其他模式；历史分别记录configuredModel/requestedModel/reportedModel、原始/最终文字和阶段耗时，不把配置或公开探针伪造为真实录入。
-- 本机识别通过自有子进程匿名管道预加载并复用权重，不开网络端口；本机整理仅随机127.0.0.1端口、内存认证、禁代理。退出或父进程异常结束会清理自己的模型进程。权重/运行时不完整时明确报错。
-- API Key仅保存在系统钥匙串，界面不回显；远程发送需明确配置和授权，录音/文字仅按该模式所需提供给对应服务。
+## 三个模型用途
 
-数据目录为 `~/Library/Application Support/ZiVoice/`；文字历史与词典保留。按用户确认策略，成功删除自有音频，失败保留到本次退出用于重试，下次启动清理中断会话临时音频。删除历史/词条为软删除，可恢复。Typeless用户数据不迁移。
+| 用途 | 当前实现 | 处理位置 |
+|---|---|---|
+| 语音识别 | Qwen3-ASR-0.6B 8bit（MLX）＋Silero VAD | 本机 |
+| 普通口述完整整理 | Qwen2.5-1.5B-Instruct Q4_K_M | 本机 |
+| 翻译、问答、选中文本改写 | 可配置兼容文本服务；原配置为智谱 Coding Plan / glm-5.3-flash | 按已保存服务，本轮未重新实调云端 |
 
-## 构建与使用
+整理有仅标点、轻度清理、自然整理、书面表达四档；它们是同一整理模型的程度。新用户默认自然档，旧配置不静默升档。保留金额、时间、否定、条件、前导零、引文和原意；明确改口可合并，无法区分的“不是”保留原话并标注歧义。不用基本格式化替代完整模型，不增加串行裁判模型。单次最多3000字，超限、截断或身份不符明确失败；不自动切换云端。
 
-新机入口见 [Apple Silicon／macOS27安装说明](docs/INSTALL-MAC.md)，适配目标为M4／16GB与M6／32GB。两台需各自运行检查、准备固定环境并处理本机签名和权限；原机成绩不能代替新机验收。
+模型页按三个用途分别展示名称、本机/云端、就绪与配置入口；四档只在整理用途下。历史每条有字记录可直接复制全文；已处理与已确认输入分开，未确认不盲目重贴。设置支持保存、取消、草稿离开保护、真实登录项状态；系统输出只读跟随，不冒充路由选择器。
 
-已有macOS27 Command Line Tools和原生Python3.12后：
+## 当前实证与边界
 
-```sh
-./scripts/setup-mac.sh --check
-./scripts/setup-mac.sh --install
-security find-identity -v -p codesigning
-export ZIVOICE_CODESIGN_IDENTITY="实际存在的本机签名身份名称或SHA1"
-./scripts/build.sh
-build/ZiVoice.app/Contents/MacOS/ZiVoice --self-test
-build/ZiVoice.app/Contents/MacOS/ZiVoice --local-install-check
-open build/ZiVoice.app
-```
+- 同一冻结包381项应用检查、36项安装器、7项准备子进程检查通过；真实原生复制11例、设置保存/恢复/重启9例通过。
+- 原机两次真人输入严格回读成功，停止到确认1436ms、823ms，用户确认音乐、提示条、挂绳、空录正常。此前13字符异常本轮未复现，不能宣称根因已彻底消除。
+- 完整本机整理每包276次公开样例对照；原17组输出不变，四档文本阶段相对预算通过。它不是完整端到端median/P95矩阵。
+- 当前 WH-1000XM6＋内置麦克风的默认采集10次开始/结束、可选静音正常结束/取消的真实硬件检查通过；硬件检查不代替 ASR、真人听感或其他设备。
+- 登录项已真实注册/注销并恢复未启用，真正注销系统再登录未测。其他耳机、M4/16GB与M6/32GB、完整跨档端到端统计及云端各模式本轮实调仍待补；不称全部P0发布门槛通过。
+- 降噪、数字AGC为P1；AEC、监听、全局输出切换、自动风格学习、账户/云同步、在线更新和更多界面语言为P2，尚未实现，不能启用假开关。
 
-首次检查缺少资源时返回1，默认只读。显式安装会按install/中的哈希锁准备39个必要Python wheel、固定CMake、两个固定commit原生源码及11个模型文件；复用已验证资源，拒绝覆盖损坏/未知已有资源。原生运行库静态编译并打包CPU/Metal后端，只链接系统动态库，不依赖Homebrew最新whisper.cpp／llama.cpp／ggml。新构建最低系统版本明确27.0；缺签名、目标应用正在运行或已有输出无法识别为ZiVoice时停止，旧包保留，不创建证书/修改信任或强制退出。
+## 数据与安全
 
-在应用内选择Qwen3-ASR（本机）并开启完整本机整理，使用当前用户的模型路径。新账户默认Fn；Cmd+Shift+D需要在快捷键设置中添加。普通口述不需要API Key；其他模式在新机应用内配置。具体恢复、缓存导入、权限和逐台真人验收见安装说明。
+普通口述识别和完整整理均在本机，录音不上传。远程模式需要用户在应用内明确配置和授权；密钥仅存系统钥匙串，不回显。成功音频删除，失败/空录仅保留到应用退出；文字历史、词典独立保留，历史/词条支持软删除恢复。数据位于 `~/Library/Application Support/ZiVoice/`，不迁移 Typeless 私人数据。
 
-新机安装本轮另有34项保护检查和真实环境/模型烟测，[查看验证与审查](docs/validation/20261030/install/README.md)。原机运行246包保留，两台目标机实测待各自执行。
+GitHub 源码不包含模型、运行环境、录音、私有历史或密钥；自用 Release 的 DMG 单独携带校验过的运行环境，模型按固定公开源与SHA下载。
 
-## 验证与限制
+## 维护者
 
-246项检查覆盖持久化/回滚、音频转换、快捷键和菜单边界、真实隐藏WKWebView桥接、网络响应/取消、ASR输入队列、VAD缺失与损坏、静音/极弱信号边界、输入回读与剪贴板保护、原文保护、金额显式单位转换、本机路由/边界、受约束生成和截断拒绝；网络自检用进程内夹具，不开麦克风。26次本机公开模型调用与3个合成金额音频另有真实适配器证据，均不能替代真人验收。
+从源码准备固定依赖、构建与签名见[开发安装说明](docs/INSTALL-MAC.md)。普通新机用户使用上方 DMG 流程。需求真源：[基础v0.1](docs/requirements/zivoice-prd-v0.1.md)、[首次准备v0.2](docs/requirements/zivoice-first-run-prd-v0.2.md)、[四档整理v0.3](docs/requirements/zivoice-refinement-prd-v0.3.md)、[设置P0/P1/P2 v0.4](docs/requirements/zivoice-settings-completion-prd-v0.4.md)。
 
-旧100项真人测试已证明自动输入和成功音频清理，但金额两次错误，整理耗时1259–3668ms；因此本轮更换中文识别路径与口述整理模型。此前音乐在Oray输出得到正常反馈，AirPods/全部设备未知。HUD平滑和对号修正已保留，主观1:1验收待反馈。AEC/NS/AGC/监听仍未接入并明确禁用；登录启动、云同步、公开发布尚未完成。
-
-PRD为 `docs/requirements/zivoice-prd-v0.1.md`；标注版本20261026，14份fullPrdContent与PRD一致。原42/46项浏览器布局/交互记录是历史UI证据，不冒充本轮录音或新模型验收。应用未复制到/Applications，未公开发布。
+历史证据保留：[2026-10-30](docs/validation/20261030/README.md)、[2026-10-31自用包](docs/validation/20261031/self-use-installer/README.md)。当前状态以交接说明顶部及本轮验收记录为准。

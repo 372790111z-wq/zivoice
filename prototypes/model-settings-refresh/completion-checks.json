@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-01",
+  "scope": "交互演示，非原生系统/模型/设备验收",
+  "checks": [
+    {
+      "name": "默认无登录项且无假生效",
+      "passed": true
+    },
+    {
+      "name": "注册请求只变待批准",
+      "passed": true
+    },
+    {
+      "name": "取消偏好不回滚即时登录状态",
+      "passed": true
+    },
+    {
+      "name": "撤销批准回到待批准",
+      "passed": true
+    },
+    {
+      "name": "保存失败保留草稿与旧外观",
+      "passed": true
+    },
+    {
+      "name": "保存并离开失败不离开",
+      "passed": true
+    },
+    {
+      "name": "放弃只丢草稿且P0处理器禁用",
+      "passed": true
+    },
+    {
+      "name": "不支持静音不能标生效",
+      "passed": true
+    },
+    {
+      "name": "显式麦克风不受自动策略覆盖",
+      "passed": true
+    },
+    {
+      "name": "模拟P1保存不是实际运行",
+      "passed": true
+    },
+    {
+      "name": "忙碌禁改与保存",
+      "passed": true
+    }
+  ]
+}

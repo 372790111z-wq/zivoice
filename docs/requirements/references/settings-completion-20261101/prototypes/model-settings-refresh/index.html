@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>ZiVoice · 模型与服务整理稿</title>
+  <link rel="icon" href="brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="review-strip"><span><b>ZiVoice</b> · 交互需求稿 <span class="review-note">演示数据，不连接模型；请勿填写真实密钥</span> <a class="review-link" href="history.html" target="_blank" rel="noopener">历史复制预览 ↗</a></span><label>演示状态 <select id="scenario"><option value="ready">正常就绪</option><option value="empty">空录之后</option><option value="unready">模型未就绪</option><option value="failure">模型调用失败</option><option value="savefail">保存失败</option><option value="busy">录音进行中</option></select></label></div>
+  <div class="stage">
+    <div class="settings-window" id="settingsWindow">
+      <aside class="sidebar" aria-label="设置导航">
+        <div class="brand"><img src="brand.svg" alt=""><span>ZiVoice</span></div>
+        <div class="nav-caption">偏好设置</div>
+        <nav>
+          <button disabled title="本需求稿只展示模型与服务"><i data-icon="user"></i>账户</button>
+          <button disabled title="本需求稿只展示模型与服务"><i data-icon="settings"></i>设置</button>
+          <button class="selected" aria-current="page"><i data-icon="layers"></i>模型与服务</button>
+          <button disabled title="本需求稿只展示模型与服务"><i data-icon="audio"></i>音频</button>
+          <button disabled title="本需求稿只展示模型与服务"><i data-icon="pen"></i>个性化</button>
+        </nav>
+        <div class="sidebar-bottom"><button disabled><i data-icon="info"></i>关于</button><button disabled><i data-icon="help"></i>帮助</button><span>让声音，成为文字。</span></div>
+      </aside>
+      <main class="workspace">
+        <header class="page-header"><div><h1>模型与服务</h1><p>选择处理声音和文字的方式。</p></div><button id="closeSettings" class="icon-button" aria-label="关闭设置"><i data-icon="x"></i></button></header>
+        <div class="scroll-content" id="scrollContent">
+          <section class="dictation-section" aria-labelledby="dictationTitle">
+            <div class="section-heading"><h2 id="dictationTitle">语音识别（ASR）</h2><span>声音 → 原始文字</span></div>
+            <section class="service-block" aria-label="语音识别配置">
+              <div class="service-summary"><div class="service-icon"><i data-icon="mic"></i></div><div class="service-name"><h3 id="asrSummary">Qwen3-ASR-0.6B 8bit (MLX)</h3><p id="asrLocation" class="processing-location">本机</p></div><span class="status" id="asrReady">已就绪</span><button class="text-button disclosure" id="toggleASR" aria-expanded="false" aria-controls="asrConfig" aria-label="配置语音识别模型">配置<i data-icon="chevron"></i></button></div>
+              <div id="asrAlert" class="inline-alert" role="status" hidden></div>
+              <div class="config-content" id="asrConfig" hidden>
+                <div class="field-grid"><label>识别引擎<select id="asrProvider"><option value="qwen3">Qwen3-ASR（本机）</option><option value="apple">Apple Speech（仅设备端）</option><option value="whisper">Whisper.cpp（本机）</option><option value="remote">自定义远程兼容 API</option><option value="none">未配置</option></select></label><label>识别语言<select id="locale"><option value="zh-CN">简体中文</option><option value="en-US">English (US)</option><option value="ja-JP">日本語</option></select></label></div>
+                <div id="asrFields"><label class="field"><span id="asrEndpointLabel">本机模型目录</span><input id="asrEndpoint" value="/本机模型目录/Qwen3-ASR-0.6B-8bit" spellcheck="false"></label><label class="field">模型名称 / ID<input id="asrModel" value="Qwen3-ASR-0.6B 8bit (MLX)" spellcheck="false"></label></div>
+                <div id="asrRemote" hidden><label class="field">API 密钥<input type="password" disabled placeholder="交互预览不接收密钥，正式版由应用存入钥匙串"></label><label class="consent"><input id="asrConsent" type="checkbox"><span>允许向以上地址发送我主动录制的音频，以及已启用的词典提示。</span></label></div>
+                <p class="field-hint" id="asrHint">完整语音识别在本机运行，音频不上传。</p>
+              </div>
+            </section>
+
+          </section>
+
+            <section class="refinement model-purpose" aria-labelledby="refinementTitle">
+              <div class="section-heading"><h2 id="refinementTitle">AI 整理</h2><span>原始文字 → 自然表达</span></div>
+              <div class="service-block"><div class="service-summary"><div class="service-icon"><i data-icon="chip"></i></div><div class="service-name"><h3 id="textModelSummary">Qwen2.5-1.5B-Instruct Q4_K_M</h3><p id="refinementLocation" class="processing-location">本机</p></div><span class="status compact" id="textReady">已就绪</span><button class="text-button disclosure" id="toggleRefinement" aria-expanded="false" aria-controls="refinementConfig" aria-label="配置整理模型">配置<i data-icon="chevron"></i></button></div><div class="config-content" id="refinementConfig" hidden><div class="refinement-heading"><div><h3>使用本机整理模型</h3><p>Qwen2.5-1.5B-Instruct Q4_K_M</p></div><label class="switch"><input id="localDictation" type="checkbox" checked aria-label="使用本机文本模型整理"><span aria-hidden="true"></span></label></div><p class="field-hint">本机完整整理无需 API Key。关闭后，普通口述复用下方已配置的文本服务；不会新增第四个模型。</p></div></div>
+              <div class="degree-heading"><h3>整理程度</h3><span>同一个模型，四种处理程度</span></div>
+              <p id="refinementLock" class="inline-alert" role="status" hidden></p>
+              <fieldset id="degreeChoices"><legend class="sr-only">选择整理程度</legend><div class="degree-grid" id="degreeGrid"></div></fieldset>
+              <p id="degreeDescription" class="degree-description"></p>
+              <div class="protection-note"><i data-icon="shield"></i>各档遵守同一事实保护规则：原意、金额、时间、否定和条件。</div>
+              <details class="examples" id="examples"><summary>看看整理效果 <span>规则示例，非实时模型输出</span><i data-icon="chevron"></i></summary><div class="example-tools"><label>选择例子<select id="exampleSelect"></select></label><button id="compare" class="text-button" aria-pressed="false">四档对比</button></div><div id="examplePreview"></div><div class="rules-note" id="rulesNote"></div><details class="policy"><summary>整理规则与例外</summary><ol id="policyList"></ol></details></details>
+            </section>
+          <section class="secondary-section" aria-labelledby="otherTasksTitle">
+            <div class="section-heading"><h2 id="otherTasksTitle">翻译、问答与改写</h2><span>独立的文本任务</span></div>
+            <div class="service-block"><div class="service-summary"><div class="service-icon"><i data-icon="spark"></i></div><div class="service-name"><h3 id="remoteSummary">glm-5.3-flash</h3><p class="processing-location">云端 · 智谱 Coding Plan</p></div><span class="status neutral" id="remoteReady">已配置</span><button class="text-button disclosure" id="toggleRemote" aria-expanded="false" aria-controls="remoteConfig" aria-label="配置翻译问答与改写模型">配置<i data-icon="chevron"></i></button></div>
+              <div class="config-content" id="remoteConfig" hidden><label class="field">服务类型<select id="textProvider"><option value="remote">自定义远程兼容 API</option><option value="local">本机兼容 API</option><option value="off">不使用文本服务</option></select></label><div id="textFields"><label class="field">服务根地址<input id="textEndpoint" value="https://open.bigmodel.cn/api/coding/paas/v4" spellcheck="false"></label><label class="field">模型名称 / ID<input id="textModel" value="glm-5.3-flash" spellcheck="false"></label><div id="textRemote"><label class="field">API 密钥<input type="password" disabled placeholder="正式版：已存钥匙串，留空保持；本预览不接收密钥"></label><label class="consent"><input id="textConsent" type="checkbox" checked><span>允许向以上地址发送主动提交的文字，以及已启用的词典提示。</span></label></div></div><p class="field-hint">配置会保存到下一次任务；不会改变正在处理的内容。已配置不代表连接检查已通过。</p></div>
+            </div>
+          </section>
+
+          <section class="diagnostics-section"><button id="toggleDiagnostics" class="diagnostics-toggle" aria-expanded="false" aria-controls="diagnostics"><span><i data-icon="activity"></i>诊断与本机资源</span><span>模型状态、最近运行和引擎对照<i data-icon="chevron"></i></span></button><div id="diagnostics" hidden><div class="diagnostics-heading"><h3>运行详情</h3><button id="checkResources">检查本机资源</button></div><dl class="diagnostics-list"><div><dt>语音识别</dt><dd id="diagASR">Qwen3-ASR-0.6B 8bit · 已就绪</dd></div><div><dt>口述整理</dt><dd id="diagText">Qwen2.5-1.5B Q4_K_M · 已就绪</dd></div><div><dt>最近一次录音</dt><dd id="diagLast">成功 · 实际运行信息在这里查看</dd></div><div><dt>远程服务</dt><dd id="diagRemote">已配置，连接尚未核验</dd></div></dl><div class="diagnostic-actions"><button id="checkASR">检查已保存识别配置</button><button id="checkRemote">检查已保存文本配置</button><button id="armCompare">对照下一次录音</button></div><p class="field-hint">对照只针对下一次 20 秒内口述，包含额外等待；不自动更换引擎，音频遵循原保留策略。</p><p class="diagnostic-result" id="diagnosticResult" role="status" hidden></p><p class="field-hint" id="draftDiagnosticNote" hidden>有未保存更改。诊断检查的是已保存配置，不包含当前草稿。</p></div></section>
+        </div>
+        <footer class="save-footer"><div><p id="saveState" role="status">设置已保存</p><small id="saveHint">修改后用于下一次任务。</small><p id="saveError" role="alert" hidden></p></div><div class="footer-actions"><button id="cancel">取消</button><button id="save" class="primary" disabled>保存设置</button></div></footer>
+      </main>
+    </div>
+    <div id="closedScreen" hidden><img src="brand.svg" alt=""><h2>设置已收起</h2><p>这是交互预览。真实应用将返回之前的窗口。</p><button class="primary" id="reopen">重新打开设置</button></div>
+  </div>
+  <dialog id="discardDialog" aria-labelledby="discardTitle"><h2 id="discardTitle">更改还没有保存</h2><p>关闭前要保存这次调整吗？</p><div class="dialog-actions"><button id="keepEditing">继续编辑</button><button id="discard">放弃更改</button><button id="saveLeave" class="primary">保存并关闭</button></div><p id="dialogError" class="error-text" role="alert" hidden></p></dialog>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

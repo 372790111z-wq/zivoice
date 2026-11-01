@@ -1,0 +1,64 @@
+{
+  "scope": "Preliminary candidate, same full local text model with 23 public groups x4 levels x3; refinement policy before final separator tightening, no source/WAV ASR/microphone/input/music claim",
+  "rows": 276,
+  "original17OutputDifferences": [],
+  "successCount": 276,
+  "perLevelOnOriginal17": {
+    "punct": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 234,
+        "p95Ms": 424
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 404,
+        "p95Ms": 782
+      },
+      "medianWithinBudget": false,
+      "p95WithinBudget": false
+    },
+    "light": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 208,
+        "p95Ms": 419
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 355,
+        "p95Ms": 766
+      },
+      "medianWithinBudget": false,
+      "p95WithinBudget": false
+    },
+    "natural": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 201,
+        "p95Ms": 419
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 357,
+        "p95Ms": 736
+      },
+      "medianWithinBudget": false,
+      "p95WithinBudget": false
+    },
+    "written": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 217,
+        "p95Ms": 424
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 365,
+        "p95Ms": 749
+      },
+      "medianWithinBudget": false,
+      "p95WithinBudget": false
+    }
+  }
+}

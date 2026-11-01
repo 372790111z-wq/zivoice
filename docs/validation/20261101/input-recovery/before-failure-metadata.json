@@ -1,0 +1,79 @@
+{
+  "scope": "Local metadata only; private utterance and editor contents intentionally omitted",
+  "userConfirmedApp": "Codex",
+  "userUnsureWhetherFocusMoved": true,
+  "rows": [
+    {
+      "id": "C0A26B9B-1BB2-4267-B1F7-979CD2091365",
+      "targetBundle": "com.openai.codex",
+      "asr": "success",
+      "text": "success",
+      "delivery": "unconfirmed",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 85,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 85,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 84,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 85,
+          "after_verifiable": 1,
+          "before_characters": 57,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 57,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 56,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 57,
+          "before_verifiable": 1,
+          "expectedUTF16": 85,
+          "insertedUTF16": 28
+        },
+        "reason": "unexpected_value_change",
+        "status": "unconfirmed",
+        "timings": {
+          "capabilityQueryMs": 0.06699562072753906,
+          "clipboardPreparationMs": 0.7330179214477539,
+          "eventPostedAfterMs": 1.7240047454833984,
+          "focusQueryMs": 3.056764602661133,
+          "postEventVerificationMs": 339.8299217224121,
+          "snapshotQueryMs": 3.8172006607055664,
+          "totalMs": 341.5539264678955
+        }
+      },
+      "postStopElapsedMs": 1132,
+      "transcriptOmitted": true
+    },
+    {
+      "id": "DB020EC5-0ED5-4D54-A45F-73B8A445B3D7",
+      "targetBundle": "com.openai.codex",
+      "asr": "success",
+      "text": "success",
+      "delivery": "card",
+      "deliveryRun": {
+        "focusStatus": "focused_element_unreadable_-25204",
+        "method": "none",
+        "reason": "focus_changed",
+        "status": "card",
+        "timings": {
+          "focusQueryMs": 250.23293495178223,
+          "totalMs": 250.27191638946533
+        }
+      },
+      "postStopElapsedMs": 1081,
+      "transcriptOmitted": true
+    }
+  ]
+}

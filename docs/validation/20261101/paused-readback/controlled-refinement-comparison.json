@@ -1,0 +1,74 @@
+{
+  "scope": "Sequential actual same full local model batches, no concurrent compiler; 23 public text groups x4 levels x3 each; comparison of original17 only; not same-audio or stop-to-input acceptance; residual system load and caches not controlled",
+  "rowsPerBuild": 276,
+  "original17OutputDifferences": [],
+  "candidateSuccessCount": 276,
+  "perLevelOnOriginal17": {
+    "punct": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 366,
+        "p95Ms": 686
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 379,
+        "p95Ms": 693
+      },
+      "medianLimitMs": 416,
+      "p95LimitMs": 786,
+      "medianWithinBudget": true,
+      "p95WithinBudget": true
+    },
+    "light": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 328,
+        "p95Ms": 705
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 331,
+        "p95Ms": 722
+      },
+      "medianLimitMs": 378,
+      "p95LimitMs": 805,
+      "medianWithinBudget": true,
+      "p95WithinBudget": true
+    },
+    "natural": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 312,
+        "p95Ms": 705
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 324,
+        "p95Ms": 740
+      },
+      "medianLimitMs": 362,
+      "p95LimitMs": 805,
+      "medianWithinBudget": true,
+      "p95WithinBudget": true
+    },
+    "written": {
+      "baseline": {
+        "n": 51,
+        "medianMs": 331,
+        "p95Ms": 689
+      },
+      "candidate": {
+        "n": 51,
+        "medianMs": 343,
+        "p95Ms": 720
+      },
+      "medianLimitMs": 381,
+      "p95LimitMs": 789,
+      "medianWithinBudget": true,
+      "p95WithinBudget": true
+    }
+  },
+  "allTextStageBudgetsPassed": true,
+  "humanAcceptancePassed": false
+}

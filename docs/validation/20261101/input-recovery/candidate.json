@@ -1,0 +1,24 @@
+{
+  "candidate": "build/input-recovery-20261101/ready/ZiVoice.app",
+  "focusRecovery": "two bounded rereads of original focus only",
+  "changedSources": [
+    "native/Focus.swift",
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "processesAfterSwitch": [
+    "  108 99851 /Users/muyz/Projects/zivoice/build/input-recovery-20261101/ready/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "99851     1 /Users/muyz/Projects/zivoice/build/input-recovery-20261101/ready/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "permissions": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "modelsReady": true,
+  "refinementLevel": "natural",
+  "mainWindowClosed": true,
+  "oldPID": 55996,
+  "newMainPID": 99851,
+  "humanTest": "pending"
+}

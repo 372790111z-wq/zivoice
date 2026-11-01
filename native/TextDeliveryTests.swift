@@ -13,8 +13,12 @@ import AppKit
     var intermediateSnapshots: [EditorSnapshot] = []
     var postAttemptReads = 0, loseFocusAfterReads: Int?
     var snapshotTransform: ((EditorSnapshot)->EditorSnapshot)?
+    var focusSequence: [EditorFocusState] = []
+    var focusRetries = 0
     func capabilities() -> EditorCapabilities { capabilityReads += 1; return EditorCapabilities(canReplaceAX:canReplaceAX,canPaste:canPaste) }
     func isCurrent() -> Bool { current && !(loseFocusAfterAttempt && axCalls+pasteCalls>0) && !(axCalls+pasteCalls>0 && loseFocusAfterReads.map { postAttemptReads >= $0 } == true) }
+    func focusState() -> EditorFocusState { focusSequence.isEmpty ? (isCurrent() ? .same : .changed) : focusSequence.removeFirst() }
+    func didRetryFocus() { focusRetries += 1 }
     func snapshot() -> EditorSnapshot {
         if axCalls+pasteCalls>0 {
             postAttemptReads += 1
@@ -130,6 +134,30 @@ import AppKit
     try check(literalHint.value == "说点什么" && literalHint.verifiable && rangeReads == 0,"real-content-identical-to-placeholder-is-never-stripped")
     let unprovenHint = EditorSnapshot.resolve(value:"说点什么",selection:NSRange(location:0,length:0),characters:nil,placeholder:"说点什么",readRange:{ _ in "" })
     try check(unprovenHint.value == "说点什么" && unprovenHint.evidence["source"] == 1,"unsupported-character-count-does-not-turn-placeholder-like-content-into-empty")
+    let display = "Display value"
+    let documentEmpty = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:.init(text:"",length:0),readRange:{ _ in nil })
+    try check(documentEmpty.value == "" && documentEmpty.verifiable && documentEmpty.evidence["rawUTF16"] == 13 && documentEmpty.evidence["source"] == 5,"independent-editor-bounded-empty-range-can-resolve-a-display-value-without-text-logging")
+    let unavailableDocument = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,readRange:{ _ in "" })
+    try check(unavailableDocument.value == display && unavailableDocument.evidence["source"] == 1,"thirteen-characters-and-zero-caret-alone-never-prove-placeholder")
+    let actualDraft = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:display,multilineEditor:true,documentText:.init(text:display,length:13),readRange:{ _ in nil })
+    try check(actualDraft.value == display && actualDraft.verifiable,"nonempty-marker-range-preserves-real-draft-even-if-it-equals-placeholder")
+    let brokenDocument = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:.init(text:"",length:13),readRange:{ _ in "" })
+    try check(!brokenDocument.verifiable && brokenDocument.value == display,"incoherent-marker-length-cannot-normalize-empty-editor")
+    let partialDocument = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:.init(text:"D",length:1),readRange:{ _ in nil })
+    try check(!partialDocument.verifiable && partialDocument.value == display,"nonempty-short-marker-text-is-not-a-license-to-truncate-draft")
+    let movedCaret = EditorSnapshot.resolve(value:display,selection:NSRange(location:13,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:.init(text:"",length:0),readRange:{ _ in nil })
+    try check(!movedCaret.verifiable && movedCaret.value == display,"blank-document-proof-cannot-override-nonzero-caret")
+    let markerEditor = FixtureEditor(); markerEditor.prefersPaste = true
+    markerEditor.snapshotTransform = { state in
+        guard state.value == "" else { return state }
+        return documentEmpty
+    }
+    let markerResult = try await TextDelivery.deliver("首次输入",replacingSelection:false,to:markerEditor)
+    try check(markerResult.status == "inserted" && markerResult.reason == "readback_matched" && markerEditor.pasteCalls == 1 && markerResult.readback?["before_rawUTF16"] == 13 && markerResult.readback?["expectedUTF16"] == 4,"canonical-empty-editor-still-requires-exact-entire-post-edit-document-once")
+    let lostDraft = FixtureEditor(); lostDraft.prefersPaste = true; lostDraft.state = actualDraft
+    lostDraft.pasteResult = EditorSnapshot(value:"首次输入",selection:NSRange(location:4,length:0))
+    let lostDraftResult = try await TextDelivery.deliver("首次输入",replacingSelection:false,to:lostDraft)
+    try check(lostDraftResult.status == "unconfirmed" && lostDraft.pasteCalls == 1,"disappearing-real-draft-is-unconfirmed-even-when-after-equals-insertion")
     let contradictoryZero = EditorSnapshot.resolve(value:"真实正文",selection:NSRange(location:0,length:0),characters:0,placeholder:"提示",readRange:{ _ in "" })
     try check(!contradictoryZero.verifiable && contradictoryZero.value == "真实正文","empty-range-alone-cannot-discard-a-non-placeholder-value")
     let missingRange = EditorSnapshot.resolve(value:"提示",selection:NSRange(location:0,length:0),characters:0,placeholder:"提示",readRange:{ _ in nil })
@@ -194,6 +222,32 @@ import AppKit
     let focus = FixtureEditor(); focus.current = false
     let focusResult = try await TextDelivery.deliver("不要错写",replacingSelection:false,to:focus)
     try check(focusResult.status == "card" && focus.axCalls == 0 && focus.pasteCalls == 0,"changed-foreground-target-blocks-all-insertion")
+    let transientFocus = FixtureEditor(); transientFocus.prefersPaste = true; transientFocus.focusSequence = [.retryableUnavailable,.same]
+    let recoveredFocus = try await TextDelivery.deliver("同一输入框",replacingSelection:false,to:transientFocus)
+    try check(recoveredFocus.status == "inserted" && transientFocus.focusRetries == 1 && transientFocus.pasteCalls == 1 && transientFocus.axCalls == 0,"transient-focus-messaging-failure-retries-only-original-target-before-one-paste")
+    let twiceFocus = FixtureEditor(); twiceFocus.prefersPaste = true; twiceFocus.focusSequence = [.retryableUnavailable,.retryableUnavailable,.same]
+    let twiceResult = try await TextDelivery.deliver("恢复后输入",replacingSelection:false,to:twiceFocus)
+    try check(twiceResult.status == "inserted" && twiceFocus.focusRetries == 2 && twiceFocus.pasteCalls == 1,"focus-recovery-is-bounded-to-two-extra-reads")
+    let lostDuringRecovery = FixtureEditor(); lostDuringRecovery.focusSequence = [.retryableUnavailable,.changed,.same]
+    let lostRecoveryResult = try await TextDelivery.deliver("不追随焦点",replacingSelection:false,to:lostDuringRecovery)
+    try check(lostRecoveryResult.reason == "focus_changed" && lostDuringRecovery.focusRetries == 1 && lostDuringRecovery.pasteCalls == 0 && lostDuringRecovery.axCalls == 0,"actual-focus-change-during-recovery-is-terminal-without-edit")
+    let exhaustedFocus = FixtureEditor(); exhaustedFocus.focusSequence = Array(repeating:.retryableUnavailable,count:4)
+    let exhaustedResult = try await TextDelivery.deliver("保留结果",replacingSelection:false,to:exhaustedFocus)
+    try check(exhaustedResult.reason == "focus_unavailable" && exhaustedFocus.focusRetries == 2 && exhaustedFocus.focusSequence.count == 1 && exhaustedFocus.pasteCalls == 0 && exhaustedFocus.axCalls == 0,"persistent-focus-timeout-stays-unavailable-not-falsely-changed-or-inserted")
+    let unavailableFocus = FixtureEditor(); unavailableFocus.focusSequence = [.unavailable,.same]
+    let unavailableFocusResult = try await TextDelivery.deliver("权限未知",replacingSelection:false,to:unavailableFocus)
+    try check(unavailableFocusResult.reason == "focus_unavailable" && unavailableFocus.focusRetries == 0 && unavailableFocus.pasteCalls == 0 && unavailableFocus.axCalls == 0,"nonretryable-focus-failure-does-not-wait-or-insert")
+    let cancelledFocus = FixtureEditor(); cancelledFocus.focusSequence = [.retryableUnavailable,.same]
+    let focusTask = Task { @MainActor in try await TextDelivery.deliver("取消焦点恢复",replacingSelection:false,to:cancelledFocus) }
+    while cancelledFocus.focusRetries == 0 { await Task.yield() }; focusTask.cancel()
+    do { _ = try await focusTask.value; throw ZiError("取消焦点读取没有生效") }
+    catch is CancellationError { try check(cancelledFocus.pasteCalls == 0 && cancelledFocus.axCalls == 0,"cancellation-during-focus-recovery-never-posts-an-edit") }
+    let postFocus = FixtureEditor(); postFocus.prefersPaste = true; postFocus.focusSequence = [.same,.same,.retryableUnavailable,.same]
+    let postFocusResult = try await TextDelivery.deliver("只发一次",replacingSelection:false,to:postFocus)
+    try check(postFocusResult.status == "inserted" && postFocus.focusRetries == 1 && postFocus.pasteCalls == 1 && postFocus.axCalls == 0,"post-paste-focus-recovery-only-reads-and-never-repeats-insertion")
+    let postUnavailable = FixtureEditor(); postUnavailable.prefersPaste = true; postUnavailable.focusSequence = [.same,.same,.unavailable]
+    let postUnavailableResult = try await TextDelivery.deliver("未确认不补贴",replacingSelection:false,to:postUnavailable)
+    try check(postUnavailableResult.status == "unconfirmed" && postUnavailableResult.reason == "focus_unavailable_after_attempt" && postUnavailable.pasteCalls == 1 && postUnavailable.axCalls == 0 && postUnavailable.restoreCalls == 1,"post-paste-unavailable-focus-stays-unconfirmed-and-cleans-up-once")
     let changed = FixtureEditor(); changed.state = EditorSnapshot(value:"abc",selection:NSRange(location:2,length:0))
     let changedResult = try await TextDelivery.deliver("x",replacingSelection:false,to:changed)
     try check(changedResult.reason == "selection_changed" && changed.axCalls == 0,"caret-move-during-recording-blocks-insertion")
@@ -232,5 +286,29 @@ import AppKit
     try check(TemporaryPasteboard.hasPendingRestores && board.string(forType:.string) == "queued paste fixture","unconfirmed-paste-retains-lease-through-a-short-event-drain")
     try await TemporaryPasteboard.waitForPendingRestores()
     try check(!TemporaryPasteboard.hasPendingRestores && board.string(forType:.string) == "new user copy","pending-pasteboard-restores-complete-even-without-an-editor-owner")
+
+    // Integration contract with screenshot watchers, on a private pasteboard.
+    // Synthetic PNG only: never read a user's screenshot/general pasteboard.
+    let bitmap = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:2,pixelsHigh:2,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:8,bitsPerPixel:32)!
+    bitmap.bitmapData!.initialize(repeating:0,count:bitmap.bytesPerRow*bitmap.pixelsHigh)
+    let png = bitmap.representation(using:.png,properties:[:])!
+    func freshImageItem() -> NSPasteboardItem { let item = NSPasteboardItem(); item.setData(png,forType:.png); return item }
+    func watcherAcceptsImage() -> Bool {
+        guard let items = board.pasteboardItems, items.count == 1, let item = items.first else { return false }
+        let types = Set(item.types)
+        return !types.contains(.string) && !types.contains(.fileURL) && !types.contains(.URL) &&
+            !types.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) &&
+            !types.contains(TemporaryPasteboard.transientType) && item.data(forType:.png).flatMap(NSImage.init(data:)) != nil
+    }
+    board.clearContents(); board.writeObjects([freshImageItem()])
+    try check(watcherAcceptsImage(),"fresh-synthetic-user-image-is-eligible-for-screenshot-watcher")
+    let imageLease = try TemporaryPasteboard(text:"口述测试",board:board)
+    try check(!watcherAcceptsImage() && board.types?.contains(TemporaryPasteboard.transientType) == true && board.data(forType:.png) == nil,"temporary-text-publishes-marker-without-stale-image-flavors")
+    imageLease.restore()
+    try check(board.data(forType:.png) == png && NSImage(pasteboard:board) != nil && board.types?.contains(TemporaryPasteboard.transientType) == true && !watcherAcceptsImage(),"restored-image-remains-pasteable-but-does-not-reimport-as-new-screenshot")
+    let restoredCount = board.changeCount; imageLease.restore()
+    try check(board.changeCount == restoredCount,"restoring-image-twice-does-not-create-another-clipboard-event")
+    board.clearContents(); board.writeObjects([freshImageItem()])
+    try check(watcherAcceptsImage() && board.types?.contains(TemporaryPasteboard.transientType) != true,"a-later-real-user-image-copy-is-not-suppressed-by-previous-lease")
     return passed
 }

@@ -1,0 +1,612 @@
+{
+  "scope": "Human public-phrase round2 on rule v0.3-3, before punctuation-independent fix; no audio copied",
+  "candidate": "build/refinement-20261101/final/ZiVoice.app",
+  "ruleVersion": "refinement-v0.3-3",
+  "actualRestartObserved": true,
+  "processesAfterRestart": [
+    "23906     1 /Users/muyz/Projects/zivoice/build/refinement-20261101/final/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "23949 23906 /Users/muyz/Projects/zivoice/build/refinement-20261101/final/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "userConfirmedAutomaticInput": true,
+  "userConfirmedScreenshotLineNoNewImage": true,
+  "userConfirmedMusicHUDAndEmptyNoHome": true,
+  "rows": [
+    {
+      "id": "AFFD23C3-4AEF-4678-9D64-6A4981CB4D2F",
+      "createdAt": 815194614.571806,
+      "mode": "dictation",
+      "status": "completed",
+      "error": "",
+      "rawText": "今天下午三点不对，下午四点开会，请不要转账。",
+      "finalText": "今天下午三点不对，下午四点开会，请不要转账。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "01BCB33D-7C14-4532-80B7-87D422A3E308",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-3",
+        "status": "success",
+        "validationMs": 0
+      },
+      "processingNote": null,
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.119720458984375,
+          "rms": 0.018091446256260937,
+          "samples": 65877
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 620,
+        "inferenceMs": 615,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 381,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "delivery": "unconfirmed",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 1,
+          "after_characters": 22,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 22,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 22,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 22,
+          "after_verifiable": 1,
+          "before_characters": 13,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 13,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 0,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 13,
+          "before_verifiable": 1,
+          "expectedUTF16": 35,
+          "insertedUTF16": 22
+        },
+        "reason": "unexpected_value_change",
+        "status": "unconfirmed",
+        "timings": {
+          "capabilityQueryMs": 0.04792213439941406,
+          "clipboardPreparationMs": 8.062958717346191,
+          "eventPostedAfterMs": 10.380029678344727,
+          "focusQueryMs": 35.40515899658203,
+          "postEventVerificationMs": 380.67805767059326,
+          "snapshotQueryMs": 15.50900936126709,
+          "totalMs": 391.058087348938
+        }
+      },
+      "audioFinalizeMs": 21,
+      "localModelWaitMs": 0,
+      "deliveryMs": 391,
+      "postStopElapsedMs": 1472,
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioFilesAtObservation": [
+        {
+          "format": ".caf",
+          "exists": false
+        },
+        {
+          "format": ".wav",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "1A2611C5-7F14-45F7-B372-23B164CEA448",
+      "createdAt": 815194623.421192,
+      "mode": "dictation",
+      "status": "completed",
+      "error": "",
+      "rawText": "预算是一千零八元零六分。嗯，请。",
+      "finalText": "预算是一千零八元零六分。请。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "9A9A6EF6-BB81-4CBF-8E05-07D02360EDB6",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-3",
+        "status": "success",
+        "validationMs": 0
+      },
+      "processingNote": null,
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.097442626953125,
+          "rms": 0.01753423031740044,
+          "samples": 83627
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 461,
+        "inferenceMs": 458,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 276,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 36,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 36,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 36,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 36,
+          "after_verifiable": 1,
+          "before_characters": 22,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 22,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 22,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 22,
+          "before_verifiable": 1,
+          "expectedUTF16": 36,
+          "insertedUTF16": 14
+        },
+        "reason": "readback_matched",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.07200241088867188,
+          "clipboardPreparationMs": 0.9999275207519531,
+          "eventPostedAfterMs": 1.9921064376831055,
+          "focusQueryMs": 0.6151199340820312,
+          "postEventVerificationMs": 45.82393169403076,
+          "snapshotQueryMs": 0.7530450820922852,
+          "totalMs": 47.81603813171387
+        }
+      },
+      "audioFinalizeMs": 17,
+      "localModelWaitMs": 0,
+      "deliveryMs": 47,
+      "postStopElapsedMs": 863,
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioFilesAtObservation": [
+        {
+          "format": ".caf",
+          "exists": false
+        },
+        {
+          "format": ".wav",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "01B213FA-331B-49D3-A796-6CD623161597",
+      "createdAt": 815194633.190882,
+      "mode": "dictation",
+      "status": "completed",
+      "error": "",
+      "rawText": "预算是一千零八元零六分。嗯，请不要转账。",
+      "finalText": "预算是一千零八元零六分，请不要转账。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "0A3FD075-9B4F-467F-920A-C99086A48E9C",
+        "corrections": [],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-3",
+        "status": "success",
+        "validationMs": 0
+      },
+      "processingNote": null,
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.1011962890625,
+          "rms": 0.01761985549082337,
+          "samples": 83797
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 551,
+        "inferenceMs": 550,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 536,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "delivery": "unconfirmed",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 1,
+          "after_characters": 18,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 18,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 18,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 18,
+          "after_verifiable": 1,
+          "before_characters": 8,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 8,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 0,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 8,
+          "before_verifiable": 1,
+          "expectedUTF16": 26,
+          "insertedUTF16": 18
+        },
+        "reason": "unexpected_value_change",
+        "status": "unconfirmed",
+        "timings": {
+          "capabilityQueryMs": 0.09918212890625,
+          "clipboardPreparationMs": 1.0919570922851562,
+          "eventPostedAfterMs": 2.454042434692383,
+          "focusQueryMs": 9.735822677612305,
+          "postEventVerificationMs": 344.4540500640869,
+          "snapshotQueryMs": 1.6769170761108398,
+          "totalMs": 346.9080924987793
+        }
+      },
+      "audioFinalizeMs": 18,
+      "localModelWaitMs": 0,
+      "deliveryMs": 346,
+      "postStopElapsedMs": 1513,
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioFilesAtObservation": [
+        {
+          "format": ".caf",
+          "exists": false
+        },
+        {
+          "format": ".wav",
+          "exists": false
+        }
+      ]
+    },
+    {
+      "id": "CCFB5FEC-F850-436D-BDF2-6FBD9B2E44CE",
+      "createdAt": 815194657.71463,
+      "mode": "dictation",
+      "status": "failed",
+      "error": "未听到有效语音，请重试。",
+      "rawText": "",
+      "finalText": "",
+      "refinementLevel": "natural",
+      "refinement": null,
+      "processingNote": null,
+      "asrRun": {
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "provider": "qwen3",
+        "requestedModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "status": "failed"
+      },
+      "textRun": null,
+      "delivery": "pending",
+      "deliveryRun": null,
+      "audioFinalizeMs": 18,
+      "localModelWaitMs": null,
+      "deliveryMs": null,
+      "postStopElapsedMs": null,
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioFilesAtObservation": [
+        {
+          "format": ".caf",
+          "exists": true
+        },
+        {
+          "format": ".wav",
+          "exists": true
+        }
+      ]
+    },
+    {
+      "id": "7E6B3361-EABC-4758-A279-AD1EF97B1B0D",
+      "createdAt": 815194666.151683,
+      "mode": "dictation",
+      "status": "completed",
+      "error": "",
+      "rawText": "今天下午三点，不对，下午四点开会，请不要转账。",
+      "finalText": "今天下午四点开会，请不要转账。",
+      "refinementLevel": "natural",
+      "refinement": {
+        "attemptID": "288D9CD3-E088-4823-A014-0B6A09222A5D",
+        "corrections": [
+          {
+            "basis": "同一会议时间，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length": 16,
+            "location": 0,
+            "original": "今天下午三点，不对，下午四点开会",
+            "replacement": "今天下午四点开会"
+          }
+        ],
+        "level": "natural",
+        "reason": "source_edit_lattice_matched",
+        "ruleVersion": "refinement-v0.3-3",
+        "status": "success",
+        "validationMs": 0
+      },
+      "processingNote": null,
+      "asrRun": {
+        "audioSignal": {
+          "clippedFraction": 0,
+          "peak": 0.15338134765625,
+          "rms": 0.016571199387344818,
+          "samples": 82944
+        },
+        "configuredModel": "Qwen3-ASR-0.6B 8bit (MLX)",
+        "elapsedMs": 665,
+        "inferenceMs": 663,
+        "provider": "qwen3",
+        "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-v1",
+        "reportedModel": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+        "requestedModel": "mlx-community/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+        "status": "success",
+        "transport": "owned-private-pipe/MLX"
+      },
+      "textRun": {
+        "configuredModel": "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs": 218,
+        "provider": "local",
+        "reportedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel": "zivoice-qwen2.5-1.5b-q4km",
+        "status": "success"
+      },
+      "delivery": "inserted",
+      "deliveryRun": {
+        "focusStatus": "same_element",
+        "method": "native_paste",
+        "readback": {
+          "afterEqualsInserted": 0,
+          "after_characters": 55,
+          "after_emptyLineProven": 0,
+          "after_emptyLineRangeStatus": 0,
+          "after_multilineEditor": 1,
+          "after_placeholderEqualsValue": 0,
+          "after_rawUTF16": 55,
+          "after_selectionLength": 0,
+          "after_selectionLocation": 55,
+          "after_singleLF": 0,
+          "after_source": 1,
+          "after_valueUTF16": 55,
+          "after_verifiable": 1,
+          "before_characters": 40,
+          "before_emptyLineProven": 0,
+          "before_emptyLineRangeStatus": 0,
+          "before_multilineEditor": 1,
+          "before_placeholderEqualsValue": 0,
+          "before_rawUTF16": 40,
+          "before_selectionLength": 0,
+          "before_selectionLocation": 40,
+          "before_singleLF": 0,
+          "before_source": 1,
+          "before_valueUTF16": 40,
+          "before_verifiable": 1,
+          "expectedUTF16": 55,
+          "insertedUTF16": 15
+        },
+        "reason": "readback_matched",
+        "status": "inserted",
+        "timings": {
+          "capabilityQueryMs": 0.0820159912109375,
+          "clipboardPreparationMs": 3.4030675888061523,
+          "eventPostedAfterMs": 4.850029945373535,
+          "focusQueryMs": 2.6558637619018555,
+          "postEventVerificationMs": 43.32005977630615,
+          "snapshotQueryMs": 0.7368326187133789,
+          "totalMs": 48.17008972167969
+        }
+      },
+      "audioFinalizeMs": 18,
+      "localModelWaitMs": 0,
+      "deliveryMs": 48,
+      "postStopElapsedMs": 1015,
+      "audioCapture": {
+        "bluetoothInput": false,
+        "channels": 1,
+        "inputName": "MacBook Pro麦克风",
+        "outputAfter": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputBefore": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "outputDuring": {
+          "deviceID": 120,
+          "muted": false,
+          "name": "WH-1000XM6",
+          "sampleRate": 44100
+        },
+        "sampleRate": 48000
+      },
+      "startSource": "shortcut",
+      "endSource": "shortcut",
+      "audioFilesAtObservation": [
+        {
+          "format": ".caf",
+          "exists": false
+        },
+        {
+          "format": ".wav",
+          "exists": false
+        }
+      ]
+    }
+  ],
+  "userConfirmationScope": "User confirmed intended two utterances auto-input and no new screenshot-line image; extra attempts are logged separately, not each individually human-confirmed.",
+  "prematureStopClarification": {
+    "recordID": "1A2611C5-7F14-45F7-B372-23B164CEA448",
+    "userConfirmed": true,
+    "explanation": "Premature stop/re-record; do not classify as ASR omission of negation or synthesize missing words."
+  },
+  "emptyAudioAbsentAfterNormalExit": true,
+  "followUp": "No-comma correction inconsistency retained as failure evidence; v0.3-7 changes pending human retest"
+}

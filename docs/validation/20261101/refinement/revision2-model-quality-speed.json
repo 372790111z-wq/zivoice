@@ -1,0 +1,34 @@
+{
+  "scope": "240 actual local-model public TEXT generations. Existing 204 independently checked outputs remain equal ignoring display punctuation; 36 additional time/period/ambiguity variants satisfy explicit targets. Not audio/target/human speed acceptance.",
+  "passed": true,
+  "count": 240,
+  "modelStage": {
+    "punct": {
+      "n": 60,
+      "medianMs": 274.5,
+      "p95Ms": 473,
+      "maxMs": 529
+    },
+    "light": {
+      "n": 60,
+      "medianMs": 243.5,
+      "p95Ms": 418,
+      "maxMs": 561
+    },
+    "natural": {
+      "n": 60,
+      "medianMs": 245.5,
+      "p95Ms": 494,
+      "maxMs": 572
+    },
+    "written": {
+      "n": 60,
+      "medianMs": 262.0,
+      "p95Ms": 456,
+      "maxMs": 608
+    }
+  },
+  "fullFlowSpeedAccepted": false,
+  "model": "Qwen2.5-1.5B-Instruct Q4_K_M",
+  "candidateRuleVersion": "refinement-v0.3-2"
+}

@@ -1,0 +1,10 @@
+{
+  "normalExitVerified": true,
+  "persistedTheme": "dark",
+  "persistedDock": true,
+  "persistedTranslationTarget": "English",
+  "persistedMicrophone": "auto",
+  "sound": false,
+  "muteWhileRecording": false,
+  "temporaryAudioRemovedAtExit": true
+}

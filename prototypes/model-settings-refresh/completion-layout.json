@@ -1,0 +1,41 @@
+{
+  "scope": "交互需求稿布局，非原生应用验收",
+  "results": [
+    {
+      "view": "general",
+      "width": 1120,
+      "height": 900,
+      "noPageOverflow": true,
+      "noContentOverflow": true,
+      "footerVisible": true,
+      "heading": "常规"
+    },
+    {
+      "view": "audio",
+      "width": 1120,
+      "height": 900,
+      "noPageOverflow": true,
+      "noContentOverflow": true,
+      "footerVisible": true,
+      "heading": "音频"
+    },
+    {
+      "view": "general",
+      "width": 760,
+      "height": 850,
+      "noPageOverflow": true,
+      "noContentOverflow": true,
+      "footerVisible": true,
+      "heading": "常规"
+    },
+    {
+      "view": "audio",
+      "width": 760,
+      "height": 850,
+      "noPageOverflow": true,
+      "noContentOverflow": true,
+      "footerVisible": true,
+      "heading": "音频"
+    }
+  ]
+}

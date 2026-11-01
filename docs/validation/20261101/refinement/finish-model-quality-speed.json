@@ -1,0 +1,35 @@
+{
+  "scope": "444 actual full local LLM public TEXT generations, 37 groups x 4 levels x 3 repeats; independent source/meaning checks, no ASR/target/human performance claim",
+  "passed": true,
+  "count": 444,
+  "errors": [],
+  "ruleVersion": "refinement-v0.3-7",
+  "candidate": "build/refinement-20261101/finish/ZiVoice.app",
+  "fullFlowSpeedAccepted": false,
+  "modelStage": {
+    "punct": {
+      "n": 111,
+      "medianMs": 348,
+      "p95Ms": 898,
+      "maxMs": 1509
+    },
+    "light": {
+      "n": 111,
+      "medianMs": 306,
+      "p95Ms": 720,
+      "maxMs": 1795
+    },
+    "natural": {
+      "n": 111,
+      "medianMs": 299,
+      "p95Ms": 789,
+      "maxMs": 1290
+    },
+    "written": {
+      "n": 111,
+      "medianMs": 323,
+      "p95Ms": 1025,
+      "maxMs": 1524
+    }
+  }
+}

@@ -12,6 +12,8 @@ struct Preferences: Codable {
     var text = ServiceConfig()
     // Optional so old state files retain their existing routing.
     var localDictation: Bool? = nil
+    // Missing on disk means legacy routing; only a new StateStore seeds natural.
+    var refinementLevel: String? = nil
     var locale = "zh-CN"
     var targetLanguages = ["English"]
     var translationTarget = "English"
@@ -46,6 +48,7 @@ struct AudioOutputState: Codable {
 struct AudioCaptureInfo: Codable {
     var inputDeviceID: UInt32; var inputName: String; var bluetoothInput: Bool; var sampleRate: Double; var channels: UInt32
     var outputBefore: AudioOutputState?; var outputDuring: AudioOutputState?; var outputAfter: AudioOutputState?
+    var temporaryMute: OutputMuteResult?
 }
 struct VoiceRecord: Codable, Identifiable {
     var id = UUID().uuidString
@@ -79,6 +82,9 @@ struct VoiceRecord: Codable, Identifiable {
     var startSource: String?
     var endSource: String?
     var cancelSource: String?
+    var refinementLevel: String?
+    var refinement: RefinementEvidence?
+    var refinementAttempts: [RefinementEvidence]?
 }
 struct Term: Codable, Identifiable { var id = UUID().uuidString; var text: String; var deleted = false }
 struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var needsAutomaticLocalSetup: Bool? }
@@ -96,7 +102,7 @@ final class StateStore {
         if FileManager.default.fileExists(atPath: file.path) {
             do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: file)) }
             catch { throw ZiError("本地数据读取失败。原文件已保留，请先备份后检查；应用不会覆盖损坏的数据。") }
-        } else { state = DiskState(); if ZiVoicePaths.isSelfUsePackage { state.needsAutomaticLocalSetup = true } }
+        } else { state = DiskState(); state.preferences.refinementLevel = RefinementLevel.natural.rawValue; if ZiVoicePaths.isSelfUsePackage { state.needsAutomaticLocalSetup = true } }
     }
     func save() throws {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -153,6 +159,19 @@ enum Credentials {
         var result: CFTypeRef?; let status = SecItemCopyMatching(query as CFDictionary, &result)
         guard status == errSecSuccess, let data = result as? Data else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+    static func readForUpdate(_ account: String) throws -> String? {
+        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary,&result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data, let value = String(data:data,encoding:.utf8) else { throw ZiError("钥匙串读取未获允许；设置和密钥均未更新。") }
+        return value
+    }
+    static func removeNewTransactionItem(_ account: String) throws {
+        let query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw ZiError("无法撤销本次新增凭据。") }
     }
     static func write(_ value: String, account: String) throws {
         guard !value.isEmpty else { return }

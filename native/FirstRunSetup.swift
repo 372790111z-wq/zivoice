@@ -96,6 +96,38 @@ import CryptoKit
             }
         }
     }
+    // Login launches may warm existing configured models, but must never invoke
+    // the download/bootstrap worker or silently change an unfinished profile.
+    func startExistingOnly() {
+        guard task == nil else { return }
+        let id = UUID(), preferences = owner.store.state.preferences
+        ticket = id; modelsReady = false; phase = "checking"; errorCode = ""
+        message = "正在离线检查已有本机模型；登录启动不会下载资源。"; changed()
+        task = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let resources = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources")
+                try await Task.detached(priority:.utility) { try Self.validateRuntime(resources) }.value
+                try Task.checkCancellation(); guard self.ticket == id else { return }
+                guard self.owner.store.state.needsAutomaticLocalSetup != true else { throw ZiError("请手动打开应用完成首次准备。") }
+                self.phase = "warming"; self.changed()
+                if preferences.asr.provider == "qwen3" {
+                    let model = try QwenASRModel.validate(preferences.asr)
+                    if self.owner.services.qwenASRRuntime == nil { self.owner.services.qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3) }
+                    try await self.owner.services.qwenASRRuntime!.ensureReady(model:model)
+                } else { self.owner.services.warmASR(preferences.asr) }
+                if preferences.localDictation == true { _ = try await self.owner.localText.ready() }
+                try Task.checkCancellation(); guard self.ticket == id else { return }
+                guard self.owner.store.state.preferences.asr == preferences.asr,
+                      self.owner.store.state.preferences.localDictation == preferences.localDictation else { throw ZiError("配置已更改，请手动检查资源。") }
+                self.modelsReady = true; self.task = nil; self.refreshPermissions()
+            } catch {
+                guard self.ticket == id else { return }
+                self.task = nil
+                if !Task.isCancelled { self.fail("runtime"); self.message = "登录启动未下载资源；请手动打开应用检查已有模型和运行环境。"; self.changed() }
+            }
+        }
+    }
     func receive(_ value: [String:Any], id:UUID) {
         guard ticket == id, let next = value["phase"] as? String,
               ["checking","downloading","verifying","files_ready","paused","error"].contains(next) else { return }

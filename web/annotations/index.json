@@ -8,6 +8,16 @@
     {
       "id": "20261031",
       "label": "ZiVoice v0.2 自用包首次准备（验收进行中）",
+      "current": false
+    },
+    {
+      "id": "20261101",
+      "label": "ZiVoice v0.3 四档整理与事实保护（验收进行中）",
+      "current": false
+    },
+    {
+      "id": "20261101-settings-p0",
+      "label": "ZiVoice v0.4 P0设置补齐（实施与真人验收分开记录）",
       "current": true
     }
   ],
