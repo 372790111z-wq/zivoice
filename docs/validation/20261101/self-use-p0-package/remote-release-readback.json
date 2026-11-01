@@ -1,0 +1,37 @@
+{
+  "repository": "372790111z-wq/zivoice",
+  "tag": "self-use-20261101-p0",
+  "releaseURL": "https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0",
+  "draft": false,
+  "prerelease": true,
+  "sourceCommit": "956ccf5874ba27b14b622f5f4f9cf7980d80e126",
+  "assets": [
+    {
+      "name": "ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg",
+      "bytes": 276847228,
+      "serverDigest": "sha256:a4ce7b606fb2cd7310316c1547f38110e69ea695c72d3b0de4f8fab8398b61f0",
+      "expectedSHA256": "a4ce7b606fb2cd7310316c1547f38110e69ea695c72d3b0de4f8fab8398b61f0",
+      "verified": true,
+      "url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261101-p0/ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg"
+    },
+    {
+      "name": "SHA256SUMS.txt",
+      "bytes": 113,
+      "serverDigest": "sha256:956f7577b8e42e9f846e1279ded7ec18ededcece36e10e825fe3f33cc0c62dfd",
+      "expectedSHA256": "956f7577b8e42e9f846e1279ded7ec18ededcece36e10e825fe3f33cc0c62dfd",
+      "verified": true,
+      "url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261101-p0/SHA256SUMS.txt"
+    },
+    {
+      "name": "SOURCE-VERIFICATION.json",
+      "bytes": 6360,
+      "serverDigest": "sha256:f7cceca4487341eef9e56bf3c2b25b79ce7aac173227f14d5d780ee401260318",
+      "expectedSHA256": "f7cceca4487341eef9e56bf3c2b25b79ce7aac173227f14d5d780ee401260318",
+      "verified": true,
+      "url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261101-p0/SOURCE-VERIFICATION.json"
+    }
+  ],
+  "checksumFileActuallyDownloadedAndMatched": true,
+  "allP0AcceptancePassed": false,
+  "pending": "True OS logout/login, other devices and target Macs, full per-level end-to-end matrix, cloud modes this round, original 13-character root cause and new TextMarker human coverage"
+}

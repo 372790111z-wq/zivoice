@@ -1,7 +1,7 @@
 # ZiVoice 交接：2026-11-01 v0.4 P0设置补齐候选
 
 
-## 当前交付：P0剩余可执行验收与同包DMG已完成，GitHub同步/附件回读进行中
+## 当前交付：可执行P0补验完成，源码与自用包已同步GitHub并远端校验
 
 本轮按用户授权补实际验收、对抗审查、GitHub同步与更新自用安装包。没有扩大P1/P2，没有改业务代码、模型/量化/解码/采集/HUD，也没有重新编译日常运行包；仍为PID95088、二进制 `8a65ab79bb302e66af4e962f596933ff1541134485b4881f258c6f8196fb5d42`，自然档/完整本机整理/默认音乐策略保留。
 
@@ -9,7 +9,7 @@
 
 自用包 `build/self-use-p0-20261101/ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg`，264.0 MiB，SHA256 `a4ce7b606fb2cd7310316c1547f38110e69ea695c72d3b0de4f8fab8398b61f0`。同一冻结应用直接封装，内置既有校验运行库、无模型/私有数据；只读镜像校验/挂载后复制中文空格路径并弹出，通过381项检查、完整运行环境及实际首次准备缓存集成（28608ms，非停止录音时延）。本轮未重复2.13GB网络下载；原下载/断点逻辑与证据保留。
 
-最新证据：[P0补验与审查](validation/20261101/p0-completion/README.md)、[包检查](validation/20261101/self-use-p0-package/README.md)、[安装说明](INSTALL-SELF-USE.md)。GitHub目标仍为私有 `372790111z-wq/zivoice` 的main，以非强制快进同步；自用预发行拟为 `self-use-20261101-p0`，不改仓库可见性或旧Release。待实际远端回读后补同步结果，不能从本段推断已经上传。
+最新证据：[P0补验与审查](validation/20261101/p0-completion/README.md)、[包检查](validation/20261101/self-use-p0-package/README.md)、[安装说明](INSTALL-SELF-USE.md)。GitHub私有 `372790111z-wq/zivoice` 的main已从8b6ca64非强制快进到源码提交 `956ccf5874ba27b14b622f5f4f9cf7980d80e126`，后续仅追加本回执文档提交。已发布[自用预发行](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0)（非正式全部P0发布），三个附件上传状态、大小和服务器SHA256均回读匹配，远端SHA256SUMS实际下载一致，tag指向该源码提交。不改仓库可见性或旧Release；详细回执见[远端验证](validation/20261101/self-use-p0-package/remote-release-readback.json)。
 
 未完成门槛继续明确：真正注销系统再登录、其他耳机/目标M4与M6、完整跨档端到端统计、云端翻译/问答/改写本轮实调，以及原13字符根因/新TextMarker真人覆盖。用户询问登录与音乐测试含义后已解释；不为验收替用户注销或扰动其他设备。当前已通过两次真人首次/连续追加严格回读及用户音乐/HUD/空录确认，但不能称所有P0门槛均通过。发布仅为带边界的自用测试候选，不是正式公证版。
 

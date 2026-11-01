@@ -1,5 +1,7 @@
 # ZiVoice 四档整理与事实保护实施记录
 
+后续交付：本轮源码与同一冻结应用的自用DMG已同步原私有GitHub，详见[最新P0补验与回执](../validation/20261101/p0-completion/README.md)。本文保留该实现阶段当时的状态，不以旧“未推送/待确认”覆盖后续实证。
+
 日期：2026-11-01。分支：`codex/refinement-levels`。需求真源：[PRD v0.3](../requirements/zivoice-refinement-prd-v0.3.md)。用户已独立确认并授权实现、对抗审查及重启首次真人链路。当前原机为 M5 / 32GB / macOS27.0.1；M4/16GB 与 M6/32GB 尚未接入，不代替两机实测。
 
 ## 实施范围

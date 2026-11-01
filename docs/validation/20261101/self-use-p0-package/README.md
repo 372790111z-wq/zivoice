@@ -10,4 +10,4 @@
 - 本轮没有重新联网下载2.13GB；原下载/断点逻辑未变，完整真实下载证据见[旧包记录](../../20261031/self-use-installer/README.md)。缓存使用硬链接只用于原机隔离验收，模型不在DMG或源码中。
 - 镜像内有应用、Applications拖拽入口和开始使用说明，无现场安装脚本或包管理器；新机按[安装说明](../../../INSTALL-SELF-USE.md)处理系统确认。
 
-公开检查文件见同目录；安装包位于GitHub私有自用预发行 `self-use-20261101-p0`（推送/上传/远端回读记录另记）。其他设备、真正重新登录、完整时延矩阵与原13字符根因仍未证明；不把本包说成全部P0正式发布。
+公开检查文件见同目录；安装包已上传[GitHub私有自用预发行](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0)，tag `self-use-20261101-p0` 指向源码提交 `956ccf5874ba27b14b622f5f4f9cf7980d80e126`。DMG、SHA256SUMS.txt、SOURCE-VERIFICATION.json三个附件的上传状态、大小和服务器SHA256均回读匹配；校验文本已实际下载逐字核对，见[远端回执](remote-release-readback.json)。其他设备、真正重新登录、完整时延矩阵与原13字符根因仍未证明；不把本包说成全部P0正式发布。
