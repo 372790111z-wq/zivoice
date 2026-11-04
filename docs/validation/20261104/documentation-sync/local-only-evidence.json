@@ -1,0 +1,65 @@
+{
+  "scope": "Exact local-only transcript/report originals excluded from Git; files preserved, not deleted",
+  "files": [
+    {
+      "path": "docs/validation/20261102/cloud-voice/current-candidate-human-results.json",
+      "bytes": 17517,
+      "sha256": "75210e63cca30859df164930bebdd078a617b819d2d5e38ddb0d827b009abbbf"
+    },
+    {
+      "path": "docs/validation/20261102/fidelity-diagnostics/human-clipboard-comparison.json",
+      "bytes": 9613,
+      "sha256": "94f7dbcc111b4e02cecc4687e39df0784370ff321a016996786e15bc91e7be49"
+    },
+    {
+      "path": "docs/validation/20261102/fidelity-diagnostics/human-direct-input-results.json",
+      "bytes": 13083,
+      "sha256": "609bcdf2e861d4ab6639a8665199341369df53a7526834b75b6be781574b4eb2"
+    },
+    {
+      "path": "docs/validation/20261103/bf16-offline-compare/complete-refinement-results.json",
+      "bytes": 42481,
+      "sha256": "e86936e235bd62d3631cb27cfe5d43ebdbf601947435e04cbd9a17ce4de99412"
+    },
+    {
+      "path": "docs/validation/20261103/bf16-offline-compare/human-results.json",
+      "bytes": 26690,
+      "sha256": "f821d1b72c9db4bf8fcee62cdf09af0fc98a80e008465c79cf840b1fb538f859"
+    },
+    {
+      "path": "docs/validation/20261103/existing-audio-replay/native-pipeline.json",
+      "bytes": 76228,
+      "sha256": "f0196f3af27a847ad59ad64ade2477dc5ebf599f1bd274b12b55546f302c744f"
+    },
+    {
+      "path": "docs/validation/20261103/existing-audio-replay/noise-human-pairs.json",
+      "bytes": 20159,
+      "sha256": "aa0bb6f84a57acc15f5e5f0fc6427e1efc1e21aa9e26c3d93e775617a610a4e5"
+    },
+    {
+      "path": "docs/validation/20261103/sensevoice-offline-compare/paired-asr.json",
+      "bytes": 169973,
+      "sha256": "aedaa9ba9ec49721ddfd82db6bc644755e11ca500c404f32c935751cf4f06114"
+    },
+    {
+      "path": "docs/validation/20261103/sensevoice-offline-compare/raw-review.md",
+      "bytes": 22342,
+      "sha256": "19a3e10d3d7c31e46adff64e84b651fdb07ce53f6dcea3062fa4d6851740a27c"
+    },
+    {
+      "path": "docs/validation/20261104/local-root-cause/asr-alignment-pairs.json",
+      "bytes": 75901,
+      "sha256": "17200c1aa89a0fd6b07c08189f0b608b0baa3c37ae093c36a4ec49eabffa114c"
+    },
+    {
+      "path": "docs/validation/20261104/local-root-cause/final-native-pipeline.json",
+      "bytes": 40351,
+      "sha256": "04cb0dd7001aca97f880bcea4f2c66520c8a1bb21c808d94bec83777c5498427"
+    },
+    {
+      "path": "docs/validation/20261104/local-root-cause/final-worker.json",
+      "bytes": 52108,
+      "sha256": "82474660fa69bcb434551279366be0f5e07f2aa0eee3adea3f16117f8aeb7994"
+    }
+  ]
+}

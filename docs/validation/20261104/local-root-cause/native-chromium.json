@@ -1,0 +1,576 @@
+{
+  "scope": "Actual production FocusTarget snapshots of exact process-owned isolated Chromium local fixture only; before/after same AX element, CDP inserts own public text, no Codex/native paste/clipboard/microphone; only this local fixture was temporarily shown with explicit permission; provider identity is simulated for the pinned compatibility branch",
+  "results": [
+    {
+      "case": "generated-empty",
+      "providerMode": "known",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "\n",
+        "textContent": "",
+        "value": null,
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": "<p class=\"prosemirror-placeholder\" data-placeholder=\"0123456789ABCDEF\"><br></p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": true,
+        "evidence": {
+          "canonicalCharacters": 1,
+          "characters": 17,
+          "codexEmptyParagraphContract": 1,
+          "displayPrefixProven": 1,
+          "displayPrefixUTF16": 16,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 1,
+          "emptyLineProven": 1,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 17,
+          "singleLF": 0,
+          "source": 5
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 2.7772915782406926,
+        "value": "\n",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "首次正文",
+        "textContent": "首次正文",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "<p class=\"\" data-placeholder=\"0123456789ABCDEF\">首次正文</p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": true,
+        "evidence": {
+          "characters": 4,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 4,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": false,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.2062499988824129,
+        "value": "首次正文",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "generated-no-br",
+      "providerMode": "known",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "",
+        "textContent": "",
+        "value": null,
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": "<p class=\"prosemirror-placeholder\" data-placeholder=\"0123456789ABCDEF\"></p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "canonicalCharacters": 0,
+          "characters": 16,
+          "codexEmptyParagraphContract": 1,
+          "displayPrefixProven": 1,
+          "displayPrefixUTF16": 16,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 0,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 16,
+          "singleLF": 0,
+          "source": 5
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.7910833228379488,
+        "value": "",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "首次正文",
+        "textContent": "首次正文",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "首次正文<p class=\"\" data-placeholder=\"0123456789ABCDEF\"></p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 4,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 4,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": true,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.18362491391599178,
+        "value": "首次正文",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "real-draft",
+      "providerMode": "known",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "0123456789ABCDEF",
+        "textContent": "0123456789ABCDEF",
+        "value": null,
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": "<p>0123456789ABCDEF</p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "characters": 16,
+          "displayPrefixProven": 0,
+          "documentBoundaryAttempted": 1,
+          "documentBoundaryEndOwner": 0,
+          "documentBoundaryMarkersAvailable": 1,
+          "documentBoundaryStartOwner": 0,
+          "documentBoundaryStatus": 0,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 16,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 16,
+          "singleLF": 0,
+          "source": 1
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.33787498250603676,
+        "value": "0123456789ABCDEF",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "首次正文0123456789ABCDEF",
+        "textContent": "首次正文0123456789ABCDEF",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "<p>首次正文0123456789ABCDEF</p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 20,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 20,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": true,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.2417915966361761,
+        "value": "首次正文0123456789ABCDEF",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "readonly-before",
+      "providerMode": "known",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "0123456789ABCDEF\n",
+        "textContent": "0123456789ABCDEF",
+        "value": null,
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": "<p><span contenteditable=\"false\">0123456789ABCDEF</span><br></p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "characters": 17,
+          "displayPrefixProven": 0,
+          "documentBoundaryAttempted": 1,
+          "documentBoundaryEndOwner": 0,
+          "documentBoundaryMarkersAvailable": 1,
+          "documentBoundaryStartOwner": 0,
+          "documentBoundaryStatus": 0,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 17,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 17,
+          "singleLF": 0,
+          "source": 1
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.4271665820851922,
+        "value": "0123456789ABCDEF\n",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "首次正文0123456789ABCDEF\n",
+        "textContent": "首次正文0123456789ABCDEF",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "<p>首次正文<span contenteditable=\"false\">0123456789ABCDEF</span><br></p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 21,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 21,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": true,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.2334165619686246,
+        "value": "首次正文0123456789ABCDEF\n",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "readonly-after",
+      "providerMode": "known",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "0123456789ABCDEF\n",
+        "textContent": "0123456789ABCDEF",
+        "value": null,
+        "selectionStart": 1,
+        "selectionEnd": 1,
+        "html": "<p><span contenteditable=\"false\">0123456789ABCDEF</span><br></p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "characters": 17,
+          "displayPrefixProven": 0,
+          "documentBoundaryAttempted": 1,
+          "documentBoundaryEndOwner": 0,
+          "documentBoundaryMarkersAvailable": 1,
+          "documentBoundaryStartOwner": 0,
+          "documentBoundaryStatus": 0,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 17,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 17,
+          "singleLF": 0,
+          "source": 1
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.32637501135468483,
+        "value": "0123456789ABCDEF\n",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "0123456789ABCDEF首次正文",
+        "textContent": "0123456789ABCDEF首次正文",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "<p><span contenteditable=\"false\">0123456789ABCDEF</span>首次正文</p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 20,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 20,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": false,
+        "selectionLength": 0,
+        "selectionLocation": 20,
+        "snapshotMs": 0.2704999642446637,
+        "value": "0123456789ABCDEF首次正文",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "native-empty",
+      "providerMode": "known",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "",
+        "textContent": "",
+        "value": "",
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": ""
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "characters": 0,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 0,
+          "singleLF": 0,
+          "source": 1
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.141250086016953,
+        "value": "",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "",
+        "textContent": "",
+        "value": "首次正文",
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": ""
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 4,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 4,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": true,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.1659583067521453,
+        "value": "首次正文",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "real-draft",
+      "providerMode": "known",
+      "forcedReplacement": true,
+      "beforeDOM": {
+        "innerText": "0123456789ABCDEF",
+        "textContent": "0123456789ABCDEF",
+        "value": null,
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": "<p>0123456789ABCDEF</p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "characters": 16,
+          "displayPrefixProven": 0,
+          "documentBoundaryAttempted": 1,
+          "documentBoundaryEndOwner": 0,
+          "documentBoundaryMarkersAvailable": 1,
+          "documentBoundaryStartOwner": 0,
+          "documentBoundaryStatus": 0,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 16,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 16,
+          "singleLF": 0,
+          "source": 1
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.4150416934862733,
+        "value": "0123456789ABCDEF",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "首次正文",
+        "textContent": "首次正文",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "<p>首次正文</p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 4,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 4,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": false,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.2009583404287696,
+        "value": "首次正文",
+        "verifiable": true
+      }
+    },
+    {
+      "case": "generated-empty",
+      "providerMode": "unknown",
+      "forcedReplacement": false,
+      "beforeDOM": {
+        "innerText": "\n",
+        "textContent": "",
+        "value": null,
+        "selectionStart": 0,
+        "selectionEnd": 0,
+        "html": "<p class=\"prosemirror-placeholder\" data-placeholder=\"0123456789ABCDEF\"><br></p>"
+      },
+      "before": {
+        "command": "before",
+        "emptyLineProven": false,
+        "evidence": {
+          "characters": 17,
+          "documentBoundaryAttempted": 1,
+          "documentBoundaryEndOwner": 0,
+          "documentBoundaryMarkersAvailable": 1,
+          "documentBoundaryStartOwner": 0,
+          "documentBoundaryStatus": 0,
+          "documentMarkerAvailable": 1,
+          "documentRangeAttempted": 1,
+          "documentRangeCoherent": 1,
+          "documentRangeUTF16": 17,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 17,
+          "singleLF": 0,
+          "source": 1
+        },
+        "selectionLength": 0,
+        "selectionLocation": 0,
+        "snapshotMs": 0.3274999326094985,
+        "value": "0123456789ABCDEF\n",
+        "verifiable": true
+      },
+      "afterDOM": {
+        "innerText": "首次正文",
+        "textContent": "首次正文",
+        "value": null,
+        "selectionStart": 4,
+        "selectionEnd": 4,
+        "html": "<p class=\"\" data-placeholder=\"0123456789ABCDEF\">首次正文</p>"
+      },
+      "after": {
+        "command": "after",
+        "emptyLineProven": false,
+        "emptyLineReadback": false,
+        "evidence": {
+          "characters": 4,
+          "documentRangeAttempted": 0,
+          "documentRangeUTF16": -1,
+          "emptyLineProven": 0,
+          "emptyLineRangeStatus": 0,
+          "multilineEditor": 1,
+          "placeholderEqualsValue": 0,
+          "rawUTF16": 4,
+          "singleLF": 0,
+          "source": 1
+        },
+        "fullReadback": false,
+        "selectionLength": 0,
+        "selectionLocation": 4,
+        "snapshotMs": 0.21758326329290867,
+        "value": "首次正文",
+        "verifiable": true
+      }
+    }
+  ]
+}

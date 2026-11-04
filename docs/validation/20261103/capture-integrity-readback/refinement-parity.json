@@ -1,0 +1,32 @@
+{
+  "scope": "ABBA six public sources through all four actual local refinement levels twice per package; no microphone, ASR, full stop-to-input, target-device or P95 acceptance",
+  "calls": 96,
+  "outputsIdentical": true,
+  "modelsUnchanged": true,
+  "byLevel": {
+    "punct": {
+      "baselineN": 12,
+      "candidateN": 12,
+      "baselineMedianMs": 201.5,
+      "candidateMedianMs": 201.5
+    },
+    "light": {
+      "baselineN": 12,
+      "candidateN": 12,
+      "baselineMedianMs": 183.5,
+      "candidateMedianMs": 180.5
+    },
+    "natural": {
+      "baselineN": 12,
+      "candidateN": 12,
+      "baselineMedianMs": 182.5,
+      "candidateMedianMs": 182.0
+    },
+    "written": {
+      "baselineN": 12,
+      "candidateN": 12,
+      "baselineMedianMs": 193.5,
+      "candidateMedianMs": 192.5
+    }
+  }
+}

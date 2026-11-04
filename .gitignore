@@ -28,3 +28,17 @@ Recordings/
 # Third-party reverse-engineering inputs/evidence stay on this machine
 research/
 prototypes/*.png
+
+# Detailed retained-speech outputs remain local; publish bounded validation summaries.
+/docs/validation/20261102/cloud-voice/current-candidate-human-results.json
+/docs/validation/20261102/fidelity-diagnostics/human-clipboard-comparison.json
+/docs/validation/20261102/fidelity-diagnostics/human-direct-input-results.json
+/docs/validation/20261103/bf16-offline-compare/complete-refinement-results.json
+/docs/validation/20261103/bf16-offline-compare/human-results.json
+/docs/validation/20261103/existing-audio-replay/native-pipeline.json
+/docs/validation/20261103/existing-audio-replay/noise-human-pairs.json
+/docs/validation/20261103/sensevoice-offline-compare/paired-asr.json
+/docs/validation/20261103/sensevoice-offline-compare/raw-review.md
+/docs/validation/20261104/local-root-cause/asr-alignment-pairs.json
+/docs/validation/20261104/local-root-cause/final-native-pipeline.json
+/docs/validation/20261104/local-root-cause/final-worker.json

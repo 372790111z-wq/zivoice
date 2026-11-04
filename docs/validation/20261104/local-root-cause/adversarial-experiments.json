@@ -1,0 +1,32 @@
+[
+  {
+    "experiment": "CTC prefix probability sum, fixed beam8/top8",
+    "calls": 92,
+    "result": "Shared logits: all92 greedy/beam texts identical; 36 enumeration checks plus best-path/sequence counterexample pass. Not enabled."
+  },
+  {
+    "experiment": "Same fixed 5ms alignment on1.7B8bit",
+    "calls": 184,
+    "result": "Fixes one amount but introduces 加→减 and retains time error. Rejected; model not switched."
+  },
+  {
+    "experiment": "Equal average original/half-hop encoder outputs",
+    "calls": 92,
+    "result": "Introduces 零零两点; amount/negation remain wrong. Rejected."
+  },
+  {
+    "experiment": "5ms trailing-only causal control",
+    "calls": 92,
+    "result": "Only mixed 十七 improves; amount/negation remain wrong. Rejected."
+  },
+  {
+    "experiment": "32 public controls at half amplitude or deterministic30dB noise",
+    "calls": 128,
+    "result": "No new lexical changes, but two comma-boundary risks found; led to guarded original-alignment replay, not ignored."
+  },
+  {
+    "experiment": "Actual unchanged full four-level LLM on six stress transcripts",
+    "calls": 24,
+    "result": "Source validation succeeds; punctuation could retain arithmetic ambiguity, therefore ASR boundary guard required. Not used to repair ASR words."
+  }
+]

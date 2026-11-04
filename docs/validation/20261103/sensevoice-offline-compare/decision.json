@@ -1,0 +1,29 @@
+{
+  "decision": "rejected-for-default-switch",
+  "scope": "User-approved offline comparison only; downloaded model retained, no production adapter/default change",
+  "comparisons": 184,
+  "humanClips": 10,
+  "publicSyntheticClips": 36,
+  "passes": 2,
+  "rawTextStableBothPasses": true,
+  "improvements": [
+    "7559: 是七 -> 十七",
+    "F062: 客服 -> 客户"
+  ],
+  "criticalFailures": [
+    "86338: 请不要转账 -> 请标转账; new loss of prohibition, both passes",
+    "BBA: 零六分 -> 零五分 remains; candidate also misses first 点",
+    "483F: 先不要转账 -> 现没有转账 remains wrong",
+    "450/800ms negative amount controls: 四角 -> 四缴, both passes"
+  ],
+  "notProven": [
+    "Acoustic accuracy on unseen people/devices",
+    "Complete refinement with this candidate",
+    "Stop-to-input speed/P95",
+    "Codex first-record 16-character boundary",
+    "48k capture/resampling cause",
+    "Physical music/HUD acceptance"
+  ],
+  "noAutomaticAnswerRepair": true,
+  "noEnsembleOrDefaultSwitch": true
+}

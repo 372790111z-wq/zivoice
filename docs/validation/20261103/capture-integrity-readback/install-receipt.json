@@ -1,0 +1,42 @@
+{
+  "installed": "/Users/muyz/Applications/ZiVoice.app",
+  "installedSHA256": "7d07808c8c8bd4687ce4fe2f6aac3151fa5246cf1a6580d52b560f2f13910a7c",
+  "rollback": "/Users/muyz/Projects/zivoice/build/capture-readback-20261103/rollback/ZiVoice.app",
+  "rollbackSHA256": "423f48b8f87156d73b331087fd76fcaedae92b63e228293bf0951628a445dbea",
+  "preferencesPreserved": true,
+  "historyIDsPreserved": true,
+  "signedPackagesVerified": true,
+  "started": true,
+  "diagnosticRoot": "/Users/muyz/Library/Application Support/ZiVoice/Diagnostics/PublicASR-Pair-DAC53AB6-67A9-4C16-9E2F-117144C37ED6",
+  "diagnosticQuota": 2,
+  "schema": 2,
+  "referenceConfirmed": false,
+  "pid": 55820,
+  "localTextHosts": [
+    {
+      "pid": 55890,
+      "parent": 55820
+    }
+  ],
+  "ledgerSchema": 2,
+  "reservations": 0,
+  "retainedSamples": 0,
+  "retainedOriginals": 0,
+  "uiObserved": {
+    "ASRReady": true,
+    "fullRefinementReady": true,
+    "refinementLevel": "natural",
+    "microphoneAuthorized": true,
+    "accessibilityAuthorized": true,
+    "inputMonitoringAuthorized": true,
+    "microphone": "auto_prefer_built_in",
+    "muteWhileRecording": false,
+    "interactionSounds": false,
+    "outputDevice": "MacBook Pro扬声器"
+  },
+  "humanAcceptance": "pending_first_recording",
+  "preferencesPreservedAfterLaunch": true,
+  "historyIDsPreservedAfterLaunch": true,
+  "mainWindowCloseActionIssued": true,
+  "independentWindowVisibilityAfterClose": "not_queried_to_preserve_focus"
+}

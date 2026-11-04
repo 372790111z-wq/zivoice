@@ -1,0 +1,21 @@
+{
+  "dailyBinarySHA256": "423f48b8f87156d73b331087fd76fcaedae92b63e228293bf0951628a445dbea",
+  "dailyBinaryUnchanged": true,
+  "dependenciesLockUnchanged": true,
+  "sourceFiles": 63,
+  "changedSourceFiles": [],
+  "preferencesSHA256": "9ab13c34d90515bd808d591cb3f9e795e35686f3d3b68de72561aeb8ef4a4f9a",
+  "preferencesUnchanged": true,
+  "deepStrictSignatureExit": 0,
+  "deepStrictSignatureError": "",
+  "runtimeExit": 0,
+  "runtime": {
+    "passed": true,
+    "scope": "Bundled runtime integrity only; no model, microphone, Keychain or editor"
+  },
+  "bundlePythonBytecodeFiles": 0,
+  "defaultModelChangedByExperiment": false,
+  "newRecordingRequested": false,
+  "audioUploaded": false,
+  "GitHubOrDMGChanged": false
+}

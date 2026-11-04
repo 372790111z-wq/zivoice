@@ -1,0 +1,19 @@
+{
+  "oldBytes": 267192891,
+  "newBytes": 184873098,
+  "savedBytes": 82319793,
+  "reductionPercent": 30.809125456859555,
+  "sha256": "c94ed80a7337def2b68fe51cc590622a7713108d898fbe66edcaa1d5662e157e",
+  "format": "ULMO",
+  "appContentsIdentical": true,
+  "signedCopyVerified": true,
+  "firstRunWithVerifiedCachePassed": true,
+  "qwenAndFullRefinementPassed": 2,
+  "scope": "Existing local compact DMG; documentation identity check, no new package built or published",
+  "packageFile": "ZiVoice-self-use-compact-arm64-macOS27.dmg",
+  "packagedBinarySHA256": "c1dc841713ac63348ee3869e6378becbc38483b8b0330e99ac248925f7b79c5a",
+  "installedBinarySHA256": "cb7f93365af7cb23ac0c892d3da45e33cacc141fcee57e9e3f7b88afc7b644be",
+  "includesLatestHistoryRetry": false,
+  "freshNetworkDownloadRetested": false,
+  "targetMacHumanAcceptance": false
+}

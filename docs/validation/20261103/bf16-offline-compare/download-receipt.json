@@ -1,0 +1,11 @@
+{
+  "scope": "User-approved offline comparison only, no default/runtime change",
+  "repository": "mlx-community/Qwen3-ASR-1.7B-bf16",
+  "revision": "e1f6c266914abc5a46e8756e02580f834a6cf8a7",
+  "verifiedFiles": 10,
+  "totalBytes": 4080708834,
+  "weightStatus": "downloaded-verified-parallel-ranges",
+  "transport": "Explicit user-approved hf-mirror redirect to official us.aws.cdn.hf.co, process-only direct CDN",
+  "root": "/Users/muyz/Library/Application Support/ZiVoice/Models/Qwen3-ASR-1.7B-bf16",
+  "defaultModelChanged": false
+}

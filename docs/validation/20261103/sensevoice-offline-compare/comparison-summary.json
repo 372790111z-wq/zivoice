@@ -1,0 +1,23 @@
+{
+  "scope": "Literal matching strips punctuation only, does not infer semantic correctness, numeral equivalence or quote attribution. Timing ASR only, two models resident, first user decode excluded from median; no physical/full-process/P95 claim.",
+  "models": {
+    "qwen-original": {
+      "humanASRMedianMs": 1023.02,
+      "syntheticASRMedianMs": 831.08,
+      "humanLiteralMatches": 12,
+      "humanDecodes": 20,
+      "syntheticLiteralMatches": 66,
+      "syntheticDecodes": 72,
+      "unstableRawIDs": []
+    },
+    "sensevoice-candidate": {
+      "humanASRMedianMs": 147.4,
+      "syntheticASRMedianMs": 124.99,
+      "humanLiteralMatches": 14,
+      "humanDecodes": 20,
+      "syntheticLiteralMatches": 68,
+      "syntheticDecodes": 72,
+      "unstableRawIDs": []
+    }
+  }
+}

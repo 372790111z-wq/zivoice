@@ -1,0 +1,16 @@
+{
+  "asrCalls": 20,
+  "completeRefinementCalls": 50,
+  "startupMs": 21502,
+  "asrMedianMs": 454.5,
+  "naturalMedianMs": 467.0,
+  "fileToNaturalMedianMs": 941.0,
+  "fileToNaturalRangeMs": [
+    589,
+    1344
+  ],
+  "refinementStatuses": {
+    "success": 50
+  },
+  "sourceStableAcrossTwoPasses": true
+}

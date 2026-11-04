@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">ZiVoice</title>
+  <desc id="desc">开放的麦克风轮廓，沿用 Zi 产品家族的深墨色线条、圆角与留白。</desc>
+  <g stroke="#292A25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M59 34V44C59 49 55 53 50 53C45 53 41 49 41 44V27C41 22 45 18 50 18C53 18 56 20 58 23"/>
+    <path d="M29 43V45C29 57 38 66 50 66C62 66 71 57 71 45V40"/>
+    <path d="M50 66V81"/>
+  </g>
+</svg>

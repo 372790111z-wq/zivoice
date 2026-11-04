@@ -1,0 +1,53 @@
+{
+  "scope": "Independent least-squares spectral fit, known public generated two tones, no original speech inference",
+  "rows": [
+    {
+      "sourceRate": 16000,
+      "amplitudes": [
+        0.14999995426877327,
+        0.05000016701189699
+      ],
+      "phaseRadians": [
+        4.3945349927386006e-10,
+        1.122357351186774e-09
+      ],
+      "residualRMS": 8.796324809924484e-06
+    },
+    {
+      "sourceRate": 44100,
+      "amplitudes": [
+        0.14999887276848697,
+        0.05000121426011064
+      ],
+      "phaseRadians": [
+        4.4376638462660864e-10,
+        1.1332734738222437e-09
+      ],
+      "residualRMS": 8.812101503892361e-06
+    },
+    {
+      "sourceRate": 48000,
+      "amplitudes": [
+        0.15000180967153798,
+        0.04999902332394378
+      ],
+      "phaseRadians": [
+        2.194145506865482e-08,
+        -2.2798501132744616e-08
+      ],
+      "residualRMS": 8.80103962097533e-06
+    },
+    {
+      "sourceRate": 96000,
+      "amplitudes": [
+        0.14834118879178668,
+        0.04897354494530551
+      ],
+      "phaseRadians": [
+        1.899231825927427e-08,
+        -7.725201504518245e-09
+      ],
+      "residualRMS": 8.832439760166974e-06
+    }
+  ]
+}

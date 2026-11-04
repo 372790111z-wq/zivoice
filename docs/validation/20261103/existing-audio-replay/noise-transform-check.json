@@ -1,0 +1,97 @@
+{
+  "scope": "Fixed conditional transform, no speech answers, trimming, rate/channel change, saved audio or production change. All identity STFT reconstruction checks passed.",
+  "metrics": [
+    {
+      "recordID": "86338ED4-5A99-431E-8F90-7DCFCC11AEDC",
+      "applied": true,
+      "prefixRatio": 0.048965191635731445,
+      "filterMs": 8.080000057816505,
+      "inputFrames": 79872,
+      "outputFrames": 79872,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "CDD518B9-753D-4B76-8297-97BD9C83322A",
+      "applied": false,
+      "prefixRatio": 0.2551178624312037,
+      "filterMs": 0.1776249846443534
+    },
+    {
+      "recordID": "E03550E6-E29B-421F-8D61-24C128C16D20",
+      "applied": true,
+      "prefixRatio": 0.043713918025197286,
+      "filterMs": 3.736125072464347,
+      "inputFrames": 65707,
+      "outputFrames": 65707,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "F04AE492-4C2A-4B66-9C5A-2C6345D293A2",
+      "applied": true,
+      "prefixRatio": 0.08061016338981476,
+      "filterMs": 4.467291058972478,
+      "inputFrames": 75093,
+      "outputFrames": 75093,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "6CF6A674-D3E8-419B-A0FB-EB427F15C66A",
+      "applied": true,
+      "prefixRatio": 0.04867103556045442,
+      "filterMs": 6.898332969285548,
+      "inputFrames": 97280,
+      "outputFrames": 97280,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "2C4F67D6-5BEA-4441-8C24-92A0F9218DB6",
+      "applied": true,
+      "prefixRatio": 0.035121610762602125,
+      "filterMs": 6.11287506762892,
+      "inputFrames": 99499,
+      "outputFrames": 99499,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "7559FC87-5DF6-4779-B12B-CDBAD026B37F",
+      "applied": true,
+      "prefixRatio": 0.05887658489759496,
+      "filterMs": 10.852834093384445,
+      "inputFrames": 158891,
+      "outputFrames": 158891,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "F062E48C-D478-48A1-93AA-6D6E875AA062",
+      "applied": true,
+      "prefixRatio": 0.033946767110560105,
+      "filterMs": 6.742125027813017,
+      "inputFrames": 100181,
+      "outputFrames": 100181,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "BBA88593-8A69-4BEB-8AA7-0AC5317E593B",
+      "applied": true,
+      "prefixRatio": 0.07892848575250916,
+      "filterMs": 11.360624921508133,
+      "inputFrames": 170325,
+      "outputFrames": 170325,
+      "minSpectralGain": 0.5011872053146362,
+      "maxSpectralGain": 1.0
+    },
+    {
+      "recordID": "483F1A70-A36E-4E81-8A18-13CE44800F05",
+      "applied": false,
+      "prefixRatio": 0.13369400583915533,
+      "filterMs": 0.12012501247227192
+    }
+  ]
+}

@@ -1,0 +1,171 @@
+{
+  "scope": "276 ASR-only decodes. Literal diagnostics do not prove numeric semantics, correct negation/punctuation, refinement, complete stop-to-input latency, Codex readback, music or other-Mac acceptance. All three models resident in same process. No P95 acceptance claim.",
+  "preparation": [
+    {
+      "model": "original-0.6B",
+      "loadMs": 510,
+      "zeroKernelWarmMs": 263
+    },
+    {
+      "model": "original-1.7B-8bit",
+      "loadMs": 799,
+      "zeroKernelWarmMs": 543
+    },
+    {
+      "model": "candidate-1.7B-bf16",
+      "loadMs": 1443,
+      "zeroKernelWarmMs": 1240
+    }
+  ],
+  "parameterDtypes": {
+    "original-0.6B": {
+      "mlx.core.bfloat16": 808,
+      "mlx.core.uint32": 197
+    },
+    "original-1.7B-8bit": {
+      "mlx.core.bfloat16": 904,
+      "mlx.core.uint32": 197
+    },
+    "candidate-1.7B-bf16": {
+      "mlx.core.bfloat16": 707
+    }
+  },
+  "models": [
+    {
+      "model": "candidate-1.7B-bf16",
+      "humanAttempts": 20,
+      "uniqueHumanRecordings": 10,
+      "humanAfterFirstDecodeASRMedianMs": 1351,
+      "humanAfterFirstDecodeASRRangeMs": [
+        613,
+        2923
+      ],
+      "humanAfterFirstDecodeN": 19,
+      "fullLiteralHumanMatch": 6,
+      "ignorePunctuationHumanMatch": 16,
+      "ignorePunctuationSyntheticMatch": 72,
+      "syntheticAttempts": 72,
+      "changedAcrossTwoPasses": []
+    },
+    {
+      "model": "original-0.6B",
+      "humanAttempts": 20,
+      "uniqueHumanRecordings": 10,
+      "humanAfterFirstDecodeASRMedianMs": 383,
+      "humanAfterFirstDecodeASRRangeMs": [
+        187,
+        1185
+      ],
+      "humanAfterFirstDecodeN": 19,
+      "fullLiteralHumanMatch": 10,
+      "ignorePunctuationHumanMatch": 12,
+      "ignorePunctuationSyntheticMatch": 66,
+      "syntheticAttempts": 72,
+      "changedAcrossTwoPasses": []
+    },
+    {
+      "model": "original-1.7B-8bit",
+      "humanAttempts": 20,
+      "uniqueHumanRecordings": 10,
+      "humanAfterFirstDecodeASRMedianMs": 816,
+      "humanAfterFirstDecodeASRRangeMs": [
+        404,
+        2371
+      ],
+      "humanAfterFirstDecodeN": 19,
+      "fullLiteralHumanMatch": 8,
+      "ignorePunctuationHumanMatch": 16,
+      "ignorePunctuationSyntheticMatch": 72,
+      "syntheticAttempts": 72,
+      "changedAcrossTwoPasses": []
+    }
+  ],
+  "BF16vs8bit": {
+    "pairedAttempts": 92,
+    "exactRawEqual": 90,
+    "ignorePunctuationEqual": 92,
+    "boundary": "Word equality does not imply correct punctuation, quote attribution, or truth versus original speech."
+  },
+  "fullRefinement": {
+    "attempts": 40,
+    "levels": {
+      "punct": 10,
+      "light": 10,
+      "natural": 10,
+      "written": 10
+    },
+    "statuses": {
+      "success": 40
+    },
+    "naturalTextOnlyMedianMs": 317.0,
+    "coldLocalTextLoadMs": 1784,
+    "boundary": "Actual complete local LLM; source validation, not correction of wrong ASR facts or complete stop-to-input/P95 acceptance."
+  },
+  "failures": [
+    {
+      "recordID": "BBA88593-8A69-4BEB-8AA7-0AC5317E593B",
+      "referenceFact": "1008 yuan 06 fen",
+      "BF16Fact": "1008 yuan 05 fen",
+      "reproducedInBothPasses": true
+    },
+    {
+      "recordID": "2C4F67D6-5BEA-4441-8C24-92A0F9218DB6",
+      "referenceFact": "afternoon two-oh-five",
+      "BF16Fact": "afternoon zero-two-oh-five (extra spoken zero)",
+      "reproducedInBothPasses": true
+    },
+    {
+      "recordID": "public-quote-fixtures/quoted-negative",
+      "referenceFact": "Narrator uncertainty after reported reply",
+      "BF16Fact": "Inserted quote closes after narrator uncertainty, attribution boundary differs",
+      "reproducedInBothPasses": true
+    }
+  ],
+  "decision": {
+    "accuracyGatePassed": false,
+    "switchDefault": false,
+    "reason": "Same critical amount/time errors as 1.7B 8bit and higher observed ASR latency. Reject deployment of BF16; no new candidate integration, source rewrite or hidden number fixes.",
+    "first16CharacterCodexReadback": "Still not reproduced in this offline experiment; not fixed or accepted.",
+    "cloudTested": false,
+    "newHumanTestNeededForThisRejectedModel": false
+  },
+  "timingByPass": [
+    {
+      "model": "candidate-1.7B-bf16",
+      "pass": 1,
+      "n": 9,
+      "humanASRMedianMs": 1046
+    },
+    {
+      "model": "candidate-1.7B-bf16",
+      "pass": 2,
+      "n": 10,
+      "humanASRMedianMs": 2136.5
+    },
+    {
+      "model": "original-0.6B",
+      "pass": 1,
+      "n": 9,
+      "humanASRMedianMs": 289
+    },
+    {
+      "model": "original-0.6B",
+      "pass": 2,
+      "n": 10,
+      "humanASRMedianMs": 537.0
+    },
+    {
+      "model": "original-1.7B-8bit",
+      "pass": 1,
+      "n": 9,
+      "humanASRMedianMs": 672
+    },
+    {
+      "model": "original-1.7B-8bit",
+      "pass": 2,
+      "n": 10,
+      "humanASRMedianMs": 1268.0
+    }
+  ],
+  "timingCaveat": "Pass two is slower for all models; cause not independently identified. Pair order reversed but this is not a controlled thermal/system-load causality test. Same-process three-model memory, N=10 human originals, not multi-Mac or 2s/3s P95 acceptance."
+}

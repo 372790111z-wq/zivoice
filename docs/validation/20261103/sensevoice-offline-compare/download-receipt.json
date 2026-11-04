@@ -1,0 +1,21 @@
+{
+  "repository": "mlx-community/SenseVoiceSmall",
+  "revision": "8ddd966bd96243cff196422f81f0c5d955814792",
+  "root": "/Users/muyz/Library/Application Support/ZiVoice/Models/SenseVoiceSmall",
+  "verifiedFiles": 5,
+  "totalBytes": 936489716,
+  "transfers": [
+    {
+      "path": "chn_jpn_yue_eng_ko_spectok.bpe.model",
+      "status": "downloaded-verified-parallel-ranges",
+      "transport": "Approved HF-Mirror; official CDN direct in this process only"
+    },
+    {
+      "path": "model.safetensors",
+      "status": "downloaded-verified-parallel-ranges",
+      "transport": "Approved HF-Mirror; official CDN direct in this process only"
+    }
+  ],
+  "defaultModelChanged": false,
+  "runtimeChanged": false
+}

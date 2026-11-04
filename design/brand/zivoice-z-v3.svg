@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">ZiVoice · 共线 Z</title>
+  <desc id="desc">Z 的下笔连续转成开放拾音弧线，字母与麦克风共用轮廓。</desc>
+  <g stroke="#292A25" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M29 25H69L31 63C35 70 42 74 50 74C63 74 73 64 73 51V43"/>
+    <path d="M50 74V84"/>
+  </g>
+</svg>

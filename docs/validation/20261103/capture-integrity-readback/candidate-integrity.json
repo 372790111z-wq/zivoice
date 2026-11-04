@@ -1,0 +1,21 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/capture-readback-20261103/candidate/ZiVoice.app",
+  "candidateSHA256": "7d07808c8c8bd4687ce4fe2f6aac3151fa5246cf1a6580d52b560f2f13910a7c",
+  "installedSHA256": "423f48b8f87156d73b331087fd76fcaedae92b63e228293bf0951628a445dbea",
+  "installedUnchanged": true,
+  "candidateSourceFiles": 65,
+  "allCandidateSourceHashesMatch": true,
+  "sameDesignatedRequirement": true,
+  "designatedRequirement": "identifier \"com.zivoice.desktop\" and certificate root = H\"6437c90076e00bd5144804de778aa39afcd8fd24\"",
+  "preferencesSHA256": "9ab13c34d90515bd808d591cb3f9e795e35686f3d3b68de72561aeb8ef4a4f9a",
+  "preferencesUnchangedFromPreviousPhase": true,
+  "runtimeCheck": {
+    "passed": true,
+    "scope": "Bundled runtime integrity only; no model, microphone, Keychain or editor"
+  },
+  "candidatePythonBytecodeFiles": 0,
+  "selfTestCount": 540,
+  "installedOrRestarted": false,
+  "humanAcceptance": "pending_locked_Mac",
+  "productionASRAndRefinementUnchanged": true
+}

@@ -1,0 +1,9 @@
+{
+  "sameModelDecodes": 40,
+  "uniqueRetainedHumanWAVs": 10,
+  "conditionalFilterAppliedTo": 8,
+  "sameRawOutputAcrossAll20Pairs": true,
+  "factImprovementObserved": false,
+  "candidateEnabled": false,
+  "decision": "Reject fixed noise preprocessing; no fact improvement, no parameter sweep or additional controls needed for a rejected transform. Production remains unchanged."
+}

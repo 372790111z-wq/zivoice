@@ -1,0 +1,29 @@
+{
+  "status": "metadata_only_requires_explicit_new_model_approval",
+  "repository": "mlx-community/SenseVoiceSmall",
+  "revision": "8ddd966bd96243cff196422f81f0c5d955814792",
+  "originalModel": "FunAudioLLM/SenseVoiceSmall",
+  "architecture": "non-autoregressive CTC; different from current Qwen3-ASR generation path",
+  "weightsBytes": 936100124,
+  "weightsSHA256": "7abe356045684ae374ea60e6b8dbc967222d7d1e35cc222be870c94630b1c38a",
+  "selectedDownloadBytes": 936489716,
+  "necessaryAssets": [
+    "README.md",
+    "am.mvn",
+    "chn_jpn_yue_eng_ko_spectok.bpe.model",
+    "config.json",
+    "model.safetensors"
+  ],
+  "configGitBlobVerified": "ac0ef100a613212330482bdd466c0af086ceb6ac",
+  "autoMap": false,
+  "quantized": false,
+  "installedRuntimeImplementsSensevoice": true,
+  "installedSentencepiece": "0.2.2",
+  "weightsDownloaded": false,
+  "defaultChanged": false,
+  "sources": [
+    "https://huggingface.co/mlx-community/SenseVoiceSmall",
+    "https://huggingface.co/FunAudioLLM/SenseVoiceSmall"
+  ],
+  "boundary": "Metadata and existing runtime implementation verified only. Load, accuracy, latency and M4/M6 compatibility untested. No guarantee better."
+}

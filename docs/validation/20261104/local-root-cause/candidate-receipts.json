@@ -1,0 +1,20 @@
+[
+  {
+    "name": "final4-diagnostic",
+    "binarySHA256": "3123137f5ffc2309350a40b00a9941a98a3f778ced95fabc5da005cf90cad967",
+    "workerSHA256": "e71725a4bdbf88f71a4ac430984cbc44ddd95f08ff4b3aa1a57ebb0d379f11ad",
+    "installed": false,
+    "runtimeManifestUpdated": true,
+    "sourceManifestUpdated": true,
+    "app": "build/local-root-cause-20261103/final4-diagnostic/ZiVoice.app"
+  },
+  {
+    "name": "final4-product",
+    "binarySHA256": "94e51e90c49b61aec616ee765036cf2d9e2b880200808c6d33229d89cecbfd60",
+    "workerSHA256": "e71725a4bdbf88f71a4ac430984cbc44ddd95f08ff4b3aa1a57ebb0d379f11ad",
+    "installed": false,
+    "runtimeManifestUpdated": true,
+    "sourceManifestUpdated": true,
+    "app": "build/local-root-cause-20261103/final4-product/ZiVoice.app"
+  }
+]

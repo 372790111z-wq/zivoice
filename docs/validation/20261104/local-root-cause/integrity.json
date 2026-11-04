@@ -1,0 +1,50 @@
+{
+  "nativeFilesChangedThisTurn": [
+    "native/Focus.swift",
+    "native/QwenASR.swift",
+    "native/SelfTests.swift",
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift",
+    "native/qwen_asr_worker.py"
+  ],
+  "sourceBaselineCount": 53,
+  "compiledSwiftAndWorkerHashesMatch": true,
+  "installedSHA256": "7d07808c8c8bd4687ce4fe2f6aac3151fa5246cf1a6580d52b560f2f13910a7c",
+  "installedBinaryUnchanged": true,
+  "preferencesUnchanged": true,
+  "historyIDsUnchanged": true,
+  "historyCount": 261,
+  "termsUnchanged": true,
+  "oldTenWAVHashesUnchanged": true,
+  "allInstallerModelHashesVerified": true,
+  "installerModelAssetCount": 11,
+  "defaultQwenNineHashesVerified": true,
+  "signatures": [
+    {
+      "name": "installed",
+      "strictDeepSignature": true,
+      "pycCount": 0
+    },
+    {
+      "name": "final4-diagnostic",
+      "strictDeepSignature": true,
+      "pycCount": 0
+    },
+    {
+      "name": "final4-product",
+      "strictDeepSignature": true,
+      "pycCount": 0
+    }
+  ],
+  "stableDesignatedRequirementUnchanged": true,
+  "candidateManifestsAndResourcesMatch": true,
+  "microphoneUsed": false,
+  "CodexUIOrDailyChromeControlled": false,
+  "audioUploaded": false,
+  "newAudioRetained": false,
+  "newDependencyOrDefaultModelChanged": false,
+  "GitHubOrDMGChanged": false,
+  "liveAppReplacedOrRestarted": false,
+  "musicAndHUDSourceUnchanged": true,
+  "completeRefinementSourceUnchanged": true
+}
