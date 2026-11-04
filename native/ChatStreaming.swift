@@ -40,13 +40,13 @@ struct ChatStreamReply {
 }
 
 extension ModelServices {
-    func sendChatStream(_ request: URLRequest) async throws -> ChatStreamReply {
-        do { return try await receiveChatStream(request) }
+    func sendChatStream(_ request: URLRequest, observer: ServiceRequestObserver? = nil) async throws -> ChatStreamReply {
+        do { return try await receiveChatStream(request, observer: observer) }
         catch let error as URLError { throw ZiError("文本服务网络请求失败（网络代码 \(error.code.rawValue)），未自动输入。") }
     }
-    private func receiveChatStream(_ request: URLRequest) async throws -> ChatStreamReply {
+    private func receiveChatStream(_ request: URLRequest, observer: ServiceRequestObserver?) async throws -> ChatStreamReply {
         let started = Date()
-        let (bytes, response) = try await session.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request, delegate: observer)
         defer { bytes.task.cancel() }
         let headersMs = Int(Date().timeIntervalSince(started) * 1000)
         guard let http = response as? HTTPURLResponse else { throw ZiError("文本服务没有返回HTTP响应。") }

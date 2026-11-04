@@ -109,7 +109,7 @@ final class Recorder {
         } }
         self.capture = capture
         do { try capture.start(); startedAt = Date() }
-        catch { capture.stop(); self.capture = nil; self.file = nil; throw error }
+        catch { capture.close(); self.capture = nil; self.file = nil; throw error }
         diagnostics = AudioCaptureInfo(inputDeviceID: device.id, inputName: device.name, bluetoothInput: device.bluetooth, sampleRate: format.sampleRate, channels: format.channelCount, outputBefore: outputBefore, outputDuring: Hardware.outputState(), outputAfter: nil)
         let watchdog = DispatchWorkItem { [weak self, weak capture] in
             guard let self, let capture, self.capture === capture else { return }
@@ -123,25 +123,28 @@ final class Recorder {
     }
     func stop(onInputEnded: () -> Void = {}) throws -> (URL, Double) {
         guard let capture, let source = sourceURL else { throw ZiError("没有正在进行的录音。") }
-        capture.stop(); self.capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
+        capture.close(); self.capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
+        diagnostics?.frameIntegrity = capture.frameIntegrity
         writeLock.lock(); self.file = nil; let failed = writeFailed; writeLock.unlock()
         onInputEnded()
         restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0)
         guard !failed else { throw ZiError("录音未完整写入。") }
+        guard capture.frameIntegrity.discontinuities == 0 else { throw ZiError("录音时间线出现中断，本次未交付；请重试。") }
         let duration = sampleRate > 0 ? Double(frames) / sampleRate : 0
         guard duration >= 0.25 else { throw ZiError("录音过短，没有足够音频可供识别。") }
         let output = source.deletingPathExtension().appendingPathExtension("wav")
-        try Self.convert(source: source, output: output)
+        diagnostics?.conversionIntegrity = try Self.convert(source: source, output: output, expectedSourceFrames: frames)
         return (output, duration)
     }
-    func cancel() { capture?.stop(); capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil; writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0) }
+    func cancel() { if let capture { capture.close(); diagnostics?.frameIntegrity = capture.frameIntegrity }; capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil; writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0) }
     func restoreMute() { outputMute.end(); diagnostics?.temporaryMute = outputMute.result }
-    static func convert(source: URL, output: URL) throws {
+    @discardableResult static func convert(source: URL, output: URL, expectedSourceFrames: AVAudioFramePosition? = nil) throws -> AudioConversionIntegrity {
         let input = try AVAudioFile(forReading: source)
+        if let expectedSourceFrames, input.length != expectedSourceFrames { throw ZiError("录音文件帧数与采集记录不一致，本次未交付。") }
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false), let converter = AVAudioConverter(from: input.processingFormat, to: format) else { throw ZiError("无法转换音频格式。") }
         let writer = try AVAudioFile(forWriting: output, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false])
         guard let sourceBuffer = AVAudioPCMBuffer(pcmFormat: input.processingFormat, frameCapacity: 8192), let outputBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { throw ZiError("音频缓冲区不可用。") }
-        var finished = false
+        var finished = false, outputFrames: AVAudioFramePosition = 0
         while !finished {
             var error: NSError?
             var readFailure: Error?
@@ -153,9 +156,12 @@ final class Recorder {
             }
             if let readFailure { throw readFailure }
             if let error { throw error }
-            if outputBuffer.frameLength > 0 { try writer.write(from: outputBuffer) }
+            if outputBuffer.frameLength > 0 { try writer.write(from: outputBuffer); outputFrames += AVAudioFramePosition(outputBuffer.frameLength) }
             switch status { case .endOfStream: finished = true; case .error: throw ZiError("音频转换失败。"); case .inputRanDry: break; default: break }
         }
+        let expected = Double(input.length)*16000/input.processingFormat.sampleRate
+        guard expected.isFinite, abs(Double(outputFrames)-expected) <= 1 else { throw ZiError("录音转换后的帧数不完整，本次未交付。") }
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: output.path)
+        return AudioConversionIntegrity(sourceFrames:input.length,outputFrames:outputFrames,expectedOutputFrames:expected)
     }
 }

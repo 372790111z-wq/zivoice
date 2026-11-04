@@ -4,7 +4,19 @@ enum QwenASRModel {
     static let name = "Qwen3-ASR-0.6B 8bit (MLX)"
     static let repository = "mlx-community/Qwen3-ASR-0.6B-8bit"
     static let revision = "89e96d92ba34aca20b3e29fb10cc284097d1219f"
-    static let protocolVersion = "qwen3-asr-mlx-0.6.3-v1"
+    static let protocolVersion = "qwen3-asr-mlx-0.6.3-v3"
+    static func inputProfile(language:UInt32,numericContext:Bool) -> (prefix:Int,name:String) {
+        if numericContext { return (0,"qwen3-asr-0.6b-8bit-numeric-context-diagnostic-v1") }
+        if language == 1 { return (80,"qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3") }
+        return (0,"qwen3-asr-0.6b-8bit-silero-vad-v1")
+    }
+    static func acceptsInputProfile(_ reply:[String:Any],language:UInt32,numericContext:Bool) -> Bool {
+        let expected = inputProfile(language:language,numericContext:numericContext)
+        guard reply["audioPrefixSamples"] as? Int == expected.prefix, reply["recognitionProfile"] as? String == expected.name,
+              let selected=reply["selectedAudioPrefixSamples"] as? Int, let attempts=reply["asrAttempts"] as? Int else { return false }
+        if expected.prefix == 0 { return selected == 0 && attempts == 1 }
+        return selected == 80 && (attempts == 1 || attempts == 2) || selected == 0 && attempts == 2
+    }
     static var support: URL { ZiVoicePaths.support }
     static var directory: URL { support.appendingPathComponent("Models/Qwen3-ASR-0.6B-8bit") }
     static var runtime: URL { support.appendingPathComponent("Runtimes/qwen3-asr") }
@@ -33,7 +45,7 @@ extension ModelServices {
         if qwenASRRuntime == nil { qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3); qwenASRRuntime?.onChange = { [weak self] in self?.onASRStateChange?() } }
         qwenASRRuntime?.warm(model:model)
     }
-    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String) async throws -> RecognitionOutput {
+    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String,numericContext:Bool = false) async throws -> RecognitionOutput {
         let started = Date(), model = try QwenASRModel.validate(config)
         let (pcm,signal) = try await Task.detached(priority:.userInitiated) { try WhisperInput.pcm(url) }.value
         try Task.checkCancellation()
@@ -44,17 +56,21 @@ extension ModelServices {
         defer { if qwenASRRequestID == request { qwenASRRequestID = nil } }
         let language: UInt32 = locale.hasPrefix("zh") ? 1 : locale.hasPrefix("ja") ? 2 : locale.hasPrefix("en") ? 3 : 0
         let reply = try await withTaskCancellationHandler(operation: {
-            try await runtime.transcribe(pcm:pcm,language:language,model:model)
+            try await runtime.transcribe(pcm:pcm,language:language | (numericContext ? 4 : 0),model:model)
         }, onCancel: { Task { @MainActor in if self.qwenASRRequestID == request { runtime.stop() } } })
         try Task.checkCancellation()
         if reply["status"] as? String == "no_speech" { throw NoSpeechDetected() }
         if reply["code"] as? String == "truncated" { throw ZiError("本机语音识别未完整生成文字，录音已保留，本次没有自动输入。请分段重试。") }
+        if reply["code"] as? String == "boundary_disagreement" { throw ZiError("识别的数字或运算边界存在分歧，录音已保留，本次没有自动输入。请核对后重试。") }
         guard reply["status"] as? String == "ok", let raw = reply["text"] as? String else { throw ZiError("本机Qwen3语音识别失败，未自动更换引擎或联网。") }
+        let profile = QwenASRModel.inputProfile(language:language,numericContext:numericContext)
+        guard QwenASRModel.acceptsInputProfile(reply,language:language,numericContext:numericContext) else { throw ZiError("本机语音识别处理配置不一致，本次没有自动输入。") }
         let text = raw.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !text.isEmpty else { throw NoSpeechDetected() }
         let normalized = AmountNormalization.normalize(text)
         var run = ModelRun(provider:"qwen3",endpoint:model.path,configuredModel:config.model,requestedModel:QwenASRModel.repository + "@" + QwenASRModel.revision,reportedModel:reply["modelType"] as? String,status:"success",elapsedMs:Int(Date().timeIntervalSince(started)*1000),transport:"owned-private-pipe/MLX")
-        run.inferenceMs = reply["inferenceMs"] as? Int; run.audioSignal = signal; run.recognitionProfile = "qwen3-asr-0.6b-8bit-silero-vad-v1"
+        run.inferenceMs = reply["inferenceMs"] as? Int; run.audioSignal = signal; run.recognitionProfile = profile.name
+        if reply["asrAttempts"] as? Int == 2 { run.recognitionProfile = profile.name + (reply["selectedAudioPrefixSamples"] as? Int == 0 ? "/baseline-commas" : "/stable-boundary") }
         return RecognitionOutput(text:normalized,run:run,sourceText:normalized == text ? nil : text)
     }
 }

@@ -3,7 +3,35 @@ import AppKit
 struct EditorSnapshot: Equatable {
     // A range requested for the original editor element itself, not its web
     // area/ancestor, with a matching provider-reported UTF-16 length.
-    struct DocumentText { var text: String; var length: Int }
+    struct DocumentText {
+        var text: String; var length: Int
+        // Some Chromium editors expose CSS-generated text before the real
+        // editing caret. This is not an empty-field guess from AXValue alone:
+        // the audited editor must declare an empty paragraph, and its complete
+        // field, noneditable leaf and blank remainder must independently agree.
+        static func afterDisplayPrefix(full:Self,prefix:Self,tail:Self,selection:NSRange?,owned:Bool,noneditableLeafMatches:Bool,emptyContract:Bool) -> Self? {
+            guard emptyContract, owned, noneditableLeafMatches, selection == NSRange(location:0,length:0),
+                  full.length >= 0, full.length <= 1_048_576,
+                  prefix.length > 0, prefix.length <= full.length,
+                  tail.length == 0 || tail.length == 1,
+                  full.length == full.text.utf16.count,
+                  prefix.length == prefix.text.utf16.count,
+                  tail.length == tail.text.utf16.count,
+                  tail.text.isEmpty || tail.text == "\n",
+                  prefix.length + tail.length == full.length,
+                  prefix.text + tail.text == full.text else { return nil }
+            return tail
+        }
+        // Start/end markers can refer to the entire web document rather than
+        // this field. Both owners and field-relative bounds must independently
+        // agree before an empty editing document can supersede display text.
+        static func ownedEmpty(text:String?,length:Int?,start:Int?,end:Int?,startOwner:Bool?,endOwner:Bool?) -> Self? {
+            guard startOwner == true, endOwner == true, start == 0,
+                  let end, let length, let text, end == length,
+                  length == text.utf16.count, text.isEmpty || text == "\n" else { return nil }
+            return Self(text:text,length:length)
+        }
+    }
     var value: String?
     var selection: NSRange?
     var verifiable = true
@@ -72,6 +100,7 @@ struct EditorSnapshot: Equatable {
         result.value = full; result.evidence["source"] = count == 0 && value?.isEmpty == false ? 3 : 2
         return result
     }
+
 }
 struct TextDeliveryResult: Codable {
     var status: String // inserted, unconfirmed, card
@@ -84,6 +113,39 @@ struct TextDeliveryResult: Codable {
 }
 struct EditorCapabilities { var canReplaceAX: Bool; var canPaste: Bool }
 enum PasteAttempt { case posted, notPosted(String) }
+enum DirectInputAttempt { case posted, notPosted(String), partiallyPosted(String) }
+enum DirectInputPlan {
+    // No newline, shortcut/control character or unbounded typing fallback.
+    // Keep extended grapheme clusters intact, below the event's UTF16 limit.
+    static func chunks(_ text:String) -> [[UniChar]]? {
+        guard !text.isEmpty, text.utf16.count <= 512,
+              !text.unicodeScalars.contains(where: { (CharacterSet.controlCharacters.contains($0) && $0.value != 0x200D) || CharacterSet.newlines.contains($0) }) else { return nil }
+        var result:[[UniChar]] = [], pending:[UniChar] = []
+        for character in text {
+            let units = Array(String(character).utf16)
+            guard units.count <= 16 else { return nil }
+            if pending.count + units.count > 16 { result.append(pending); pending = [] }
+            pending += units
+        }
+        if !pending.isEmpty { result.append(pending) }
+        return result
+    }
+    static func events(_ chunks:[[UniChar]], source:CGEventSource) -> [(CGEvent,CGEvent)]? {
+        var events:[(CGEvent,CGEvent)] = []
+        for chunk in chunks {
+            guard !chunk.isEmpty, chunk.count <= 16,
+                  let down = CGEvent(keyboardEventSource:source,virtualKey:0,keyDown:true),
+                  let up = CGEvent(keyboardEventSource:source,virtualKey:0,keyDown:false) else { return nil }
+            down.flags = []; up.flags = []
+            chunk.withUnsafeBufferPointer { buffer in
+                down.keyboardSetUnicodeString(stringLength:chunk.count,unicodeString:buffer.baseAddress!)
+                up.keyboardSetUnicodeString(stringLength:chunk.count,unicodeString:buffer.baseAddress!)
+            }
+            events.append((down,up))
+        }
+        return events
+    }
+}
 enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
 @MainActor protocol EditorDeliveryEndpoint: AnyObject {
     var selectionAtCapture: NSRange? { get }
@@ -91,6 +153,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     var canReplaceAX: Bool { get }
     var canPaste: Bool { get }
     var prefersPaste: Bool { get }
+    var canTypeDirect: Bool { get }
     func capabilities() -> EditorCapabilities
     func isCurrent() -> Bool
     func focusState() -> EditorFocusState
@@ -98,11 +161,14 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     func snapshot() -> EditorSnapshot
     func text(in range: NSRange) -> String?
     func replaceAX(_ text: String) -> Int32
-    func beginPaste(_ text: String) -> PasteAttempt
+    func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt
+    func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt
     func finishPaste(confirmed: Bool)
 }
 
 @MainActor extension EditorDeliveryEndpoint {
+    var canTypeDirect: Bool { false }
+    func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt { .notPosted("direct_input_unsupported") }
     func capabilities() -> EditorCapabilities { EditorCapabilities(canReplaceAX:canReplaceAX,canPaste:canPaste) }
     func focusState() -> EditorFocusState { isCurrent() ? .same : .changed }
     func didRetryFocus() {}
@@ -156,7 +222,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         after.evidence["characters"] == text.utf16.count &&
         after.selection == NSRange(location:text.utf16.count,length:0)
     }
-    static func deliver(_ text: String, replacingSelection: Bool, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
+    static func deliver(_ text: String, replacingSelection: Bool, requireCapturedSelection: Bool = false, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
         try Task.checkCancellation()
         guard !text.isEmpty else { return TextDeliveryResult(status:"card",method:"none",reason:"empty_text") }
         if let reason = try await focusFailure(endpoint) { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
@@ -167,6 +233,9 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         let capabilities = endpoint.capabilities()
         guard capabilities.canReplaceAX || capabilities.canPaste else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
         let before = endpoint.snapshot()
+        if requireCapturedSelection, endpoint.selectionAtCapture == nil || before.selection == nil {
+            return TextDeliveryResult(status:"card",method:"none",reason:"selection_unavailable")
+        }
         if before.value != nil, before.selection != nil, expectedValue(before:before,text:text) == nil { return TextDeliveryResult(status:"card",method:"none",reason:"invalid_selection_range") }
         if let captured = endpoint.selectionAtCapture, let now = before.selection, now != captured { return TextDeliveryResult(status:"card",method:"none",reason:"selection_changed") }
         if replacingSelection {
@@ -179,19 +248,34 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         defer { endpoint.finishPaste(confirmed:readbackConfirmed) }
         if usePaste {
             if let reason = try await focusFailure(endpoint) { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
-            switch endpoint.beginPaste(text) {
+            switch endpoint.beginPaste(text,before:before) {
             case .posted: method = "native_paste"; axStatus = nil
             case .notPosted(let reason):
                 // Only a preparation failure proves that no editing event was
                 // sent. Never fall back after an attempted paste or changed text.
-                guard reason == "clipboard_unavailable", before.value != nil, before.selection != nil, endpoint.canReplaceAX,
+                guard ["clipboard_unavailable","clipboard_unreadable_format","clipboard_read_unavailable","diagnostic_direct_input"].contains(reason), before.value != nil, before.selection != nil,
                       endpoint.isCurrent(), endpoint.snapshot() == before else {
                     return TextDeliveryResult(status:"card",method:"none",reason:reason)
                 }
-                axStatus = endpoint.replaceAX(text); method = "accessibility_after_unposted_paste"
+                if endpoint.canTypeDirect {
+                    guard reason != "clipboard_unavailable", !replacingSelection, before.selection?.length == 0, DirectInputPlan.chunks(text) != nil else {
+                        return TextDeliveryResult(status:"card",method:"none",reason:"direct_input_not_safe")
+                    }
+                    switch endpoint.beginDirectInput(text,before:before) {
+                    case .posted: method = "unicode_after_unposted_paste"; axStatus = nil
+                    case .notPosted(let failure): return TextDeliveryResult(status:"card",method:"none",reason:failure)
+                    case .partiallyPosted(let failure): return TextDeliveryResult(status:"unconfirmed",method:"unicode_after_unposted_paste",reason:failure)
+                    }
+                } else {
+                    guard endpoint.canReplaceAX else { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
+                    axStatus = endpoint.replaceAX(text); method = "accessibility_after_unposted_paste"
+                }
             }
         } else {
             if let reason = try await focusFailure(endpoint) { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
+            if requireCapturedSelection, endpoint.snapshot() != before || !endpoint.isCurrent() {
+                return TextDeliveryResult(status:"card",method:"none",reason:"editor_changed_before_replacement")
+            }
             axStatus = endpoint.replaceAX(text); method = "accessibility"
         }
         // A successful setter or a posted paste is only an attempt. Do not send
@@ -218,7 +302,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             let after = endpoint.snapshot()
             lastAfter = after
             if verified(before:before,after:after,text:text,endpoint:endpoint) { readbackConfirmed = true; return result("inserted","readback_matched") }
-            if method == "native_paste", !replacingSelection, verifiedEmptyLine(before:before,after:after,text:text) {
+            if ["native_paste","unicode_after_unposted_paste"].contains(method), !replacingSelection, verifiedEmptyLine(before:before,after:after,text:text) {
                 readbackConfirmed = true; return result("inserted","readback_empty_line_normalized")
             }
             // Rich editors can expose an intermediate accessibility value while
@@ -233,6 +317,17 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
 
 /// Preserve every retrievable format, and never overwrite a subsequent user copy.
 @MainActor final class TemporaryPasteboard {
+    enum PreparationFailure: Error {
+        case unreadableFormat, readUnavailable, changed, writeFailed
+        var code:String {
+            switch self {
+            case .unreadableFormat: return "clipboard_unreadable_format"
+            case .readUnavailable: return "clipboard_read_unavailable"
+            case .changed: return "clipboard_changed_during_preparation"
+            case .writeFailed: return "clipboard_write_failed"
+            }
+        }
+    }
     // Existing screenshot/clipboard observers recognize this marker. Restoring
     // an old image is not a new user copy and must not be imported again.
     static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
@@ -255,25 +350,31 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     private var scheduled = false
     init(text: String, board: NSPasteboard = .general) throws {
         self.board = board
+        guard board.accessBehavior != .alwaysDeny else { throw PreparationFailure.readUnavailable }
         let initialChange = board.changeCount
-        saved = try (board.pasteboardItems ?? []).map { item in
+        // A nil item list with advertised formats is not an empty clipboard.
+        let items = board.pasteboardItems
+        if items == nil {
+            guard let types = board.types, types.isEmpty else { throw PreparationFailure.readUnavailable }
+        }
+        saved = try (items ?? []).map { item in
             var values: [NSPasteboard.PasteboardType: Data] = [:]
             for type in item.types {
-                guard let data = item.data(forType:type) else { throw ZiError("剪贴板包含无法完整恢复的格式，本次保留为结果卡片。") }
+                guard let data = item.data(forType:type) else { throw PreparationFailure.unreadableFormat }
                 values[type] = data
             }
             return values
         }
-        guard board.changeCount == initialChange else { throw ZiError("剪贴板在准备期间发生变化，未自动输入。") }
+        guard board.changeCount == initialChange else { throw PreparationFailure.changed }
         ownedChange = board.clearContents()
-        guard board.changeCount == ownedChange else { throw ZiError("剪贴板已由其他操作更改，未自动输入。") }
+        guard board.changeCount == ownedChange else { throw PreparationFailure.changed }
         let item = NSPasteboardItem()
         item.setString(text,forType:.string)
         item.setData(Data(),forType:Self.transientType)
         // Publish content and marker together; never briefly expose an
         // unmarked restoration for an image observer to ingest.
         let wrote = board.writeObjects([item]); ownedChange = board.changeCount
-        if !wrote { restore(); throw ZiError("无法准备临时文本输入。") }
+        if !wrote { restore(); throw PreparationFailure.writeFailed }
     }
     func restore(after delay: TimeInterval = 0) {
         guard !finished, !scheduled else { return }

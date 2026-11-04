@@ -1,5 +1,16 @@
 import AppKit
 
+// A global shortcut and a time window cannot prove that the next recording is
+// the authorized public sentence. Reject the old collector before creating any
+// application, user profile, credential reader or microphone session. Existing
+// speaker-confirmed corpora remain available through --public-asr-replay.
+if CommandLine.arguments.dropFirst().contains(where: {
+    $0 == "--collect-public-asr" || $0.hasPrefix("--collect-public-asr=")
+}) {
+    fputs("Public recording collection is disabled: a time window cannot establish per-recording consent. No recording or diagnostic copy was started. Existing confirmed recordings may be replayed with --public-asr-replay.\n", stderr)
+    exit(64)
+}
+
 do { try ZiVoicePaths.prepareValidationProfile() } catch { fputs("Invalid validation profile: \(error.localizedDescription)\n", stderr); exit(2) }
 
 if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-host" {
@@ -103,6 +114,18 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-h
     Task { @MainActor in
         do { try await runRefinementBenchmark(); exit(0) }
         catch { fputs("Refinement level benchmark failed: \(error.localizedDescription)\n",stderr); exit(1) }
+    }
+    RunLoop.main.run()
+} else if CommandLine.arguments.contains("--cloud-latency-public") {
+    Task { @MainActor in
+        do { try await runCloudLatencyDiagnostics(); exit(0) }
+        catch { fputs("Public latency diagnostic failed: \(error.localizedDescription)\n",stderr); exit(1) }
+    }
+    RunLoop.main.run()
+} else if CommandLine.arguments.contains("--public-asr-replay") {
+    Task { @MainActor in
+        do { try await runPublicASRReplay(); exit(0) }
+        catch { fputs("Public ASR replay failed: \(error.localizedDescription)\n",stderr); exit(1) }
     }
     RunLoop.main.run()
 } else if CommandLine.arguments.contains("--self-test") {

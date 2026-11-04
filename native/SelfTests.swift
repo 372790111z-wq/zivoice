@@ -77,7 +77,16 @@ final class FixtureProtocol: URLProtocol {
     var passed: [String] = try refinementPolicyTests()
     passed += try settingsIntegrationTests()
     passed += try await runTextDeliveryChecks()
+    passed += try runPublicASRCorpusChecks()
+    passed += try audioIntegrityChecks()
     func check(_ condition: @autoclosure () -> Bool, _ name: String) throws { guard condition() else { throw ZiError("断言失败：" + name) }; passed.append(name); if ProcessInfo.processInfo.environment["ZIVOICE_TEST_TRACE"] == "1" { fputs("PASS \(name)\n", stderr) } }
+    try check(FocusTarget.retryableFocusError(.noValue) && FocusTarget.retryableFocusError(.cannotComplete),"original-target-temporary-no-value-uses-existing-bounded-focus-retry")
+    try check(![AXError.success,.apiDisabled,.invalidUIElement,.attributeUnsupported,.illegalArgument].contains(where:FocusTarget.retryableFocusError),"permission-invalid-element-and-unsupported-focus-errors-never-become-retryable-or-confirmed")
+    try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",webEditor:false,bundleIdentifier:"com.openai.codex",selection:NSRange(location:0,length:0),value:"可疑的原始显示值"), "codex-native-textarea-without-webarea-ancestor-still-probes-independent-document")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXGroup",webEditor:false,bundleIdentifier:"com.openai.codex",selection:NSRange(location:0,length:0),value:"聊天选择") && !FocusTarget.shouldProbeDocument(role:"AXTextArea",webEditor:false,bundleIdentifier:"com.apple.TextEdit",selection:NSRange(location:0,length:0),value:"真实草稿"), "codex-probe-does-not-expand-to-chat-groups-or-unrelated-native-editors")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXTextArea",webEditor:false,bundleIdentifier:"com.openai.codex",selection:NSRange(location:1,length:0),value:"真实草稿"), "codex-document-probe-requires-original-empty-caret-position")
+    let metricStart = Date(timeIntervalSince1970: 100)
+    try check(ServiceRequestObserver.milliseconds(metricStart, metricStart.addingTimeInterval(0.125)) == 125 && ServiceRequestObserver.milliseconds(nil,metricStart) == nil && ServiceRequestObserver.milliseconds(metricStart,metricStart.addingTimeInterval(-1)) == nil, "network-metrics-keep-missing-and-invalid-timestamps-unknown")
     let moneyCases = [("¥123四角五分", "¥123.45"),("¥3002一角", "¥3002.10"),("804元零六分", "804.06元"),("7块8角9分", "7.89块"),("¥-12三角", "¥-12.30"),("¥0零五分", "¥0.05"),("总额21元1角，退款8元2分", "总额21.10元，退款8.02元")]
     try check(moneyCases.allSatisfy { AmountNormalization.normalize($0.0) == $0.1 }, "amount-normalization-converts-only-explicit-unit-evidence-with-unseen-values")
     let unchangedMoney = ["132.495", "金额132.495元", "单价0.5678元每度", "版本3.4.5", "账号12345", "一百二十三元四角五分", "123元4.5分", "¥123十二角", "¥123四角五十分", "¥123四角五分六厘", "123元五分之一", "请不要转账"]
@@ -128,6 +137,21 @@ final class FixtureProtocol: URLProtocol {
     unsafeQwenASR = QwenASRModel.config; unsafeQwenASR.endpoint = "/unapproved/model/path"
     do { _ = try QwenASRModel.validate(unsafeQwenASR); throw NSError(domain:"assert",code:1) }
     catch is ZiError { passed.append("qwen-asr-only-loads-the-explicitly-approved-fixed-local-model") }
+    let alignedReply:[String:Any] = ["audioPrefixSamples":80,"recognitionProfile":"qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3","selectedAudioPrefixSamples":80,"asrAttempts":1]
+    try check(QwenASRModel.acceptsInputProfile(alignedReply,language:1,numericContext:false),"qwen-asr-chinese-reply-declares-actual-alignment")
+    try check(!QwenASRModel.acceptsInputProfile(alignedReply,language:0,numericContext:false) && !QwenASRModel.acceptsInputProfile(alignedReply,language:2,numericContext:false) && !QwenASRModel.acceptsInputProfile(alignedReply,language:3,numericContext:false),"qwen-asr-alignment-does-not-silently-extend-to-untested-languages")
+    try check(!QwenASRModel.acceptsInputProfile(alignedReply,language:1,numericContext:true),"qwen-asr-numeric-diagnostic-keeps-distinct-input-contract")
+    for (key,value) in [("audioPrefixSamples",0 as Any),("audioPrefixSamples",79 as Any),("recognitionProfile","qwen3-asr-0.6b-8bit-silero-vad-v1" as Any)] {
+        var wrong = alignedReply; wrong[key] = value
+        try check(!QwenASRModel.acceptsInputProfile(wrong,language:1,numericContext:false),"qwen-asr-refuses-wrong-preprocessing-\(key)-\(value)")
+    }
+    try check(!QwenASRModel.acceptsInputProfile([:],language:1,numericContext:false),"qwen-asr-old-worker-cannot-masquerade-as-aligned-result")
+    for mutation in [["selectedAudioPrefixSamples":0,"asrAttempts":1],["selectedAudioPrefixSamples":80,"asrAttempts":0],["selectedAudioPrefixSamples":80,"asrAttempts":3],["selectedAudioPrefixSamples":79,"asrAttempts":2]] {
+        var wrong=alignedReply;for (key,value) in mutation {wrong[key]=value}
+        try check(!QwenASRModel.acceptsInputProfile(wrong,language:1,numericContext:false),"qwen-asr-refuses-inconsistent-replay-\(mutation["selectedAudioPrefixSamples"]!)-\(mutation["asrAttempts"]!)")
+    }
+    var replayedReply=alignedReply;replayedReply["selectedAudioPrefixSamples"]=0;replayedReply["asrAttempts"]=2
+    try check(QwenASRModel.acceptsInputProfile(replayedReply,language:1,numericContext:false),"qwen-asr-comma-replay-is-explicit-not-a-hidden-model-switch")
     var emptyModel = ServiceConfig(); emptyModel.provider = "whisper"; emptyModel.endpoint = "/opt/homebrew/share/whisper-cpp/for-tests-ggml-tiny.bin"; emptyModel.model = "empty-test-only"
     do { _ = try ModelServices.validateWhisper(emptyModel); throw NSError(domain:"assert",code:1) } catch is ZiError { passed.append("empty-whisper-test-weights-rejected") }
     let preferences = Preferences(); try check(preferences.audioRetention == "discard", "confirmed-audio-retention-default")
@@ -229,7 +253,11 @@ final class FixtureProtocol: URLProtocol {
     let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 24000)!; buffer.frameLength = 24000
     for channel in 0..<2 { for i in 0..<24000 { buffer.floatChannelData![channel][i] = Float(sin(Double(i) * 2 * Double.pi * 440 / 48000) * 0.1) } }
     try sourceFile!.write(from: buffer); sourceFile = nil
-    try Recorder.convert(source: source, output: wav)
+    let conversion = try Recorder.convert(source: source, output: wav, expectedSourceFrames:24000)
+    try check(conversion.sourceFrames == 24000 && abs(Double(conversion.outputFrames)-conversion.expectedOutputFrames) <= 1,"recording-frame-count-is-validated-before-and-after-production-conversion")
+    let rejectedOutput = root.appendingPathComponent("mismatched-frame-count.wav")
+    do { try Recorder.convert(source:source,output:rejectedOutput,expectedSourceFrames:23999);throw NSError(domain:"assert",code:1) }
+    catch is ZiError { try check(!FileManager.default.fileExists(atPath:rejectedOutput.path),"incomplete-captured-file-is-rejected-before-creating-asr-wave") }
     let result = try AVAudioFile(forReading: wav)
     try check(result.fileFormat.sampleRate == 16000 && result.fileFormat.channelCount == 1 && abs(result.length - 8000) <= 4, "real-audio-resampling-48k-stereo-to-16k-mono(rate=\(result.fileFormat.sampleRate),channels=\(result.fileFormat.channelCount),frames=\(result.length))")
     let header = try Data(contentsOf: wav); try check(String(data: header.prefix(4), encoding: .ascii) == "RIFF", "pcm-wav-file-produced")
@@ -481,6 +509,7 @@ final class FixtureProtocol: URLProtocol {
     _ = try await ui.web.evaluateJavaScript("document.querySelector('button[aria-label=模型与服务]').click()")
     let models = try await ui.web.evaluateJavaScript("document.querySelector('#asrProvider').value==='none' && document.querySelector('#settingsBody').textContent.includes('无真实调用记录')") as? Bool ?? false
     try check(models, "model-configuration-not-faked-as-real-use")
+    passed += try await resultCardTests(owner: ui)
     let qwenForm = try await ui.web.evaluateJavaScript("(()=>{document.querySelector('#asrProvider').value='qwen3';document.querySelector('#asrProvider').dispatchEvent(new Event('change'));return document.querySelector('#asrEndpoint').value===state.qwenASR.directory&&document.querySelector('#asrModel').value===state.qwenASR.name&&document.querySelector('#asrKey').disabled&&!document.querySelector('#asrConsent').checked})()") as? Bool ?? false
     try check(qwenForm,"qwen-asr-selector-uses-installed-model-and-disables-key-and-remote-consent")
     let qwenLocalNote = try await ui.web.evaluateJavaScript("document.querySelector('#asrEndpoint').closest('.model-form').textContent.includes('音频不上传')") as? Bool ?? false
@@ -663,11 +692,32 @@ final class FixtureProtocol: URLProtocol {
     try check(!ui.window.isVisible && ui.current?.error.contains("external failure") == true,"external-processing-error-keeps-target-app-and-recovery-history")
     external.mode = "ask"
     ui.presentDelivery(TextDeliveryResult(status:"card",method:"none",reason:"answer_card"),record:external)
-    try check(ui.window.isVisible,"explicit-question-mode-still-presents-its-answer-card")
-    ui.window.orderOut(nil)
+    try check(!ui.window.isVisible && ui.resultCard?.window?.isVisible == true,"explicit-question-mode-presents-detached-card-without-opening-main-window")
+    ui.resultCard?.close()
     _ = ui.applicationShouldHandleReopen(NSApp,hasVisibleWindows:false)
     try check(ui.window.isVisible,"explicit-dock-or-finder-reopen-restores-the-window-without-being-a-processing-callback")
     ui.window.orderOut(nil); ui.current = nil
+    let retryPreferences = ui.store.state.preferences
+    ui.store.state.preferences.localDictation = false
+    ui.store.state.preferences.text = ServiceConfig(provider:"none")
+    var retryFixture = VoiceRecord()
+    retryFixture.status = "failed"
+    retryFixture.startSource = "shortcut"
+    retryFixture.rawText = "公开恢复样本。"
+    retryFixture.asrRun = ModelRun(provider:"fixture",endpoint:"local",configuredModel:"fixture",requestedModel:"fixture",reportedModel:nil,status:"success",elapsedMs:nil)
+    try ui.store.upsert(retryFixture)
+    let retryArgs = ["id":retryFixture.id]
+    let available = ui.snapshot()["retryableRecordIDs"] as? [String]
+    try check(available?.contains(retryFixture.id)==true,"native-retry-availability-includes-saved-transcript")
+    _ = try await ui.handle("retry",args:retryArgs)
+    let retryGeneration = ui.generation
+    _ = try await ui.handle("retry",args:retryArgs)
+    await ui.activeTask?.value
+    _ = try await ui.handle("retry",args:retryArgs)
+    let retryResult = ui.store.state.records.first(where:{$0.id==retryFixture.id})
+    try check(ui.generation==retryGeneration && retryResult?.status=="completed" && retryResult?.finalText==retryFixture.rawText && retryResult?.deliveryRun?.method=="none" && retryResult?.delivery=="card","retry-duplicates-refresh-one-recovered-result-without-automatic-paste")
+    ui.store.state.preferences = retryPreferences
+    ui.current = nil
     let originalASR = restored.state.preferences.asr
     restored.state.preferences.asr = ServiceConfig(provider:"apple",model:"Apple Speech")
     _ = try await ui.handle("prepareASRComparison",args:[:]); try check(ui.asrDiagnosticArmed, "same-audio-comparison-is-explicitly-armed-without-starting-capture")

@@ -11,6 +11,7 @@ import ApplicationServices
     let role: String
     let subrole: String
     let webEditor: Bool
+    let codexEmptyParagraphContract: Bool
     private var pasteboard: TemporaryPasteboard?
     private var focusStatus = "not_checked"
     private var deliveryStarted: Date?
@@ -18,8 +19,14 @@ import ApplicationServices
     private var documentRangeEvidence: [String:Int] = [:]
     private func addTiming(_ key:String, since date:Date) { timings[key,default:0] += Date().timeIntervalSince(date)*1000 }
     var selectedTextAtCapture: String { selectedText }
-    init(pid: pid_t, application: String, bundleIdentifier: String?, element: AXUIElement, selectedText: String, selection: NSRange?, role: String, subrole: String, webEditor: Bool) {
+    init(pid: pid_t, application: String, bundleIdentifier: String?, element: AXUIElement, selectedText: String, selection: NSRange?, role: String, subrole: String, webEditor: Bool, providerVersion:String? = nil, providerBuild:String? = nil) {
         self.pid = pid; self.application = application; self.bundleIdentifier = bundleIdentifier; self.element = element; self.selectedText = selectedText; selectionAtCapture = selection; self.role = role; self.subrole = subrole; self.webEditor = webEditor
+        codexEmptyParagraphContract = Self.supportsCodexEmptyParagraph(bundleIdentifier:bundleIdentifier,version:providerVersion,build:providerBuild)
+    }
+    static func supportsCodexEmptyParagraph(bundleIdentifier:String?,version:String?,build:String?) -> Bool {
+        // Audited shipped editor U2o: the decoration is emitted only for one
+        // empty text block. Unknown app versions keep ordinary strict readback.
+        bundleIdentifier == "com.openai.codex" && version == "26.1027.61615" && build == "24141"
     }
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
@@ -50,10 +57,12 @@ import ApplicationServices
         AXUIElementSetMessagingTimeout(element,0.25)
         let role = attribute(element,kAXRoleAttribute) as? String ?? "unknown", subrole = attribute(element,kAXSubroleAttribute) as? String ?? ""
         let selected = readSelection && TextDelivery.allowsEditing(role:role,subrole:subrole) ? attribute(element,kAXSelectedTextAttribute) as? String ?? "" : ""
-        return FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element))
+        let metadata=app.bundleURL.flatMap { Bundle(url:$0) }?.infoDictionary
+        return FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element),providerVersion:metadata?["CFBundleShortVersionString"] as? String,providerBuild:metadata?["CFBundleVersion"] as? String)
     }
     func isCurrent() -> Bool { if case .same = focusState() { return true }; return false }
     func didRetryFocus() { timings["focusRetryCount",default:0] += 1 }
+    static func retryableFocusError(_ status: AXError) -> Bool { status == .cannotComplete || status == .noValue }
     func focusState() -> EditorFocusState {
         let started = Date(); defer { addTiming("focusQueryMs",since:started) }
         guard AXIsProcessTrusted() else { focusStatus = "accessibility_unavailable"; return .unavailable }
@@ -65,7 +74,7 @@ import ApplicationServices
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { focusStatus = "application_changed"; return .changed }
         guard status == .success, let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else {
             focusStatus = "focused_element_unreadable_" + String(status.rawValue)
-            return status == .cannotComplete ? .retryableUnavailable : .unavailable
+            return Self.retryableFocusError(status) ? .retryableUnavailable : .unavailable
         }
         let matches = CFEqual(focused,element)
         focusStatus = matches ? "same_element" : "focused_element_changed"
@@ -87,6 +96,19 @@ import ApplicationServices
     // Standard editing events also work for native custom editors whose AX
     // setter accepts a value without updating the application's editing state.
     var prefersPaste: Bool { true }
+    var canTypeDirect: Bool { bundleIdentifier == "com.openai.codex" && role == "AXTextArea" && TextDelivery.allowsEditing(role:role,subrole:subrole) }
+    // CLI-only, consumed by one physical user-triggered eligible input.
+    private static var directInputDiagnosticPending = CommandLine.arguments.contains("--diagnose-direct-input-once")
+    // Opt-in, one eligible original-field snapshot only. Counts and AX status
+    // codes are diagnostics, never evidence that an editing document is empty.
+    private static var fieldLinesDiagnosticPending = CommandLine.arguments.contains("--diagnose-field-lines-once")
+    static func shouldProbeDocument(role: String, webEditor: Bool, bundleIdentifier: String?, selection: NSRange?, value: String?) -> Bool {
+        // Codex can expose its editable area outside an AXWebArea. Apply the
+        // same independent proof to that exact field, never to its ancestors.
+        guard role == "AXTextArea", webEditor || bundleIdentifier == "com.openai.codex",
+              selection == NSRange(location: 0, length: 0), let value else { return false }
+        return value.utf16.count > 1 && value.utf16.count <= 1_048_576
+    }
     func snapshot() -> EditorSnapshot {
         let started = Date(); defer { addTiming("snapshotQueryMs",since:started) }
         // One bounded round trip for optional value and caret. A timeout is
@@ -103,7 +125,7 @@ import ApplicationServices
             return Int(double)
         }
         func resolved(_ value:String?,_ selection:NSRange?,_ characters:Int?,_ placeholder:String?) -> EditorSnapshot {
-            let probe = webEditor && role == "AXTextArea" && selection == NSRange(location:0,length:0) && (value?.utf16.count ?? 0) > 1
+            let probe = Self.shouldProbeDocument(role:role, webEditor:webEditor, bundleIdentifier:bundleIdentifier, selection:selection, value:value)
             documentRangeEvidence = [:]
             var result = EditorSnapshot.resolve(value:value,selection:selection,characters:characters,placeholder:placeholder,multilineEditor:role == "AXTextArea",documentText:probe ? editorDocumentText(value:value,characters:characters) : nil,readRange:parameterizedText)
             result.evidence["documentRangeAttempted"] = probe ? 1 : 0
@@ -124,32 +146,191 @@ import ApplicationServices
     }
     private func editorDocumentText(value:String?,characters:Int?) -> EditorSnapshot.DocumentText? {
         let started = Date(); defer { addTiming("documentRangeQueryMs",since:started) }
-        // Four bounded optional requests at most (100 ms total AX timeout).
-        // Never fall back to a parent: its range could contain the whole chat.
-        AXUIElementSetMessagingTimeout(element,0.025)
+        // A shared 100 ms budget includes every optional request. Never query
+        // an ancestor: its document bounds could contain the entire chat.
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.1
         defer { AXUIElementSetMessagingTimeout(element,0.1) }
+        func prepareQuery() -> Bool {
+            let remaining = deadline-ProcessInfo.processInfo.systemUptime
+            guard remaining > 0.001 else { documentRangeEvidence["documentProbeBudgetExpired"] = 1; return false }
+            AXUIElementSetMessagingTimeout(element,Float(min(0.025,remaining))); return true
+        }
         func query(_ name:String,_ parameter:CFTypeRef) -> CFTypeRef? {
+            guard prepareQuery() else { return nil }
             var result:CFTypeRef?
             guard AXUIElementCopyParameterizedAttributeValue(element,name as CFString,parameter,&result) == .success else { return nil }
             return result
+        }
+        if Self.fieldLinesDiagnosticPending {
+            Self.fieldLinesDiagnosticPending = false
+            documentRangeEvidence["fieldLinesDiagnostic"] = 1
+            func diagnosticQuery(_ name:String,_ parameter:CFTypeRef,_ key:String) -> CFTypeRef? {
+                guard prepareQuery() else { documentRangeEvidence[key+"Status"] = -1; return nil }
+                var result:CFTypeRef?
+                let status = AXUIElementCopyParameterizedAttributeValue(element,name as CFString,parameter,&result)
+                documentRangeEvidence[key+"Status"] = Int(status.rawValue)
+                return status == .success ? result : nil
+            }
+            func diagnosticRange(_ name:String,_ index:Int,_ key:String) {
+                guard let raw = diagnosticQuery(name,NSNumber(value:index),key), CFGetTypeID(raw) == AXValueGetTypeID() else { return }
+                var range = CFRange()
+                guard AXValueGetValue(unsafeBitCast(raw,to:AXValue.self),.cfRange,&range),
+                      range.location >= 0, range.location <= 1_048_576,
+                      range.length >= 0, range.length <= 1_048_576-range.location else { return }
+                documentRangeEvidence[key+"Location"] = range.location
+                documentRangeEvidence[key+"Length"] = range.length
+            }
+            // A complete requested regular range may disagree with marker
+            // text. Record that disagreement without normalizing either one.
+            if let count = characters, count >= 0, count <= 1_048_576 {
+                var full = CFRange(location:0,length:count)
+                if let parameter = AXValueCreate(.cfRange,&full),
+                   let text = diagnosticQuery(kAXStringForRangeParameterizedAttribute,parameter,"fieldFullRange") as? String {
+                    documentRangeEvidence["fieldFullRangeUTF16"] = text.utf16.count
+                    documentRangeEvidence["fieldFullRangeMatchesValue"] = text == value ? 1 : 0
+                }
+                diagnosticRange(kAXRangeForLineParameterizedAttribute,0,"fieldLine0")
+                diagnosticRange(kAXRangeForLineParameterizedAttribute,1,"fieldLine1")
+                diagnosticRange(kAXRangeForIndexParameterizedAttribute,0,"fieldIndex0")
+                if count > 0 { diagnosticRange(kAXRangeForIndexParameterizedAttribute,count-1,"fieldLastIndex") }
+            }
+        }
+        func integer(_ raw:CFTypeRef?) -> Int? {
+            guard let raw, CFGetTypeID(raw) == CFNumberGetTypeID(), let n = raw as? NSNumber,
+                  n.doubleValue.isFinite, n.doubleValue >= 0, n.doubleValue <= 1_048_576,
+                  n.doubleValue.rounded() == n.doubleValue else { return nil }
+            return n.intValue
+        }
+        func readDocument(_ range:CFTypeRef?) -> EditorSnapshot.DocumentText? {
+            guard let range, CFGetTypeID(range) == AXTextMarkerRangeGetTypeID(),
+                  let length = integer(query("AXLengthForTextMarkerRange",range)),
+                  let text = query("AXStringForTextMarkerRange",range) as? String else { return nil }
+            return .init(text:text,length:length)
         }
         let markerRange = query("AXTextMarkerRangeForUIElement",element)
         documentRangeEvidence["documentMarkerAvailable"] = markerRange == nil ? 0 : 1
         // Unsupported marker APIs remain unknown. A regular range supplies
         // length/equality diagnostics only; a clipped range cannot prove blank.
-        if markerRange == nil, let count = characters, count >= 0, count <= 1_048_576 {
+        if markerRange == nil, let count = characters, count >= 0, count <= 1_048_576, prepareQuery() {
             let full = parameterizedText(NSRange(location:0,length:count))
             documentRangeEvidence["regularFullRangeUTF16"] = full?.utf16.count ?? -1
             documentRangeEvidence["regularFullRangeMatchesValue"] = full == nil ? -1 : full == value ? 1 : 0
         }
-        guard let range = markerRange,
-              CFGetTypeID(range) == AXTextMarkerRangeGetTypeID(),
-              let rawLength = query("AXLengthForTextMarkerRange",range),
-              CFGetTypeID(rawLength) == CFNumberGetTypeID(), let number = rawLength as? NSNumber,
-              number.doubleValue.isFinite, number.doubleValue >= 0, number.doubleValue <= 1_048_576,
-              number.doubleValue.rounded() == number.doubleValue,
-              let text = query("AXStringForTextMarkerRange",range) as? String else { return nil }
-        return EditorSnapshot.DocumentText(text:text,length:number.intValue)
+        let document = readDocument(markerRange)
+        if let document, document.length == document.text.utf16.count,
+           document.text.isEmpty || document.text == "\n" { return document }
+        // AXStartTextMarker/AXEndTextMarker may describe the entire web page.
+        // Use the audited editor's explicit empty-paragraph contract and the
+        // complete original-field range, with one noneditable display leaf.
+        // A real draft, readonly chip before the caret, missing provider APIs,
+        // cross-field marker or nonempty suffix is never normalized away.
+        if codexEmptyParagraphContract, let markerRange, let document, document.text == value, document.length == characters {
+            func boundedAttribute(_ node:AXUIElement,_ name:String) -> CFTypeRef? {
+                guard prepareQuery() else { return nil }
+                let remaining = deadline-ProcessInfo.processInfo.systemUptime
+                AXUIElementSetMessagingTimeout(node,Float(max(0.001,min(0.015,remaining))))
+                defer { if !CFEqual(node,element) { AXUIElementSetMessagingTimeout(node,0.25) } }
+                var raw:CFTypeRef?
+                return AXUIElementCopyAttributeValue(node,name as CFString,&raw) == .success ? raw : nil
+            }
+            func names(_ node:AXUIElement) -> [String]? {
+                guard prepareQuery() else { return nil }
+                let remaining=deadline-ProcessInfo.processInfo.systemUptime
+                AXUIElementSetMessagingTimeout(node,Float(max(0.001,min(0.015,remaining))))
+                defer {if !CFEqual(node,element) {AXUIElementSetMessagingTimeout(node,0.25)}}
+                var raw:CFArray?
+                return AXUIElementCopyAttributeNames(node,&raw) == .success ? raw as? [String] : nil
+            }
+            var containedNodes=[element]
+            func contained(_ node:AXUIElement) -> Bool {
+                var current = node
+                var chain:[AXUIElement]=[]
+                for _ in 0..<8 {
+                    if containedNodes.contains(where:{CFEqual($0,current)}) {containedNodes+=chain;return true}
+                    chain.append(current)
+                    guard let raw=boundedAttribute(current,kAXParentAttribute),CFGetTypeID(raw)==AXUIElementGetTypeID() else { return false }
+                    let parent=unsafeBitCast(raw,to:AXUIElement.self)
+                    if CFEqual(parent,current) { return false };current=parent
+                }
+                return false
+            }
+            func ownedRange(_ range:CFTypeRef) -> Bool {
+                guard CFGetTypeID(range)==AXTextMarkerRangeGetTypeID() else {return false}
+                let typed=unsafeBitCast(range,to:AXTextMarkerRange.self)
+                for marker in [AXTextMarkerRangeCopyStartMarker(typed),AXTextMarkerRangeCopyEndMarker(typed)] {
+                    guard let raw=query("AXUIElementForTextMarker",marker),CFGetTypeID(raw)==AXUIElementGetTypeID(),contained(unsafeBitCast(raw,to:AXUIElement.self)) else {return false}
+                }
+                return true
+            }
+            func prefixDocument() -> EditorSnapshot.DocumentText? {
+                guard let classes=boundedAttribute(element,"AXDOMClassList") as? [String],classes.contains("ProseMirror"),
+                      let paragraphs=boundedAttribute(element,kAXChildrenAttribute) as? [AXUIElement],paragraphs.count==1,
+                      let paragraphClasses=boundedAttribute(paragraphs[0],"AXDOMClassList") as? [String],paragraphClasses.contains("prosemirror-placeholder"),
+                      let fieldNames=names(element),fieldNames.contains("AXEditableAncestor"),fieldNames.contains("AXHighestEditableAncestor"),
+                      !document.text.isEmpty,ownedRange(markerRange) else {return nil}
+                // In the audited editor the marker is a document-state
+                // declaration: one empty text block, not arbitrary readonly
+                // text. Account for its sole blank paragraph separately.
+                let tail=EditorSnapshot.DocumentText(text:document.text.hasSuffix("\n") ? "\n" : "",length:document.text.hasSuffix("\n") ? 1 : 0)
+                let prefix=EditorSnapshot.DocumentText(text:tail.length==1 ? String(document.text.dropLast()) : document.text,length:document.length-tail.length)
+                guard prefix.length>0 else {return nil}
+                documentRangeEvidence["codexEmptyParagraphContract"]=1
+                documentRangeEvidence["displayPrefixUTF16"]=prefix.length
+                var pending=[element],seen:[AXUIElement]=[],matched=false
+                while !pending.isEmpty && seen.count<16 && !matched {
+                    let node=pending.removeFirst()
+                    if seen.contains(where:{CFEqual($0,node)}) {continue};seen.append(node)
+                    guard contained(node) else {return nil}
+                    if boundedAttribute(node,kAXRoleAttribute) as? String == "AXStaticText",
+                       boundedAttribute(node,kAXValueAttribute) as? String == prefix.text,
+                       let leafNames=names(node),!leafNames.contains("AXEditableAncestor"),!leafNames.contains("AXHighestEditableAncestor"),
+                       let leafRange=query("AXTextMarkerRangeForUIElement",node),ownedRange(leafRange),let leaf=readDocument(leafRange),
+                       leaf.text==prefix.text,leaf.length==prefix.length {
+                        matched=true;break
+                    }
+                    if let children=boundedAttribute(node,kAXChildrenAttribute) as? [AXUIElement] {pending+=children}
+                }
+                guard matched,boundedAttribute(element,kAXValueAttribute) as? String == value,
+                      (boundedAttribute(paragraphs[0],"AXDOMClassList") as? [String])?.contains("prosemirror-placeholder")==true,
+                      let selectionRaw=boundedAttribute(element,kAXSelectedTextRangeAttribute),CFGetTypeID(selectionRaw)==AXValueGetTypeID() else {return nil}
+                var selection=CFRange()
+                guard AXValueGetValue(unsafeBitCast(selectionRaw,to:AXValue.self),.cfRange,&selection),selection.location==0,selection.length==0 else {return nil}
+                return EditorSnapshot.DocumentText.afterDisplayPrefix(full:document,prefix:prefix,tail:tail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:matched,emptyContract:codexEmptyParagraphContract)
+            }
+            if let canonical=prefixDocument() {
+                documentRangeEvidence["displayPrefixProven"]=1
+                return canonical
+            }
+            documentRangeEvidence["displayPrefixProven"]=0
+        }
+        documentRangeEvidence["documentBoundaryAttempted"] = 1
+        guard prepareQuery() else { return document }
+        var rawBounds:CFArray?
+        let status = AXUIElementCopyMultipleAttributeValues(element,["AXStartTextMarker","AXEndTextMarker"] as CFArray,[],&rawBounds)
+        documentRangeEvidence["documentBoundaryStatus"] = Int(status.rawValue)
+        guard status == .success, let bounds = rawBounds as? [Any], bounds.count == 2 else { return document }
+        let start = bounds[0] as CFTypeRef, end = bounds[1] as CFTypeRef
+        guard CFGetTypeID(start) == AXTextMarkerGetTypeID(), CFGetTypeID(end) == AXTextMarkerGetTypeID() else {
+            documentRangeEvidence["documentBoundaryMarkersAvailable"] = 0; return document
+        }
+        documentRangeEvidence["documentBoundaryMarkersAvailable"] = 1
+        func owned(_ marker:CFTypeRef,_ key:String) -> Bool? {
+            guard let owner = query("AXUIElementForTextMarker",marker), CFGetTypeID(owner) == AXUIElementGetTypeID() else { documentRangeEvidence[key] = -1; return nil }
+            let same = CFEqual(owner,element); documentRangeEvidence[key] = same ? 1 : 0; return same
+        }
+        let startOwner = owned(start,"documentBoundaryStartOwner"), endOwner = owned(end,"documentBoundaryEndOwner")
+        // Check ownership before reading any boundary text. Cross-document
+        // markers are neither queried through a parent nor accepted as empty.
+        guard startOwner == true, endOwner == true else { return document }
+        let startIndex = integer(query("AXIndexForTextMarker",start)), endIndex = integer(query("AXIndexForTextMarker",end))
+        documentRangeEvidence["documentBoundaryStart"] = startIndex ?? -1
+        documentRangeEvidence["documentBoundaryEnd"] = endIndex ?? -1
+        guard startIndex == 0, let endIndex, endIndex <= 1 else { return document }
+        let boundary = readDocument(query("AXTextMarkerRangeForUnorderedTextMarkers",[start,end] as CFArray))
+        documentRangeEvidence["documentBoundaryUTF16"] = boundary?.length ?? -1
+        let proven = EditorSnapshot.DocumentText.ownedEmpty(text:boundary?.text,length:boundary?.length,start:startIndex,end:endIndex,startOwner:startOwner,endOwner:endOwner)
+        documentRangeEvidence["documentBoundaryProven"] = proven == nil ? 0 : 1
+        return proven ?? document
     }
     private func parameterizedText(_ range:NSRange) -> String? {
         let started = Date(); defer { addTiming("rangeQueryMs",since:started) }
@@ -166,23 +347,48 @@ import ApplicationServices
         return (value as NSString).substring(with:range)
     }
     func replaceAX(_ text: String) -> Int32 { AXUIElementSetAttributeValue(element,kAXSelectedTextAttribute as CFString,text as CFString).rawValue }
-    func beginPaste(_ text: String) -> PasteAttempt {
+    func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt {
         guard canPaste else { return .notPosted("not_editable_at_paste") }
         guard CGPreflightPostEventAccess() else { return .notPosted("event_permission_unavailable") }
         if let reason = pasteFocusFailure() { return .notPosted(reason) }
+        if canTypeDirect, Self.directInputDiagnosticPending {
+            Self.directInputDiagnosticPending = false; timings["directInputDiagnostic"] = 1
+            return .notPosted("diagnostic_direct_input")
+        }
         guard let source = CGEventSource(stateID:.combinedSessionState),
               let down = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:true),
               let up = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:false) else { return .notPosted("event_creation_failed") }
-        let beforePreparation = snapshot()
+        guard snapshot() == before else { return .notPosted("editor_changed_before_paste") }
         let clipboardStarted = Date()
         defer { if timings["clipboardPreparationMs"] == nil { addTiming("clipboardPreparationMs",since:clipboardStarted) } }
-        do { pasteboard = try TemporaryPasteboard(text:text); addTiming("clipboardPreparationMs",since:clipboardStarted) } catch { return .notPosted("clipboard_unavailable") }
+        timings["clipboardAccessBehavior"] = Double(NSPasteboard.general.accessBehavior.rawValue)
+        do { pasteboard = try TemporaryPasteboard(text:text); addTiming("clipboardPreparationMs",since:clipboardStarted) }
+        catch let error as TemporaryPasteboard.PreparationFailure { return .notPosted(error.code) }
+        catch { return .notPosted("clipboard_unavailable") }
+        guard snapshot() == before else { pasteboard?.restore(); pasteboard = nil; return .notPosted("editor_changed_during_preparation") }
         if let reason = pasteFocusFailure() { pasteboard?.restore(); pasteboard = nil; return .notPosted(reason) }
-        guard snapshot() == beforePreparation else { pasteboard?.restore(); pasteboard = nil; return .notPosted("editor_changed_during_preparation") }
         down.flags = .maskCommand; up.flags = .maskCommand
         // Product input path, invoked only by the user's dictation action. No
         // Return/Enter, app activation or focus change is generated here.
         down.postToPid(pid); up.postToPid(pid)
+        if let deliveryStarted { timings["eventPostedAfterMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
+        return .posted
+    }
+    func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt {
+        guard canTypeDirect, CGPreflightPostEventAccess(),
+              let chunks = DirectInputPlan.chunks(text), let source = CGEventSource(stateID:.combinedSessionState) else { return .notPosted("direct_input_unavailable") }
+        // Construct every event before the first edit. The virtual key is not
+        // Return/Enter; text is a bounded Unicode payload, never a shortcut.
+        guard let events = DirectInputPlan.events(chunks,source:source) else { return .notPosted("direct_event_creation_failed") }
+        var posted = 0
+        for (down,up) in events {
+            let held = CGEventSource.flagsState(.combinedSessionState).intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift])
+            guard held.isEmpty, isCurrent(), posted > 0 || snapshot() == before else {
+                return posted == 0 ? .notPosted("direct_focus_or_modifier_changed") : .partiallyPosted("direct_input_interrupted")
+            }
+            down.postToPid(pid); up.postToPid(pid); posted += 1
+        }
+        timings["directInputChunks"] = Double(posted)
         if let deliveryStarted { timings["eventPostedAfterMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
         return .posted
     }
@@ -199,9 +405,9 @@ import ApplicationServices
         pasteboard?.restore(after:confirmed ? 0 : 0.5); pasteboard = nil
     }
     var metadata: [String:String] { ["bundleIdentifier":bundleIdentifier ?? "unknown","role":role,"subrole":subrole,"webEditor":webEditor ? "true":"false","postingAllowed":CGPreflightPostEventAccess() ? "true":"false"] }
-    func deliver(_ text: String, replacingSelection: Bool) async throws -> TextDeliveryResult {
+    func deliver(_ text: String, replacingSelection: Bool, requireCapturedSelection: Bool = false) async throws -> TextDeliveryResult {
         timings = [:]; deliveryStarted = Date(); focusStatus = "not_checked"
-        var result = try await TextDelivery.deliver(text,replacingSelection:replacingSelection,to:self)
+        var result = try await TextDelivery.deliver(text,replacingSelection:replacingSelection,requireCapturedSelection:requireCapturedSelection,to:self)
         if let deliveryStarted {
             let elapsed = Date().timeIntervalSince(deliveryStarted)*1000
             timings["totalMs"] = elapsed

@@ -1,9 +1,16 @@
 import AppKit
 
+private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataProvider {
+    func pasteboard(_ pasteboard:NSPasteboard?, item:NSPasteboardItem, provideDataForType type:NSPasteboard.PasteboardType) {}
+}
+
 @MainActor final class FixtureEditor: EditorDeliveryEndpoint {
     var selectionAtCapture: NSRange? = NSRange(location:0,length:0)
     var selectedTextAtCapture = ""
     var canReplaceAX = true, canPaste = true, prefersPaste = false
+    var canTypeDirect = false, directCalls = 0
+    var directResult: DirectInputAttempt = .posted
+    var directSnapshot: EditorSnapshot?
     var current = true, loseFocusAfterAttempt = false
     var axChangesValue = true, pasteChangesValue = true, unexpectedAXValue = false
     var state = EditorSnapshot(value:"",selection:NSRange(location:0,length:0))
@@ -35,10 +42,15 @@ import AppKit
         if let value = TextDelivery.expectedValue(before:prior,text:text), let selection = prior.selection { state = EditorSnapshot(value:value,selection:NSRange(location:selection.location+text.utf16.count,length:0)) }
     }
     func replaceAX(_ text: String) -> Int32 { axCalls += 1; if unexpectedAXValue { state.value = "partial-unexpected" } else if axChangesValue { apply(text) }; return 0 }
-    func beginPaste(_ text: String) -> PasteAttempt {
+    func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt {
         pasteCalls += 1
         if let pasteFailure { if changeBeforeFailedPaste { state.value = "concurrent user edit" }; return .notPosted(pasteFailure) }
         if let pasteResult { state = pasteResult } else if pasteChangesValue { apply(text) }; return .posted
+    }
+    func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt {
+        directCalls += 1
+        if case .posted = directResult { if let directSnapshot { state = directSnapshot } else { apply(text) } }
+        return directResult
     }
     func finishPaste(confirmed: Bool) { restoreCalls += 1 }
 }
@@ -100,6 +112,15 @@ import AppKit
     let firstLine = lineEditor(); firstLine.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
     let firstLineResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:firstLine)
     try check(firstLineResult.status == "inserted" && firstLineResult.reason == "readback_empty_line_normalized" && firstLineResult.readback?["before_emptyLineProven"] == 1 && firstLine.pasteCalls == 1 && firstLine.axCalls == 0 && firstLine.postAttemptReads == 1,"proven-first-multiline-empty-line-transition-confirms-exact-full-text-and-caret-with-one-paste")
+    let firstDirectLine = lineEditor(); firstDirectLine.canTypeDirect = true; firstDirectLine.pasteFailure = "clipboard_read_unavailable"; firstDirectLine.directSnapshot = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
+    let firstDirectResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:firstDirectLine)
+    try check(firstDirectResult.status == "inserted" && firstDirectResult.reason == "readback_empty_line_normalized" && firstDirectResult.readback?["before_emptyLineProven"] == 1 && firstDirectLine.directCalls == 1 && firstDirectLine.axCalls == 0 && firstDirectLine.postAttemptReads == 2,"direct-first-input-uses-same-independent-empty-line-and-exact-full-document-proof")
+    for (name,body,proof,after,caret) in [("unknown-placeholder","十三字原有内容不可丢弃",false,"首次正文",4),("unproven-line","\n",false,"首次正文",4),("partial","\n",true,"首次",2),("caret-mismatch","\n",true,"首次正文",0),("draft","\n正文",true,"首次正文",4)] {
+        let e = lineEditor(body); e.canTypeDirect = true; e.pasteFailure = "clipboard_unreadable_format"; e.directSnapshot = EditorSnapshot(value:after,selection:NSRange(location:caret,length:0))
+        if !proof { e.snapshotTransform = nil }
+        let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
+        try check(r.status == "unconfirmed" && e.directCalls == 1 && e.axCalls == 0 && e.pasteCalls == 1,"direct-empty-line-proof-rejects-"+name+"-without-duplicate-input")
+    }
     let preservedLine = lineEditor()
     let preservedLineResult = try await TextDelivery.deliver("正文",replacingSelection:false,to:preservedLine)
     try check(preservedLineResult.status == "inserted" && preservedLineResult.reason == "readback_matched" && preservedLine.state.value == "正文\n","editor-preserving-the-blank-line-still-uses-original-exact-expected-value")
@@ -137,6 +158,57 @@ import AppKit
     let display = "Display value"
     let documentEmpty = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:.init(text:"",length:0),readRange:{ _ in nil })
     try check(documentEmpty.value == "" && documentEmpty.verifiable && documentEmpty.evidence["rawUTF16"] == 13 && documentEmpty.evidence["source"] == 5,"independent-editor-bounded-empty-range-can-resolve-a-display-value-without-text-logging")
+    let ownedBlank = EditorSnapshot.DocumentText.ownedEmpty(text:"",length:0,start:0,end:0,startOwner:true,endOwner:true)
+    let ownedLine = EditorSnapshot.DocumentText.ownedEmpty(text:"\n",length:1,start:0,end:1,startOwner:true,endOwner:true)
+    try check(ownedBlank?.text == "" && ownedBlank?.length == 0 && ownedLine?.text == "\n" && ownedLine?.length == 1,"owned-start-and-end-document-bounds-can-prove-empty-or-one-lf")
+    for (name,text,length,start,end,ownerA,ownerB) in [
+        ("ancestor-start","",0,0,0,false as Bool?,true as Bool?),
+        ("ancestor-end","",0,0,0,true,false),
+        ("unsupported-owner","",0,0,0,nil,true),
+        ("unknown-end-owner","",0,0,0,true,nil),
+        ("not-document-start","",0,16,16,true,true),
+        ("partial-empty-range","",0,0,16,true,true),
+        ("truncated-length","",16,0,16,true,true),
+        ("empty-range-with-real-text","真实正文",0,0,0,true,true),
+        ("nonempty-draft","真实正文",4,0,4,true,true),
+        ("two-paragraphs","\n\n",2,0,2,true,true),
+        ("astral-character","🙂",2,0,2,true,true)
+    ] {
+        try check(EditorSnapshot.DocumentText.ownedEmpty(text:text,length:length,start:start,end:end,startOwner:ownerA,endOwner:ownerB) == nil,"owned-empty-proof-rejects-"+name)
+    }
+    try check(EditorSnapshot.DocumentText.ownedEmpty(text:nil,length:0,start:0,end:0,startOwner:true,endOwner:true) == nil,"missing-boundary-text-is-not-empty")
+    try check(EditorSnapshot.DocumentText.ownedEmpty(text:"",length:nil,start:0,end:0,startOwner:true,endOwner:true) == nil,"missing-boundary-length-is-not-empty")
+    let decoration="0123456789ABCDEF"
+    let displayFull=EditorSnapshot.DocumentText(text:decoration+"\n",length:17), displayPrefix=EditorSnapshot.DocumentText(text:decoration,length:16), displayTail=EditorSnapshot.DocumentText(text:"\n",length:1)
+    let displayProof=EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:true)
+    try check(displayProof?.text=="\n" && displayProof?.length==1,"display-prefix-requires-independent-field-caret-leaf-proof")
+    for (tail,owned,leaf,selection,name) in [
+        (displayTail,false,true,NSRange(location:0,length:0),"foreign-marker"),
+        (displayTail,true,false,NSRange(location:0,length:0),"editable-or-unproved-leaf"),
+        (displayTail,true,true,NSRange(location:16,length:0),"caret-after-real-prefix"),
+        (EditorSnapshot.DocumentText(text:"真实草稿",length:4),true,true,NSRange(location:0,length:0),"real-draft-tail"),
+        (EditorSnapshot.DocumentText(text:" ",length:1),true,true,NSRange(location:0,length:0),"real-space-tail"),
+        (EditorSnapshot.DocumentText(text:"\n\n",length:2),true,true,NSRange(location:0,length:0),"multiple-paragraphs")
+    ] {
+        try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:tail,selection:selection,owned:owned,noneditableLeafMatches:leaf,emptyContract:true)==nil,"display-prefix-rejects-"+name)
+    }
+    try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:.init(text:"different",length:9),tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:true)==nil,"display-prefix-never-discards-a-nonmatching-draft")
+    try check(!FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"future",build:"24141") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"future") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"other.editor",version:"26.1027.61615",build:"24141"),"codex-placeholder-contract-is-not-assumed-for-other-apps-or-updates")
+    try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:false)==nil,"readonly-prefix-without-editor-empty-contract-is-never-discarded")
+    let displayedBlank=EditorSnapshot.resolve(value:decoration+"\n",selection:NSRange(location:0,length:0),characters:17,placeholder:nil,multilineEditor:true,documentText:displayProof,readRange:{_ in nil})
+    let displayPrefixFixture=FixtureEditor();displayPrefixFixture.prefersPaste=true;displayPrefixFixture.state=displayedBlank;displayPrefixFixture.pasteResult=EditorSnapshot.resolve(value:"首次正文",selection:NSRange(location:4,length:0),characters:4,placeholder:nil,multilineEditor:true,readRange:{_ in "首次正文"})
+    let displayPrefixResult=try await TextDelivery.deliver("首次正文",replacingSelection:false,to:displayPrefixFixture)
+    try check(displayPrefixResult.status=="inserted" && displayPrefixResult.reason=="readback_empty_line_normalized" && displayPrefixFixture.pasteCalls==1,"proved-display-prefix-confirms-exact-full-document-with-one-paste")
+    let sixteen = "0123456789ABCDEF"
+    let boundaryBlank = EditorSnapshot.resolve(value:sixteen,selection:NSRange(location:0,length:0),characters:sixteen.utf16.count,placeholder:nil,multilineEditor:true,documentText:ownedBlank,readRange:{ _ in nil })
+    let proved = FixtureEditor(); proved.prefersPaste = true; proved.state = boundaryBlank
+    let provedResult = try await TextDelivery.deliver("首次输入正文",replacingSelection:false,to:proved)
+    try check(provedResult.status == "inserted" && provedResult.reason == "readback_matched" && proved.pasteCalls == 1,"independently-owned-empty-boundaries-still-require-full-post-edit-text-once")
+    let realSixteen = FixtureEditor(); realSixteen.prefersPaste = true
+    realSixteen.state = EditorSnapshot.resolve(value:sixteen,selection:NSRange(location:0,length:0),characters:sixteen.utf16.count,placeholder:nil,multilineEditor:true,documentText:.init(text:sixteen,length:sixteen.utf16.count),readRange:{ _ in nil })
+    realSixteen.pasteResult = EditorSnapshot(value:"首次输入正文",selection:NSRange(location:6,length:0))
+    let realSixteenResult = try await TextDelivery.deliver("首次输入正文",replacingSelection:false,to:realSixteen)
+    try check(realSixteenResult.status == "unconfirmed" && realSixteen.pasteCalls == 1 && realSixteen.axCalls == 0,"coherent-nonempty-document-disappearing-remains-unconfirmed-and-is-never-retried")
     let unavailableDocument = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,readRange:{ _ in "" })
     try check(unavailableDocument.value == display && unavailableDocument.evidence["source"] == 1,"thirteen-characters-and-zero-caret-alone-never-prove-placeholder")
     let actualDraft = EditorSnapshot.resolve(value:display,selection:NSRange(location:0,length:0),characters:13,placeholder:display,multilineEditor:true,documentText:.init(text:display,length:13),readRange:{ _ in nil })
@@ -211,6 +283,47 @@ import AppKit
     let denied = FixtureEditor(); denied.prefersPaste = true; denied.pasteFailure = "event_permission_unavailable"
     let deniedResult = try await TextDelivery.deliver("不能绕过",replacingSelection:false,to:denied)
     try check(deniedResult.reason == "event_permission_unavailable" && denied.axCalls == 0,"unposted-permission-failure-is-specific-and-does-not-trigger-an-alternative")
+    let direct = FixtureEditor(); direct.prefersPaste = true; direct.canTypeDirect = true; direct.pasteFailure = "clipboard_unreadable_format"
+    let directResult = try await TextDelivery.deliver("金额123.45元，不要转账🙂",replacingSelection:false,to:direct)
+    try check(directResult.status == "inserted" && directResult.method == "unicode_after_unposted_paste" && direct.directCalls == 1 && direct.axCalls == 0 && direct.pasteCalls == 1,"unreadable-clipboard-allows-one-bounded-direct-input-with-strict-readback")
+    let interrupted = FixtureEditor(); interrupted.prefersPaste = true; interrupted.canTypeDirect = true; interrupted.pasteFailure = "clipboard_unreadable_format"; interrupted.directResult = .partiallyPosted("direct_input_interrupted")
+    let interruptedResult = try await TextDelivery.deliver("不可重复",replacingSelection:false,to:interrupted)
+    try check(interruptedResult.status == "unconfirmed" && interrupted.directCalls == 1 && interrupted.axCalls == 0 && interrupted.pasteCalls == 1,"partially-posted-direct-input-never-retries-an-edit")
+    for reason in ["clipboard_changed_during_preparation","clipboard_write_failed","event_permission_unavailable","editor_changed_during_preparation","clipboard_unavailable"] {
+        let blocked = FixtureEditor(); blocked.prefersPaste = true; blocked.canTypeDirect = true; blocked.pasteFailure = reason
+        let result = try await TextDelivery.deliver("保留结果",replacingSelection:false,to:blocked)
+        try check(result.status == "card" && blocked.directCalls == 0 && blocked.axCalls == 0,"direct-input-blocks-unsafe-failure-"+reason)
+    }
+    let directChanged = FixtureEditor(); directChanged.prefersPaste = true; directChanged.canTypeDirect = true; directChanged.pasteFailure = "clipboard_unreadable_format"; directChanged.changeBeforeFailedPaste = true
+    _ = try await TextDelivery.deliver("不能追写",replacingSelection:false,to:directChanged)
+    try check(directChanged.directCalls == 0 && directChanged.axCalls == 0,"direct-fallback-requires-the-original-unchanged-snapshot")
+    let directSelection = FixtureEditor(); directSelection.prefersPaste = true; directSelection.canTypeDirect = true; directSelection.pasteFailure = "clipboard_read_unavailable"; directSelection.state = EditorSnapshot(value:"原文",selection:NSRange(location:0,length:2)); directSelection.selectionAtCapture = directSelection.state.selection; directSelection.selectedTextAtCapture = "原文"
+    let selectionResult = try await TextDelivery.deliver("改文",replacingSelection:true,to:directSelection)
+    try check(selectionResult.status == "card" && directSelection.directCalls == 0 && directSelection.axCalls == 0,"selected-rewrite-never-uses-direct-input-fallback")
+    for unsafe in ["两行\n内容","回车\r","制表\t","\u{1b}","\u{2028}",String(repeating:"字",count:513),String(repeating:"👩‍👩‍👧‍👦",count:1)] {
+        // A single family emoji is <=16 UTF16 and remains intact.
+        if unsafe == "👩‍👩‍👧‍👦" { try check(DirectInputPlan.chunks(unsafe)?.count == 1,"direct-input-keeps-extended-grapheme-clusters-intact"); continue }
+        try check(DirectInputPlan.chunks(unsafe) == nil,"direct-input-rejects-control-or-unbounded-text-"+String(passed.count))
+    }
+    let chunkText = String(repeating:"文",count:15)+"🙂中文"+String(repeating:"e\u{301}",count:9)
+    let chunks = DirectInputPlan.chunks(chunkText) ?? []
+    try check(chunks.allSatisfy { !$0.isEmpty && $0.count <= 16 } && chunks.flatMap { $0 } == Array(chunkText.utf16),"direct-input-chunking-retains-all-unicode-code-units-without-splitting-surrogates")
+    if let source = CGEventSource(stateID:.combinedSessionState), let events = DirectInputPlan.events(chunks,source:source) {
+        var roundtrip:[UniChar] = []
+        for (index,pair) in events.enumerated() {
+            for event in [pair.0,pair.1] {
+                var count = 0, payload = [UniChar](repeating:0,count:32)
+                event.keyboardGetUnicodeString(maxStringLength:32,actualStringLength:&count,unicodeString:&payload)
+                try check(count == chunks[index].count && Array(payload.prefix(count)) == chunks[index] && event.flags.isEmpty && event.getIntegerValueField(.keyboardEventKeycode) != 36,"native-event-unicode-payload-roundtrips-without-modifiers-or-enter-"+String(passed.count))
+            }
+            var count = 0, payload = [UniChar](repeating:0,count:32)
+            pair.0.keyboardGetUnicodeString(maxStringLength:32,actualStringLength:&count,unicodeString:&payload); roundtrip += payload.prefix(count)
+        }
+        try check(roundtrip == Array(chunkText.utf16),"constructed-event-sequence-retains-complete-unicode-text-without-posting")
+    } else { throw ZiError("无法构造有界事件检查") }
+    let directPosted = FixtureEditor(); directPosted.prefersPaste = true; directPosted.canTypeDirect = true; directPosted.pasteChangesValue = false
+    _ = try await TextDelivery.deliver("不能补打",replacingSelection:false,to:directPosted)
+    try check(directPosted.directCalls == 0 && directPosted.axCalls == 0 && directPosted.pasteCalls == 1,"posted-paste-cannot-reach-direct-fallback-even-without-readback")
     let postedNoEffect = FixtureEditor(); postedNoEffect.prefersPaste = true; postedNoEffect.pasteChangesValue = false
     let postedResult = try await TextDelivery.deliver("不能重复",replacingSelection:false,to:postedNoEffect)
     try check(postedResult.status == "unconfirmed" && postedNoEffect.pasteCalls == 1 && postedNoEffect.axCalls == 0,"posted-paste-without-confirmation-never-falls-back-to-another-edit")
@@ -250,7 +363,24 @@ import AppKit
     try check(postUnavailableResult.status == "unconfirmed" && postUnavailableResult.reason == "focus_unavailable_after_attempt" && postUnavailable.pasteCalls == 1 && postUnavailable.axCalls == 0 && postUnavailable.restoreCalls == 1,"post-paste-unavailable-focus-stays-unconfirmed-and-cleans-up-once")
     let changed = FixtureEditor(); changed.state = EditorSnapshot(value:"abc",selection:NSRange(location:2,length:0))
     let changedResult = try await TextDelivery.deliver("x",replacingSelection:false,to:changed)
-    try check(changedResult.reason == "selection_changed" && changed.axCalls == 0,"caret-move-during-recording-blocks-insertion")
+    try check(changedResult.reason == "selection_changed" && changed.axCalls == 0,"caret-move-after-target-capture-blocks-insertion")
+    let stopTarget = FixtureEditor(); stopTarget.prefersPaste = true
+    stopTarget.state = EditorSnapshot(value:"甲旧文乙",selection:NSRange(location:1,length:2))
+    stopTarget.selectionAtCapture = stopTarget.state.selection; stopTarget.selectedTextAtCapture = "旧文"
+    let stoppedReplacement = try await TextDelivery.deliver("新句",replacingSelection:true,requireCapturedSelection:true,to:stopTarget)
+    try check(stoppedReplacement.status == "inserted" && stopTarget.state.value == "甲新句乙" && stopTarget.pasteCalls == 1,"dictation-replaces-only-the-range-captured-at-stop")
+    let changedStopTarget = FixtureEditor(); changedStopTarget.prefersPaste = true
+    changedStopTarget.state = EditorSnapshot(value:"甲异文乙",selection:NSRange(location:1,length:2))
+    changedStopTarget.selectionAtCapture = changedStopTarget.state.selection; changedStopTarget.selectedTextAtCapture = "旧文"
+    let changedStopResult = try await TextDelivery.deliver("新句",replacingSelection:true,requireCapturedSelection:true,to:changedStopTarget)
+    try check(changedStopResult.reason == "replacement_selection_changed" && changedStopTarget.pasteCalls == 0,"dictation-rejects-replacement-when-selected-content-changed-at-the-same-range")
+    for lostAtStop in [true,false] {
+        let unknownSelection = FixtureEditor(); unknownSelection.prefersPaste = true
+        if lostAtStop { unknownSelection.selectionAtCapture = nil }
+        else { unknownSelection.state.selection = nil }
+        let unknownResult = try await TextDelivery.deliver("新句",replacingSelection:false,requireCapturedSelection:true,to:unknownSelection)
+        try check(unknownResult.reason == "selection_unavailable" && unknownSelection.pasteCalls == 0 && unknownSelection.axCalls == 0,"dictation-requires-readable-selection-at-stop-and-delivery-\(lostAtStop)")
+    }
     let readonly = FixtureEditor(); readonly.canPaste = false; readonly.canReplaceAX = false
     let readonlyResult = try await TextDelivery.deliver("x",replacingSelection:false,to:readonly)
     try check(readonlyResult.reason == "not_editable" && readonly.axCalls == 0 && readonly.pasteCalls == 0,"read-only-focused-element-is-not-a-keyboard-paste-target")
@@ -273,6 +403,15 @@ import AppKit
     catch is CancellationError { try check(cancelled.pasteCalls == 1 && cancelled.restoreCalls == 1,"cancelled-verification-restores-pasteboard-without-repeating-input") }
     // A named private pasteboard; never read/change the user's general clipboard.
     let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+    let promised = NSPasteboardItem(), provider = UnreadablePasteboardFixture()
+    let promisedType = NSPasteboard.PasteboardType("com.zivoice.fixture-unreadable")
+    promised.setString("owned public fixture",forType:.string); promised.setDataProvider(provider,forTypes:[promisedType]); board.writeObjects([promised])
+    let originalChange = board.changeCount
+    do { _ = try TemporaryPasteboard(text:"must not replace",board:board); throw ZiError("未拒绝不可读格式") }
+    catch let error as TemporaryPasteboard.PreparationFailure {
+        try check(error.code == "clipboard_unreadable_format" && board.changeCount == originalChange && board.string(forType:.string) == "owned public fixture","unreadable-promised-format-fails-before-mutation-with-specific-error")
+    }
+    board.clearContents()
     let item = NSPasteboardItem(); item.setString("old fixture",forType:.string); let custom = NSPasteboard.PasteboardType("com.zivoice.fixture-data"); item.setData(Data([0,1,255]),forType:custom); board.writeObjects([item])
     let lease = try TemporaryPasteboard(text:"temporary fixture",board:board)
     try check(board.string(forType:.string) == "temporary fixture","temporary-pasteboard-contains-only-dictation-while-owned")

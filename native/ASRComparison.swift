@@ -5,6 +5,9 @@ import CryptoKit
 /// Opt-in, one-record diagnostic. Every adapter reads the same existing WAV;
 /// only text/statistics survive the ordinary audio-cleanup point.
 @MainActor enum ASRComparison {
+    static var existingWhisperConfig:ServiceConfig {
+        ServiceConfig(provider:"whisper",endpoint:QwenASRModel.support.appendingPathComponent("Models/ggml-large-v3-turbo.bin").path,model:"Whisper large-v3-turbo (multilingual)")
+    }
     static func bounded(_ operation: @escaping @MainActor () async throws -> RecognitionOutput) async throws -> RecognitionOutput {
         try await withThrowingTaskGroup(of: RecognitionOutput.self) { group in
             group.addTask { try await operation() }
@@ -72,8 +75,8 @@ import CryptoKit
         let digest = SHA256.hash(data:try Data(contentsOf:url)).map { String(format:"%02x",$0) }.joined()
         // Reuse the already-loaded production Qwen worker for a second decode.
         // The fresh owner is only used by an explicit standalone file probe.
-        let qwen = qwenServices ?? ModelServices(), whisper = ModelServices()
-        defer { if qwenServices == nil { qwen.cancel() }; whisper.cancel(); withExtendedLifetime((qwen,whisper)) {} }
+        let qwen = qwenServices ?? ModelServices()
+        defer { if qwenServices == nil { qwen.cancel() }; withExtendedLifetime(qwen) {} }
         var rows:[[String:Any]] = [["variant":"primary-production-fixed-language","text":record.rawText,"sourceText":record.asrSourceText ?? record.rawText,"run":record.asrRun.map(jsonObject) ?? NSNull()]]
         func compare(_ variant:String,_ operation:@escaping @MainActor () async throws -> RecognitionOutput) async throws {
             try Task.checkCancellation()
@@ -83,22 +86,16 @@ import CryptoKit
             } catch is CancellationError { throw CancellationError() }
             catch { try Task.checkCancellation(); rows.append(["variant":variant,"status":"failed","error":(error as? ZiError)?.message ?? "本机对照未获得有效结果"]) }
         }
-        try await compare("same-Qwen3-automatic-language-no-prompt") { try await qwen.transcribeQwenASR(url:url,config:QwenASRModel.config,locale:"auto") }
-        let turbo = QwenASRModel.support.appendingPathComponent("Models/ggml-large-v3-turbo.bin")
-        try await compare("installed-Whisper-turbo-file") { try await whisper.transcribeWhisper(url:url,config:ServiceConfig(provider:"whisper",endpoint:turbo.path,model:"Whisper large-v3-turbo (multilingual)"),locale:locale) }
-        if #available(macOS 27.0, *) {
-            try await compare("installed-Apple-Dictation-file-default-hints") {
-                guard let session = try await AppleAnalyzerSession.beginIfInstalled(locale:locale,terms:[],inputFile:url,selection:.dictationDefault) else { throw ZiError("此设备端语言资产未安装，不会下载。") }
-                return try await session.finish()
-            }
-        }
+        // Original primary text remains the delivered result. Fixed vocabulary
+        // contains no expected numeric answers; no cold-Whisper diagnostic wait.
+        try await compare("same-Qwen3-numeric-context-no-answers") { try await qwen.transcribeQwenASR(url:url,config:QwenASRModel.config,locale:locale,numericContext:true) }
         try Task.checkCancellation()
         let finalDigest = SHA256.hash(data:try Data(contentsOf:url)).map { String(format:"%02x",$0) }.joined()
         guard digest == finalDigest else { throw ZiError("同音频对照发现输入文件变化，结果不作比较。") }
         let folder = directory.appendingPathComponent("Diagnostics",isDirectory:true)
         try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         let report = folder.appendingPathComponent("asr-" + record.id + ".json")
-        let object:[String:Any] = ["recordID":record.id,"scope":"Explicit one-record same-WAV Qwen fixed/automatic language and installed local engines; no expected answer or hotwords, no winner selection, no cloud or audio copy, ordinary retention unchanged; extra latency is diagnostic only","audioSHA256":digest,"audioUnchanged":true,"audioStatistics":statistics,"elapsedMs":Int(Date().timeIntervalSince(started)*1000),"results":rows]
+        let object:[String:Any] = ["recordID":record.id,"scope":"Explicit one-record same-WAV original Qwen and fixed numeric-domain vocabulary; no expected numeric answer, no winner selection, no cloud or audio copy, ordinary retention unchanged; extra latency is diagnostic only","audioSHA256":digest,"audioUnchanged":true,"audioStatistics":statistics,"elapsedMs":Int(Date().timeIntervalSince(started)*1000),"results":rows]
         try JSONSerialization.data(withJSONObject:object,options:[.prettyPrinted,.sortedKeys]).write(to:report,options:.withoutOverwriting)
         try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:report.path)
         return report

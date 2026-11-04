@@ -7,7 +7,7 @@ enum RefinementLevel: String, Codable, CaseIterable {
 }
 struct RefinementEvidence: Codable {
     var level: String
-    var ruleVersion = "refinement-v0.3-9"
+    var ruleVersion = "refinement-v0.3-10"
     var status: String
     var reason: String
     var validationMs: Int?
@@ -42,13 +42,62 @@ struct RefinementPlan {
     }
     static let punctuation = "[，。！？；：、,.!?;: \\t\\r\\n]{0,2}"
 
+    private static func unfinishedQuotes(_ source: String, closed: [NSRange]) -> [NSRange] {
+        let ns = source as NSString, openers = Set("“‘「『《〈\"".utf16)
+        return (0..<ns.length).compactMap { index in
+            guard openers.contains(ns.character(at:index)),
+                  !closed.contains(where:{ NSLocationInRange(index,$0) }) else { return nil }
+            return NSRange(location:index,length:ns.length-index)
+        }
+    }
+
+    /// ASR punctuation is not reliable quotation attribution. If a reporting
+    /// cue has no paired quotation, preserve following words conservatively;
+    /// a pause, full stop or "I think" cannot prove the quoted speaker stopped.
+    /// This denies word edits only. It never invents quotes or freezes ordinary
+    /// punctuation, and a complete explicit quote retains its existing boundary.
+    private static func uncertainSpeechRanges(_ source: String, quotes: [NSRange]) throws -> [NSRange] {
+        let ns = source as NSString
+        var protected: [NSRange] = []
+        func isQuoted(_ location: Int) -> Bool {
+            quotes.contains { NSLocationInRange(location, $0) }
+        }
+        func protectAfter(_ range: NSRange) {
+            let start = NSMaxRange(range)
+            guard start < ns.length, !isQuoted(range.location), !isQuoted(start) else { return }
+            protected.append(NSRange(location:start,length:ns.length-start))
+        }
+        let chinese = try NSRegularExpression(pattern:"(?:^|(?<=[，,。；;！？!?\\n]))\\s*([\\p{Script=Han}A-Za-z0-9·]{1,24}?)(说道|问道|回答|回复|写道|表示|提到|说)[，,:：]\\s*")
+        for match in chinese.matches(in:source,range:NSRange(location:0,length:ns.length)) {
+            let subject = ns.substring(with:match.range(at:1))
+            let introducer = subject + ns.substring(with:match.range(at:2))
+            // Discourse connectors and nominal compounds are not reporting
+            // evidence. Do not disable normal hesitation/repetition cleanup.
+            let connectors = ["就是","也就是","比如","例如","换句话","总的来","这么","那么","怎么","再"]
+            guard !connectors.contains(where:{ subject.hasSuffix($0) }),
+                  !["点击","先点","选择","打开"].contains(where:{ subject.hasSuffix($0) }),
+                  !["小说","学说","假说","传说","顾问","疑问","慰问","访问"].contains(where:{ introducer.hasSuffix($0) }) else { continue }
+            protectAfter(match.range)
+        }
+        let english = try NSRegularExpression(pattern:"(?:^|(?<=[,.;:!?\\n]))\\s*([A-Za-z][A-Za-z' -]{0,40}?)\\s+(said|says|asked|replied|answered|wrote)\\s*[:,]\\s*",options:.caseInsensitive)
+        for match in english.matches(in:source,range:NSRange(location:0,length:ns.length)) {
+            let subject = ns.substring(with:match.range(at:1)).lowercased().trimmingCharacters(in:.whitespacesAndNewlines)
+            guard !["that","with that","as i","having"].contains(subject) else { continue }
+            protectAfter(match.range)
+        }
+        return protected
+    }
+
     init(source: String, level: RefinementLevel) throws {
         try LocalTextModel.validateText(source)
         guard !source.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }) else { throw ZiError("转写含不支持的控制字符，未进行整理。") }
         self.source = source; self.level = level
         let ns = source as NSString
         let quoteRE = try NSRegularExpression(pattern: "“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|《[^》]*》|〈[^〉]*〉|\"[^\"]*\"")
-        let quotes = quoteRE.matches(in: source, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        let closedQuotes = quoteRE.matches(in: source, range: NSRange(location: 0, length: ns.length)).map(\.range)
+        // A missing closing mark cannot establish an editable end of quote.
+        let quotes = closedQuotes + Self.unfinishedQuotes(source,closed:closedQuotes)
+        let protectedRanges = quotes + (level == .punct ? [] : try Self.uncertainSpeechRanges(source,quotes:quotes))
         // An explicit verbatim request is data, never an editing instruction.
         let responseOnly = source.unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }.map(String.init).joined()
         if source.contains("逐字") || source.contains("原样记录") || (!responseOnly.isEmpty && responseOnly.allSatisfy { $0 == "嗯" }) {
@@ -56,7 +105,7 @@ struct RefinementPlan {
         }
         var edits: [Edit] = []
         func add(_ range: NSRange, _ replacement: String, correction: String? = nil, optional: Bool = false) {
-            guard range.length > 0, !quotes.contains(where: { NSIntersectionRange($0, range).length > 0 }), !edits.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { return }
+            guard range.length > 0, !protectedRanges.contains(where: { NSIntersectionRange($0, range).length > 0 }), !edits.contains(where: { NSIntersectionRange($0.range, range).length > 0 }) else { return }
             if correction == nil, range.location > 0 {
                 let prefix = ns.substring(to:range.location)
                 if prefix.range(of:"(?:叫|称为|名为|名字|名称|编号|口令|密码|代号|代码|品牌|用户名|账号)[^，,。；;！？\\n]{0,12}$",options:.regularExpression) != nil { return }
@@ -140,10 +189,9 @@ struct RefinementPlan {
             for match in hesitation.matches(in:source,range:NSRange(location:0,length:ns.length)) {
                 var range = match.range
                 if NSMaxRange(range) < ns.length, [",", "，"].contains(ns.substring(with:NSRange(location:NSMaxRange(range),length:1))) { range.length += 1 }
-                if range.location > 0, [",", "，"].contains(ns.substring(with:NSRange(location:range.location-1,length:1))) {
-                    let extended = NSRange(location:range.location-1,length:range.length+1)
-                    if !edits.contains(where:{ NSIntersectionRange($0.range,extended).length > 0 }) { range = extended }
-                }
+                // Keep the preceding separator available to an adjacent
+                // connector edit ("就是说，嗯，..."). Consuming it here made
+                // otherwise independent cleanups overlap and skip the connector.
                 add(range, "")
             }
             // Narrow mechanical repeats; emphatic 不要/非常/真的 etc. are excluded.

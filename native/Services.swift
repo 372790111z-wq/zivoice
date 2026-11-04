@@ -122,11 +122,18 @@ final class ModelServices {
         }
         let result: String, reported: String?
         var headerMs: Int?, firstContentMs: Int?, transport: String?
+        let observer = config.provider == "remote" ? ServiceRequestObserver() : nil
+        var inputTokens: Int?, outputTokens: Int?, reasoningTokens: Int?
         if streaming {
-            let reply = try await sendChatStream(request)
+            let reply = try await sendChatStream(request, observer: observer)
             result = reply.text; reported = reply.model; headerMs = reply.responseHeaderMs; firstContentMs = reply.firstContentMs; transport = reply.transport
         } else {
-            let object = try await send(request)
+            let object = try await send(request, observer: observer)
+            if let usage = object["usage"] as? [String: Any] {
+                func count(_ value: Any?) -> Int? { guard let n = value as? Int, n >= 0 else { return nil }; return n }
+                inputTokens = count(usage["prompt_tokens"]); outputTokens = count(usage["completion_tokens"])
+                reasoningTokens = count((usage["completion_tokens_details"] as? [String: Any])?["reasoning_tokens"])
+            }
             guard let choices = object["choices"] as? [[String: Any]], let message = choices.first?["message"] as? [String: Any], let content = message["content"] as? String, !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ZiError("文本服务没有返回有效的 choices[0].message.content。") }
             if let reason = choices.first?["finish_reason"] as? String, reason != "stop" { throw ZiError("文本模型未完整结束（\(reason == "length" ? "输出长度受限" : "非正常完成")），未自动交付截断结果。") }
             if (managedLocal || plan != nil), choices.first?["finish_reason"] as? String != "stop" { throw ZiError("整理服务未回报完整结束状态，未自动交付。") }
@@ -138,7 +145,7 @@ final class ModelServices {
         let checkMs = Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
         let evidence = plan.map { RefinementEvidence(level: $0.level.rawValue, status: accepted ? "success" : "rejected_raw", reason: accepted ? "source_edit_lattice_matched" : "outside_source_edit_permissions", validationMs: checkMs, corrections: accepted ? $0.appliedCorrections(in: result) : []) }
         if managedLocal, reported != LocalTextModel.alias { throw ZiError("本机服务回报的模型不匹配，未自动交付。") }
-        return RecognitionOutput(text: accepted ? result : text, run: ModelRun(provider: config.provider, endpoint: endpoint.absoluteString, configuredModel: config.model, requestedModel: config.model, reportedModel: reported, status: "success", elapsedMs: Int((ProcessInfo.processInfo.systemUptime-start) * 1000), responseHeaderMs: headerMs, firstContentMs: firstContentMs, transport: transport), note: accepted ? plan?.ambiguityNote : plan == nil ? "整理结果改变了原文字词，已保留原始转写。" : "整理未通过，已使用原文", refinement: evidence)
+        return RecognitionOutput(text: accepted ? result : text, run: ModelRun(provider: config.provider, endpoint: endpoint.absoluteString, configuredModel: config.model, requestedModel: config.model, reportedModel: reported, status: "success", elapsedMs: Int((ProcessInfo.processInfo.systemUptime-start) * 1000), responseHeaderMs: headerMs, firstContentMs: firstContentMs, transport: transport, network: observer?.snapshot, inputTokens: inputTokens, outputTokens: outputTokens, reasoningTokens: reasoningTokens), note: accepted ? plan?.ambiguityNote : plan == nil ? "整理结果改变了原文字词，已保留原始转写。" : "整理未通过，已使用原文", refinement: evidence)
     }
     static func preservesDictationContent(source: String, result: String) -> Bool {
         func content(_ value: String) -> String {
@@ -197,10 +204,10 @@ final class ModelServices {
         guard let models = object["data"] as? [[String: Any]], models.contains(where: { $0["id"] as? String == config.model }) else { throw ZiError("服务已响应，但 models 列表没有所选模型；不能确认其可用。") }
         return "模型列表已核验；尚未执行录入"
     }
-    func send(_ request: URLRequest) async throws -> [String: Any] {
+    func send(_ request: URLRequest, observer: ServiceRequestObserver? = nil) async throws -> [String: Any] {
         try Task.checkCancellation()
         let data: Data, response: URLResponse
-        do { (data, response) = try await session.data(for: request) }
+        do { (data, response) = try await session.data(for: request, delegate: observer) }
         catch let error as URLError {
             if error.code == .cancelled { throw error }
             let hint: String

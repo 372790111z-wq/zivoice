@@ -1,5 +1,36 @@
 import Foundation
 
+// Six public fixture calls at most, same saved Coding service/model. No user
+// utterance, selected editor content or credential is printed or changed.
+@MainActor func runCloudLatencyDiagnostics() async throws {
+    struct PreferencesOnly: Decodable { let text: ServiceConfig }
+    struct Configuration: Decodable { let preferences: PreferencesOnly }
+    let path = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ZiVoice/state.json")
+    let saved = try JSONDecoder().decode(Configuration.self,from:Data(contentsOf:path)).preferences.text
+    guard saved.provider == "remote", saved.allowRemote,
+          saved.endpoint.trimmingCharacters(in:CharacterSet(charactersIn:"/")) == "https://open.bigmodel.cn/api/coding/paas/v4",
+          saved.model == "glm-5.3-flash" else { throw ZiError("未匹配本次公开诊断的原服务/模型，未发请求。") }
+    fputs("Public latency diagnostic: waiting for application Keychain access.\n",stderr)
+    let credentials = SessionCredentials(reader:Credentials.read)
+    guard let key = await credentials.read("text"), !key.isEmpty else { throw ZiError("请在系统窗口允许应用使用自己的已保存密钥。") }
+    let service = ModelServices()
+    let fixtures = [
+        ("translation", "请不要转账，金额是123.45元，明天下午四点再确认。", ""),
+        ("ask", "十七加二十五等于多少？只回答一个数字。", ""),
+        ("command", "把选中内容分成三条编号清单，保留原有的字词、金额、时间和否定。", "会议时间：明天下午四点。预算：1008.06元。请不要转账。")
+    ]
+    var rows: [[String:Any]] = []
+    for round in 1...2 {
+        for fixture in fixtures {
+            fputs("Public latency diagnostic: round \(round), \(fixture.0).\n",stderr)
+            let output = try await service.process(text:fixture.1,selected:fixture.2,mode:fixture.0,language:"English",config:saved,key:key,terms:[])
+            rows.append(["round":round,"mode":fixture.0,"input":fixture.1,"selected":fixture.2,"output":output.text,"run":jsonObject(output.run)])
+        }
+    }
+    let report: [String:Any] = ["scope":"Six public fixture requests, unchanged saved Coding model/key/root; timings only, no microphone/editor/private history", "results":rows]
+    print(String(decoding:try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self))
+}
+
 // Explicit CLI acceptance tool. Never exports a key or reads user utterances.
 // Only these public fixtures and the already-approved Coding destination are used.
 @MainActor func runTextBenchmark() async throws {

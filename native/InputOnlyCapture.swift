@@ -9,6 +9,7 @@ final class InputOnlyCapture {
     private var buffer: AVAudioPCMBuffer?
     private var running = false
     private var failed = false
+    private(set) var frameIntegrity = AudioFrameIntegrity()
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onFailure: ((OSStatus) -> Void)?
 
@@ -43,7 +44,7 @@ final class InputOnlyCapture {
             try Self.check(AudioUnitSetProperty(instance, kAudioOutputUnitProperty_SetInputCallback, kAudioUnitScope_Global, 0, &callback, UInt32(MemoryLayout<AURenderCallbackStruct>.size)), "安装输入回调")
         } catch { AudioComponentInstanceDispose(instance); unit = nil; throw error }
     }
-    deinit { stop(); if let unit { AudioComponentInstanceDispose(unit) } }
+    deinit { close() }
     func start() throws {
         guard let unit, !running else { throw ZiError("采集单元状态无效。") }
         try Self.check(AudioUnitInitialize(unit), "初始化麦克风")
@@ -53,6 +54,13 @@ final class InputOnlyCapture {
     func stop() {
         guard let unit, running else { return }
         AudioOutputUnitStop(unit); AudioUnitUninitialize(unit); running = false
+    }
+    // Recording objects are single-use. Dispose at input end, before the
+    // caller converts the file or waits for ASR; a local strong reference must
+    // not keep a Bluetooth input unit alive through those later stages.
+    func close() {
+        stop()
+        if let unit { AudioComponentInstanceDispose(unit); self.unit = nil }
     }
     func ioEnabled(input: Bool) -> Bool {
         guard let unit else { return false }
@@ -70,6 +78,7 @@ final class InputOnlyCapture {
         buffer.frameLength = frames
         let status = AudioUnitRender(unit, flags, time, 1, frames, buffer.mutableAudioBufferList)
         guard status == noErr else { return fail(status) }
+        frameIntegrity.observe(sampleTime: time.pointee.mFlags.contains(.sampleTimeValid) ? time.pointee.mSampleTime : nil, frames: frames)
         onBuffer?(buffer)
         return noErr
     }

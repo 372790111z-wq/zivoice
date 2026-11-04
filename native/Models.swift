@@ -41,6 +41,10 @@ struct ModelRun: Codable {
     var inferenceMs: Int?
     var audioSignal: [String:Double]?
     var recognitionProfile: String?
+    var network: ServiceNetworkTiming?
+    var inputTokens: Int?
+    var outputTokens: Int?
+    var reasoningTokens: Int?
 }
 struct AudioOutputState: Codable {
     var deviceID: UInt32; var name: String; var sampleRate: Double?; var volume: Float?; var muted: Bool?
@@ -49,6 +53,8 @@ struct AudioCaptureInfo: Codable {
     var inputDeviceID: UInt32; var inputName: String; var bluetoothInput: Bool; var sampleRate: Double; var channels: UInt32
     var outputBefore: AudioOutputState?; var outputDuring: AudioOutputState?; var outputAfter: AudioOutputState?
     var temporaryMute: OutputMuteResult?
+    var frameIntegrity: AudioFrameIntegrity?
+    var conversionIntegrity: AudioConversionIntegrity?
 }
 struct VoiceRecord: Codable, Identifiable {
     var id = UUID().uuidString
@@ -71,6 +77,7 @@ struct VoiceRecord: Codable, Identifiable {
     var credentialWaitMs: Int?
     var localModelWaitMs: Int?
     var asrComparisonMs: Int?
+    var publicSampleMs: Int?
     var deliveryMs: Int?
     var postStopElapsedMs: Int?
     var delivery = "pending"

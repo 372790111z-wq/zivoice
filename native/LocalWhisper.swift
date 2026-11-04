@@ -85,6 +85,7 @@ import Darwin
         catch { if ticket == epoch { stop() }; throw error }
     }
     func transcribe(pcm: Data, language: UInt32, model: URL) async throws -> [String:Any] {
+        guard language <= (backend == .qwen3 ? 7 : 3) else { throw ZiError("无效的本机识别请求选项。") }
         try await prepare(model:model); try Task.checkCancellation()
         guard !busy, let input, let output, let process = host, process.isRunning else { throw ZiError("本机识别正在运行，请等待本次结束。") }
         guard !pcm.isEmpty, pcm.count % 4 == 0, pcm.count / 4 <= 16000 * 1800 else { throw ZiError("本机识别音频无效或超过30分钟；未截断录音。") }
