@@ -170,6 +170,7 @@ final class FixtureProtocol: URLProtocol {
         let reload = try StateStore(directory: policyStore.directory)
         try check(!FileManager.default.fileExists(atPath: temporaryURL.path) && FileManager.default.fileExists(atPath: retainedURL.path) && reload.state.records.allSatisfy { $0.status == "interrupted" } && reload.state.records.first(where: { $0.id == temporary.id })?.audioPath == nil && reload.state.records.first(where: { $0.id == retained.id })?.audioPath == retainedURL.path, "record-retention-survives-global-policy-change-to-" + globalPolicy)
     }
+    passed += try fnKeyInputChecks()
     try ShortcutMonitor.validate(preferences.shortcuts); passed.append("default-shortcuts-valid")
     try check(ShortcutMonitor.canonical("Shift+Cmd+k") == "Cmd + Shift + K", "shortcut-modifier-order-and-case-normalized")
     var duplicate = preferences.shortcuts; duplicate["ask"] = ["Fn"]

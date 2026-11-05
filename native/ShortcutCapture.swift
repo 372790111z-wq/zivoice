@@ -3,20 +3,38 @@ import AppKit
 /// Listens only inside ZiVoice while the user explicitly edits a shortcut.
 @MainActor final class ShortcutCapture {
     private var monitor: Any?
-    private var fnGesture = FnShortcutGesture()
+    private var focusObserver: NSObjectProtocol?
+    private var fnInput = FnInputRouter()
+    private let hardwareFn = HardwareFnMonitor()
     private var completion: ((String?) -> Void)?
     var isActive: Bool { monitor != nil }
     func start(_ completion: @escaping (String?) -> Void) {
         stop(); self.completion = completion
-        fnGesture = FnShortcutGesture(rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60))
+        fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60))
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
             let passThrough = MainActor.assumeIsolated { guard let self else { return true }; return self.consume(event) != nil }
             return passThrough ? event : nil
         }
+        hardwareFn.onChange = { [weak self] down, timestamp in
+            MainActor.assumeIsolated {
+                guard let self, self.isActive else { return }
+                guard NSApp.isActive else { self.fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds); return }
+                if case .shortcut(let value) = self.fnInput.hardware(down: down, flags: CGEventSource.flagsState(.combinedSessionState), timestamp: timestamp) { self.finish(value) }
+            }
+        }
+        hardwareFn.onCancel = { [weak self] in
+            MainActor.assumeIsolated { self?.fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds) }
+        }
+        focusObserver = NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds) }
+        }
+        hardwareFn.start()
     }
     func stop() {
+        hardwareFn.stop()
+        if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }; focusObserver = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil; completion = nil; fnGesture.reset()
+        monitor = nil; completion = nil; fnInput.reset()
     }
     private func finish(_ value: String?) {
         let callback = completion; stop(); callback?(value)
@@ -25,7 +43,7 @@ import AppKit
         guard isActive else { return event }
         let flags = event.modifierFlags
         let type: CGEventType = event.type == .flagsChanged ? .flagsChanged : .keyDown
-        switch fnGesture.consume(type: type, code: Int64(event.keyCode), fn: flags.contains(.function), shift: flags.contains(.shift), otherModifier: !flags.intersection([.command, .control, .option]).isEmpty) {
+        switch fnInput.native(type: type, code: Int64(event.keyCode), flags: CGEventFlags(rawValue: UInt64(flags.rawValue)), timestamp: UInt64(max(0, event.timestamp) * 1_000_000_000)) {
         case .shortcut(let value): finish(value); return nil
         case .consumed: return nil
         case .passThrough: break

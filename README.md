@@ -1,10 +1,10 @@
 # ZiVoice
 
-2026-11-04：已验收应用实现为 `cacd2e4`，包含停录目标/选区交付、历史复制及可恢复记录的重试按钮。完整状态见 [交接说明](docs/HANDOFF.md)，各轮证据见 [验证索引](docs/validation/README.md)。下方 11 月 1 日下载链接仍为历史包，未包含最新重试功能；本轮只同步源码与资料，没有更新 Release 附件。
+2026-11-05：Fn 兼容修复位于 `codex/fn-hardware-recovery`，原机已安装并完成应用重开后的首次 Fn 启停和自动输入；600 项检查通过。整台 Mac 重启验收由用户下次补测。完整状态见 [交接说明](docs/HANDOFF.md)，证据见 [Fn 验收](docs/validation/20261105/fn-hardware-recovery/README.md)。下方 11 月 1 日下载链接仍为历史包，不含后续历史重试和 Fn 修复；源码同步不会更新 Release 附件。
 
 [下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
 
-macOS 本机语音输入客户端。当前为 **2026-11-01 P0 自用测试版**，不是 Typeless 全功能或全部设备的 1:1 完成版。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
+macOS 本机语音输入客户端。下载链接提供的是 **2026-11-01 P0 历史自用测试版**，不是 Typeless 全功能或全部设备的 1:1 完成版。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
 
 ## 使用
 

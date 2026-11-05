@@ -467,12 +467,13 @@ final class ShortcutMonitor {
     var source: CFRunLoopSource?
     var onTrigger: ((String) -> Void)?
     var bindings: [String: [String]] = [:]
-    private var fnGesture = FnShortcutGesture()
+    private var fnInput = FnInputRouter()
+    private let hardwareFn = HardwareFnMonitor()
     private var held = Set<Int64>()
     static let codes: [Int64: String] = [0:"A",1:"S",2:"D",3:"F",4:"H",5:"G",6:"Z",7:"X",8:"C",9:"V",11:"B",12:"Q",13:"W",14:"E",15:"R",16:"Y",17:"T",18:"1",19:"2",20:"3",21:"4",22:"6",23:"5",25:"9",26:"7",28:"8",29:"0",31:"O",32:"U",34:"I",35:"P",37:"L",38:"J",40:"K",45:"N",46:"M",49:"Space",36:"Return",53:"Escape"]
     func start() -> Bool {
         stop(); guard CGPreflightListenEventAccess() else { return false }
-        fnGesture = FnShortcutGesture(rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60))
+        fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60))
         let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: CGEventMask(mask), callback: { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
@@ -483,16 +484,29 @@ final class ShortcutMonitor {
         guard let tap else { return false }
         source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
-        CGEvent.tapEnable(tap: tap, enable: true); return true
+        CGEvent.tapEnable(tap: tap, enable: true)
+        if bindings.values.flatMap({ $0 }).contains(where: { $0.hasPrefix("Fn") }) {
+            hardwareFn.onChange = { [weak self] down, timestamp in
+                guard let self else { return }
+                self.handleHardwareFn(down: down, flags: CGEventSource.flagsState(.combinedSessionState), timestamp: timestamp)
+            }
+            hardwareFn.onCancel = { [weak self] in self?.resetPressedKeys() }
+            hardwareFn.start()
+        }
+        return true
     }
-    func resetPressedKeys() { fnGesture.reset(); held.removeAll() }
-    func stop() { if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }; if let tap { CFMachPortInvalidate(tap) }; tap = nil; source = nil; resetPressedKeys() }
+    func resetPressedKeys() { fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60)); held.removeAll() }
+    func stop() { hardwareFn.stop(); if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }; if let tap { CFMachPortInvalidate(tap) }; tap = nil; source = nil; resetPressedKeys() }
+    func handleHardwareFn(down: Bool, flags: CGEventFlags, timestamp: UInt64) {
+        if case .shortcut(let combination) = fnInput.hardware(down: down, flags: flags, timestamp: timestamp),
+           let match = bindings.first(where: { $0.value.contains(combination) }) { onTrigger?(match.key) }
+    }
     func handle(type: CGEventType, event: CGEvent) {
-        let flags = event.flags, fn = flags.contains(.maskSecondaryFn)
+        let flags = event.flags
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         // Key-up flags may already be empty if modifiers were released first.
         if type == .keyUp { held.remove(code) }
-        switch fnGesture.consume(type: type, code: code, fn: fn, shift: flags.contains(.maskShift), otherModifier: !flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty) {
+        switch fnInput.native(type: type, code: code, flags: flags, timestamp: event.timestamp) {
         case .shortcut(let combination):
             if let match = bindings.first(where: { $0.value.contains(combination) }) { onTrigger?(match.key) }
             return
