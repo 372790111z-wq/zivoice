@@ -1,6 +1,6 @@
 # ZiVoice
 
-2026-11-05：Fn 兼容修复位于 `codex/fn-hardware-recovery`，原机已安装并完成应用重开后的首次 Fn 启停和自动输入；600 项检查通过。整台 Mac 重启验收由用户下次补测。完整状态见 [交接说明](docs/HANDOFF.md)，证据见 [Fn 验收](docs/validation/20261105/fn-hardware-recovery/README.md)。下方 11 月 1 日下载链接仍为历史包，不含后续历史重试和 Fn 修复；源码同步不会更新 Release 附件。
+2026-11-05：Fn 兼容修复已从 `codex/fn-hardware-recovery` 快进合入 `main`，原机已安装并完成应用重开后的首次 Fn 启停和自动输入；600 项检查通过。整台 Mac 重启验收由用户下次补测。完整状态见 [交接说明](docs/HANDOFF.md)，证据见 [Fn 验收](docs/validation/20261105/fn-hardware-recovery/README.md)。下方 11 月 1 日下载链接仍为历史包，不含后续历史重试和 Fn 修复；源码同步不会更新 Release 附件。
 
 [下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
 

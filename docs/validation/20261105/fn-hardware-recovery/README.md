@@ -24,7 +24,7 @@
 
 ## 发布边界
 
-用户明确批准后，已正常退出旧版并将修复版安装到 `/Users/muyz/Applications/ZiVoice.app`，旧包保留在 `build/fn-hardware-recovery-20261105/previous/ZiVoice.app`。退出按授权清理了一条 3.69 秒已取消的临时录音。319 条文字历史保留，偏好哈希一致；三项权限在界面仍显示已授权，ASR 和完整自然整理已就绪。仅安装路径有运行进程，候选/备份路径未运行。实体 Fn 口述已由用户确认通过，详见下节；整机重启验收仍待完成；源码和本记录随 `codex/fn-hardware-recovery` 分支同步；未合并 main、未更新分发安装包。
+用户明确批准后，已正常退出旧版并将修复版安装到 `/Users/muyz/Applications/ZiVoice.app`，旧包保留在 `build/fn-hardware-recovery-20261105/previous/ZiVoice.app`。退出按授权清理了一条 3.69 秒已取消的临时录音。319 条文字历史保留，偏好哈希一致；三项权限在界面仍显示已授权，ASR 和完整自然整理已就绪。仅安装路径有运行进程，候选/备份路径未运行。实体 Fn 口述已由用户确认通过，详见下节；整机重启验收仍待完成；源码和本记录已从 `codex/fn-hardware-recovery` 快进合入 `main`（修复提交 `75e4e40`）；未更新分发安装包。
 
 ## 安装后首次 Fn 真人口述
 
