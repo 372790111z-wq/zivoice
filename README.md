@@ -1,6 +1,6 @@
 # ZiVoice
 
-2026-11-09：`codex/dictionary-learning-result`包含词典提示/明确纠正与默认关闭的本机学习、词典页面、无输入框内容浮层，以及Thinking样式和复制反馈修订。原机现用225ceb7完整包通过654项检查；用户确认Thinking及复制后关闭正常。见[本轮验收](docs/validation/20261109/hud-copy-feedback/README.md)。本轮为分支源码与资料同步，未合入main，也未替换下方历史Release安装包。
+2026-11-09：`codex/dictionary-learning-result`包含词典提示/明确纠正与默认关闭的本机学习、词典页面、无输入框内容浮层，以及Thinking样式和复制反馈修订。原机现用225ceb7完整包通过654项检查；用户确认Thinking及复制后关闭正常。见[本轮验收](docs/validation/20261109/hud-copy-feedback/README.md)。功能提交`696788d`已快进合入`main`，源码、设计和验证资料一并整合；下方历史Release安装包未替换。
 
 2026-11-05：Fn 兼容修复已从 `codex/fn-hardware-recovery` 快进合入 `main`，原机已安装并完成应用重开后的首次 Fn 启停和自动输入；600 项检查通过。整台 Mac 重启验收由用户下次补测。完整状态见 [交接说明](docs/HANDOFF.md)，证据见 [Fn 验收](docs/validation/20261105/fn-hardware-recovery/README.md)。下方 11 月 1 日下载链接仍为历史包，不含后续历史重试和 Fn 修复；源码同步不会更新 Release 附件。
 

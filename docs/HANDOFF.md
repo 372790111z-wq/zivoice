@@ -2,7 +2,7 @@
 
 ## 2026-11-09 Thinking与复制反馈 v0.3（已安装，两项真人验收通过）
 
-用户已接受复制框大小，本轮保持360点宽；Thinking按新图改为居中灰字与灰色扫动，复制成功清晰显示“已复制”600ms再关闭，旧计时不会关闭新结果。最终签名包654项检查、运行环境校验通过。候选主程序`225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78`，位于`build/hud-copy-feedback-20261109/self-use/ZiVoice.app`；用户批准后已切换，现用225ceb7；旧b8c34cd保留本轮previous目录。本次按用户指令同步codex/dictionary-learning-result分支，main及Release不变。三项权限和本机模型就绪，自然档/配置/词典/历史保持，临时录音为空。仅HUD/结果面板和相应测试变化，ASR/完整整理/音频源码一致；用户确认Thinking与复制后关闭正常；这次反馈不代表新的音乐、准确率或速度专项测量。见[验证记录](validation/20261109/hud-copy-feedback/README.md)与[PRD v0.3](requirements/zivoice-no-input-result-prd-v0.3.md)。
+用户已接受复制框大小，本轮保持360点宽；Thinking按新图改为居中灰字与灰色扫动，复制成功清晰显示“已复制”600ms再关闭，旧计时不会关闭新结果。最终签名包654项检查、运行环境校验通过。候选主程序`225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78`，位于`build/hud-copy-feedback-20261109/self-use/ZiVoice.app`；用户批准后已切换，现用225ceb7；旧b8c34cd保留本轮previous目录。功能提交`696788d`已按用户指令从`codex/dictionary-learning-result`快进合入`main`；本次仅追加合并状态说明，不改变已验收业务源码及现用安装包，Release不变。三项权限和本机模型就绪，自然档/配置/词典/历史保持，临时录音为空。仅HUD/结果面板和相应测试变化，ASR/完整整理/音频源码一致；用户确认Thinking与复制后关闭正常；这次反馈不代表新的音乐、准确率或速度专项测量。见[验证记录](validation/20261109/hud-copy-feedback/README.md)与[PRD v0.3](requirements/zivoice-no-input-result-prd-v0.3.md)。
 
 以下v0.2、词典初版及11月5日记录均为历史阶段；现用身份和本次验收以上方v0.3为准。
 
