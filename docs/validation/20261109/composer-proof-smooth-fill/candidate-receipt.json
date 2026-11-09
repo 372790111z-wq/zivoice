@@ -1,0 +1,13 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/composer-proof-smooth-fill-20261109/self-use/ZiVoice.app",
+  "executableSHA256": "48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34",
+  "signature": "deep strict passed",
+  "copyFeedbackMilliseconds": 600,
+  "copyPanelWidthPoints": 360,
+  "processingPillPoints": [
+    92,
+    34
+  ],
+  "installed": false,
+  "githubPushed": false
+}

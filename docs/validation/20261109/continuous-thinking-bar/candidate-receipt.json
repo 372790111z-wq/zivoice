@@ -1,0 +1,13 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/continuous-thinking-bar-20261109/self-use/ZiVoice.app",
+  "executableSHA256": "b73b1e6527f1ddb2e8f0a9f144ceedd122adec3151d7d729d9ac2798dfbe9a7d",
+  "signature": "deep strict passed",
+  "copyFeedbackMilliseconds": 600,
+  "copyPanelWidthPoints": 360,
+  "processingPillPoints": [
+    92,
+    34
+  ],
+  "installed": false,
+  "githubPushed": false
+}

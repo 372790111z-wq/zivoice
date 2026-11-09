@@ -1,0 +1,13 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/continuous-thinking-field-proof-20261109/final-self-use/ZiVoice.app",
+  "executableSHA256": "d23f5f996d74b5435bcfebe69f0b28083f73f8f43ed310d80875b3193c67074b",
+  "signature": "deep strict passed",
+  "copyFeedbackMilliseconds": 600,
+  "copyPanelWidthPoints": 360,
+  "processingPillPoints": [
+    92,
+    34
+  ],
+  "installed": false,
+  "githubPushed": false
+}

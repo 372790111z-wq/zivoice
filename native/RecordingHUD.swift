@@ -31,9 +31,11 @@ final class RecordingHUD: NSView {
     let cancelButton = HUDRoundButton()
     let finishButton = HUDRoundButton()
     let processingBackground = NSView()
-    let processingSweep = CALayer()
+    let processingFill = CALayer()
+    let processingSheen = CAGradientLayer()
     let label = NSTextField(labelWithString: "")
     private(set) var phase = "idle"
+    private(set) var processingFraction: CGFloat = 0
     private(set) var levels = [Double](repeating: 0, count: 20)
     private(set) var displayLevels = [Double](repeating: 0, count: 10)
     private var lastLevelUpdate: TimeInterval = 0
@@ -42,6 +44,19 @@ final class RecordingHUD: NSView {
     private var phaseStart = Date()
     var mode = "dictation"
     static func pillWidth(for phase: String) -> CGFloat { phase == "notice" ? 128 : phase == "recording" ? 116 : phase == "starting" ? 54 : 92 }
+    static func processingLabel(for phase:String,mode:String="dictation") -> String? {
+        ["processing_asr","processing_text","delivering"].contains(phase) ? "Thinking" : nil
+    }
+    // Equal visual milestones, not elapsed-time or token percentages:
+    // preparation complete, recognition complete, text processing complete.
+    static func processingMilestone(for phase:String) -> CGFloat? {
+        switch phase {
+        case "processing_asr":return 0.25
+        case "processing_text":return 0.5
+        case "delivering":return 0.75
+        default:return nil
+        }
+    }
     static func pillHeight(for phase: String) -> CGFloat { phase == "starting" ? 12 : 34 }
     init(target: AnyObject, stop: Selector, cancel: Selector) {
         super.init(frame: NSRect(x: 0, y: 0, width: 140, height: 58))
@@ -55,8 +70,14 @@ final class RecordingHUD: NSView {
         processingBackground.wantsLayer=true
         processingBackground.layer?.cornerRadius=17
         processingBackground.layer?.masksToBounds=true
-        processingSweep.backgroundColor=NSColor(calibratedWhite:0.24,alpha:1).cgColor
-        processingBackground.layer?.addSublayer(processingSweep)
+        processingFill.backgroundColor=NSColor(calibratedWhite:0.24,alpha:1).cgColor
+        processingFill.anchorPoint=CGPoint(x:0,y:0.5)
+        processingFill.masksToBounds=true
+        processingSheen.colors=[NSColor.white.withAlphaComponent(0).cgColor,NSColor.white.withAlphaComponent(0.08).cgColor,NSColor.white.withAlphaComponent(0).cgColor]
+        processingSheen.locations=[0,0.5,1]
+        processingSheen.startPoint=CGPoint(x:0,y:0.5);processingSheen.endPoint=CGPoint(x:1,y:0.5)
+        processingFill.addSublayer(processingSheen)
+        processingBackground.layer?.addSublayer(processingFill)
         addSubview(processingBackground);addSubview(label)
         setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("ZiVoice 录入状态")
         update(phase: "idle", mode: "dictation")
@@ -64,27 +85,44 @@ final class RecordingHUD: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     deinit { animation?.invalidate() }
     func update(phase: String, mode: String) {
+        let wasProcessing = Self.processingLabel(for:self.phase) != nil
         self.phase = phase; self.mode = mode
-        phaseStart = Date(); animation?.invalidate(); animation = nil
+        if !wasProcessing || Self.processingLabel(for:phase) == nil { phaseStart = Date() }
+        animation?.invalidate(); animation = nil
         let recording = phase == "recording"
         let processing = ["processing_asr","processing_text","delivering"].contains(phase)
         cancelButton.isHidden = !recording; finishButton.isHidden = !recording; label.isHidden = recording || phase == "starting" || phase == "idle"
-        processingSweep.removeAllAnimations();processingBackground.isHidden = !processing
-        if processing {
-            // Indeterminate visual activity, never a fabricated percentage. Core Animation
-            // keeps this moving independently of the speech/refinement work on the main run loop.
-            let reduced=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            let motion=CABasicAnimation(keyPath:reduced ? "opacity" : "transform.translation.x")
-            motion.fromValue=reduced ? 0.4 : -68
-            motion.toValue=reduced ? 0.8 : 92
-            motion.duration=reduced ? 1.8 : 1.4;motion.autoreverses=reduced
-            motion.repeatCount = .infinity
-            motion.timingFunction=CAMediaTimingFunction(name:.easeInEaseOut)
-            processingSweep.add(motion,forKey:"thinking-activity")
+        let oldFraction=processingFraction
+        let oldWidth=wasProcessing ? (processingFill.presentation()?.bounds.width ?? processingFill.bounds.width) : 0
+        processingBackground.isHidden = !processing
+        if let milestone=Self.processingMilestone(for:phase) {
+            processingFraction=wasProcessing ? max(processingFraction,milestone) : milestone
+        } else {processingFraction=0}
+        if !processing || !wasProcessing || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            processingFill.removeAllAnimations();processingSheen.removeAllAnimations()
+        }
+        needsLayout=true;layoutSubtreeIfNeeded()
+        // The model value is an already completed milestone. Smooth only the
+        // visible catch-up, starting at the presentation layer when interrupted.
+        // A clipped subtle sheen signals activity during long backend waits;
+        // it never grows the progress fraction or restarts at a stage boundary.
+        if processing,!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,processingSheen.animation(forKey:"processing-sheen") == nil {
+            let sheen=CABasicAnimation(keyPath:"transform.translation.x")
+            sheen.fromValue = -30;sheen.toValue = Self.pillWidth(for:phase)+30
+            sheen.duration=1.4;sheen.repeatCount = .infinity;sheen.beginTime=CACurrentMediaTime()
+            sheen.timingFunction=CAMediaTimingFunction(name:.linear)
+            processingSheen.add(sheen,forKey:"processing-sheen")
+        }
+        if processing,(!wasProcessing || processingFraction > oldFraction),!NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let fill=CABasicAnimation(keyPath:"bounds.size.width")
+            fill.fromValue=oldWidth;fill.toValue=processingFill.bounds.width
+            fill.duration=1.6;fill.beginTime=CACurrentMediaTime()
+            fill.timingFunction=CAMediaTimingFunction(name:.easeOut)
+            processingFill.add(fill,forKey:"milestone-fill")
         }
         label.font = .systemFont(ofSize:14,weight:.medium)
         label.textColor=NSColor(white:processing ? 0.65 : 0.95,alpha:1)
-        label.stringValue = "Thinking"
+        label.stringValue = Self.processingLabel(for:phase,mode:mode) ?? ""
         setAccessibilityValue(["recording": "正在录音", "starting": "正在启动", "processing_asr": "正在识别", "processing_text": "正在处理文字", "delivering": "正在输入"][phase] ?? "就绪")
         if !recording { levels = Array(repeating: 0, count: 20); displayLevels = Array(repeating: 0, count: 10); lastLevelUpdate = 0 }
         if phase == "recording" || phase == "starting" {
@@ -128,7 +166,9 @@ final class RecordingHUD: NSView {
         label.frame = NSRect(x: left + 4, y: 19, width: Self.pillWidth(for: phase) - 8, height: 20)
         processingBackground.frame=NSRect(x:left+0.5,y:12.5,width:Self.pillWidth(for:phase)-1,height:33)
         CATransaction.begin();CATransaction.setDisableActions(true)
-        processingSweep.frame=NSRect(x:0,y:0,width:68,height:33)
+        processingFill.position=CGPoint(x:0,y:processingBackground.bounds.height/2)
+        processingFill.bounds=NSRect(x:0,y:0,width:processingBackground.bounds.width*processingFraction,height:processingBackground.bounds.height)
+        processingSheen.frame=NSRect(x:0,y:0,width:30,height:processingBackground.bounds.height)
         CATransaction.commit()
     }
     override func draw(_ dirtyRect: NSRect) {

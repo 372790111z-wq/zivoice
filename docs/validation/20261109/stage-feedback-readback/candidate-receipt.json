@@ -1,0 +1,13 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/stage-feedback-readback-20261109/self-use/ZiVoice.app",
+  "executableSHA256": "35ecd6ce14495eb954ecf20988f8e8d54f8d3d16f467eb2d7ad2f2bdf55ac498",
+  "signature": "deep strict passed",
+  "copyFeedbackMilliseconds": 600,
+  "copyPanelWidthPoints": 360,
+  "processingPillPoints": [
+    92,
+    34
+  ],
+  "installed": false,
+  "githubPushed": false
+}

@@ -1,0 +1,13 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/capsule-fill-progress-20261109/self-use/ZiVoice.app",
+  "executableSHA256": "9dba470ac402c70d4963fcdaa1df6108324424e7b0d31225db1b3e23b582ccff",
+  "signature": "deep strict passed",
+  "copyFeedbackMilliseconds": 600,
+  "copyPanelWidthPoints": 360,
+  "processingPillPoints": [
+    92,
+    34
+  ],
+  "installed": false,
+  "githubPushed": false
+}

@@ -1,0 +1,26 @@
+{
+  "bundleIdentifier": "com.openai.codex",
+  "version": "26.1103.41825",
+  "build": "25679",
+  "members": [
+    {
+      "path": "webview/assets/async/481136.7bb81d6bb2.js",
+      "sha256": "f2312245eab2f21d1ce30da68a889939ad0e9d912423443c2919325a6a594162",
+      "asarIntegrityMatches": true,
+      "singleEmptyTextblockGuard": true
+    },
+    {
+      "path": "webview/assets/async/920436.a97cac3ae9.js",
+      "sha256": "7a7926eb913f722f798a6cab4cf0972405810ddd7c4681d0ff7efa9aeb73da49",
+      "asarIntegrityMatches": true,
+      "singleEmptyTextblockGuard": true
+    },
+    {
+      "path": "webview/assets/async/935979.a5260b2a69.js",
+      "sha256": "4a494c157bc6b24f527a97616730910e3aa2d6187374f31184adae210196d121",
+      "asarIntegrityMatches": true,
+      "singleEmptyTextblockGuard": true
+    }
+  ],
+  "scope": "Read-only installed application assets. No Codex UI control or chat contents; static declaration does not substitute for live field ownership proof."
+}

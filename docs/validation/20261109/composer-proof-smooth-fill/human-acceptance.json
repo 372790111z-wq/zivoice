@@ -1,0 +1,128 @@
+{
+  "installedExecutableSHA256": "48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34",
+  "recordID": "D99F9905-AB0D-495F-95AA-3BD66E2AD40D",
+  "time": "2026-11-09T18:44:49+08:00",
+  "publicExpectedText": "今天下午四点开会，预算是一千零八元零六分，请不要转账。",
+  "rawExactlyMatches": true,
+  "finalExactlyMatches": true,
+  "durationSeconds": 5.568,
+  "asrMs": 414,
+  "completeRefinementMs": 394,
+  "refinement": {
+    "attemptID": "683350A6-7EFE-433E-AC9B-CE90054D2346",
+    "corrections": [],
+    "level": "natural",
+    "reason": "source_edit_lattice_matched",
+    "ruleVersion": "refinement-v0.3-10",
+    "status": "success",
+    "validationMs": 0
+  },
+  "deliveryMs": 86,
+  "postStopElapsedMs": 1119,
+  "deliveryRun": {
+    "focusStatus": "same_element",
+    "method": "unicode_after_unposted_paste",
+    "readback": {
+      "afterEqualsInserted": 1,
+      "after_characters": 27,
+      "after_codexEmptyParagraphContractSupported": 1,
+      "after_documentRangeAttempted": 0,
+      "after_documentRangeUTF16": -1,
+      "after_emptyLineProven": 0,
+      "after_emptyLineRangeStatus": 0,
+      "after_multilineEditor": 1,
+      "after_placeholderEqualsValue": 0,
+      "after_rawUTF16": 27,
+      "after_selectionLength": 0,
+      "after_selectionLocation": 27,
+      "after_singleLF": 0,
+      "after_source": 1,
+      "after_valueUTF16": 27,
+      "after_verifiable": 1,
+      "before_characters": 1,
+      "before_codexEmptyParagraphContractSupported": 1,
+      "before_documentRangeAttempted": 0,
+      "before_documentRangeUTF16": -1,
+      "before_emptyLineProven": 1,
+      "before_emptyLineRangeStatus": 1,
+      "before_multilineEditor": 1,
+      "before_placeholderEqualsValue": 0,
+      "before_rawUTF16": 1,
+      "before_selectionLength": 0,
+      "before_selectionLocation": 0,
+      "before_singleLF": 1,
+      "before_source": 1,
+      "before_valueUTF16": 1,
+      "before_verifiable": 1,
+      "expectedUTF16": 28,
+      "insertedUTF16": 27
+    },
+    "reason": "readback_empty_line_normalized",
+    "status": "inserted",
+    "timings": {
+      "capabilityQueryMs": 0.12195110321044922,
+      "clipboardAccessBehavior": 2,
+      "clipboardPreparationMs": 0.8529424667358398,
+      "directInputChunks": 2,
+      "eventPostedAfterMs": 2.86102294921875,
+      "focusQueryMs": 1.153111457824707,
+      "postEventVerificationMs": 83.43994617462158,
+      "rangeQueryMs": 0.2669095993041992,
+      "snapshotQueryMs": 1.2929439544677734,
+      "totalMs": 86.30096912384033
+    }
+  },
+  "audioCapture": {
+    "bluetoothInput": false,
+    "channels": 1,
+    "conversionIntegrity": {
+      "expectedOutputFrames": 89088,
+      "outputFrames": 89088,
+      "sourceFrames": 267264
+    },
+    "frameIntegrity": {
+      "buffers": 522,
+      "checkedBoundaries": 521,
+      "continuity": "continuous_within_one_frame",
+      "discontinuities": 0,
+      "gapFrames": 0,
+      "maxBoundaryErrorFrames": 0,
+      "overlapFrames": 0,
+      "renderedFrames": 267264,
+      "timestampedBuffers": 522,
+      "unavailableTimestamps": 0
+    },
+    "inputDeviceID": 115,
+    "inputName": "MacBook Pro麦克风",
+    "outputAfter": {
+      "deviceID": 108,
+      "muted": false,
+      "name": "MacBook Pro扬声器",
+      "sampleRate": 48000,
+      "volume": 0
+    },
+    "outputBefore": {
+      "deviceID": 108,
+      "muted": false,
+      "name": "MacBook Pro扬声器",
+      "sampleRate": 48000,
+      "volume": 0
+    },
+    "outputDuring": {
+      "deviceID": 108,
+      "muted": false,
+      "name": "MacBook Pro扬声器",
+      "sampleRate": 48000,
+      "volume": 0
+    },
+    "sampleRate": 48000,
+    "temporaryMute": {
+      "message": "未请求临时静音；采集不主动修改输出音量",
+      "status": "not_requested"
+    }
+  },
+  "humanReport": "首句无待确认且体验正常",
+  "scope": "This run proves empty-LF normalization, complete text and confirmed insertion. It did not exercise the 13-character generated-placeholder or new composer marker branch. Output observed built-in speakers at volume 0; not a Bluetooth/music playback compatibility claim.",
+  "audioRetainedForThisTest": false,
+  "otherTemporaryAudio": "4 files observed; preserved, not authorized for deletion"
+}

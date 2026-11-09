@@ -2,7 +2,7 @@
 
 历史已发布包：[2026-11-01 P0 自用测试版](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0)，文件名 `ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg`，约264.0 MiB。私有仓库下载需有访问权限，也可直接拷贝DMG到新Mac。SHA256与包验证见[本轮记录](validation/20261101/self-use-p0-package/README.md)。
 
-**2026-11-05 版本提醒：** 原机现用应用为 Fn 修复版（主程序 `937d4c5…`），包含历史重试功能；源码已合入 `main`（原修复分支 `codex/fn-hardware-recovery`）。上述 11 月 1 日 Release 仍是旧包。本地 176.3 MiB 紧凑 DMG 封装 `c1dc841…` 停录目标版，也不包含历史重试及 Fn 修复。GitHub 提交不会自动重打安装包；取得新功能须维护者从对应源码另行打包，不能把旧下载包当最新版。Fn 修复已通过应用重开后的单次真人口述，整机重启验收留待用户下次完成。精确身份见 [交接说明](HANDOFF.md)。以下安装步骤继续适用于历史自用包，末节验收数据仅指 11 月 1 日包。
+**2026-11-09 版本提醒：** 原机现用已验收应用为 `48996f8…`（主程序 SHA256 前缀），696 项检查通过，包含 Fn 修复、词典及内容浮层、当前 Codex 首句回读与平滑 Thinking 进度。最新源码在 `codex/stage-feedback-readback`，本轮尚未合并 main。上述 11 月 1 日 Release 仍是历史包；本地 176.3 MiB 紧凑 DMG 封装 `c1dc841…`，也不包含后续修复。GitHub 源码同步不会更新这些安装包；取得新版须从对应源码另行打包。整机重启 Fn 验收仍留待用户补测。精确身份及验证见 [交接说明](HANDOFF.md)。以下安装步骤继续适用于历史自用包，末节数据仅指 11 月 1 日包。
 
 适用目标：Apple Silicon、macOS 27。M4/16GB 与 M6/32GB 使用同一包；两台目标机需各自完成下述实测。无需终端、Homebrew、Python、开发工具或 API Key。
 

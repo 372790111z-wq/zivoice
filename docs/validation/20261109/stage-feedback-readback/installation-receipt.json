@@ -1,0 +1,25 @@
+{
+  "installedAt": "2026-11-09T16:23:18.741168+08:00",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/stage-feedback-readback-20261109/previous/ZiVoice.app",
+  "executableSHA256": "35ecd6ce14495eb954ecf20988f8e8d54f8d3d16f467eb2d7ad2f2bdf55ac498",
+  "previousExecutableSHA256": "225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78",
+  "signature": "deep strict passed",
+  "temporaryRecordingsBeforeAndAfterQuit": 0,
+  "modelsHistoryConfigKeys": "untouched",
+  "launchVerification": "installed path running; native home observed",
+  "humanAcceptance": "pending",
+  "githubPushed": false,
+  "permissions": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "modelWarmupVerification": "not observed; UI changed during settings access; stop desktop actions",
+  "localDictation": true,
+  "refinementLevel": "natural",
+  "installedRuntimeCheck": {
+    "passed": true,
+    "scope": "Bundled runtime integrity only; no model, microphone, Keychain or editor"
+  }
+}

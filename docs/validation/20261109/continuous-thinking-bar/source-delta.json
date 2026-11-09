@@ -1,0 +1,11 @@
+{
+  "changedSinceInstalled": [
+    "native/RecordingHUD.swift",
+    "native/SelfTests.swift"
+  ],
+  "allManifestSourcesMatchCheckout": true,
+  "unsignedHelperCodeMatches": true,
+  "preservedOriginalSignedFullRuntime": true,
+  "otherBasePayloadUnchanged": true,
+  "asrRefinementAudioUnchanged": true
+}

@@ -33,6 +33,31 @@
     {
       "id": "20261109-hud-copy-feedback",
       "label": "ZiVoice Thinking与复制反馈（两项真人验收通过）",
+      "current": false
+    },
+    {
+      "id": "20261109-stage-feedback-readback",
+      "label": "ZiVoice 真实处理阶段与回读兼容（候选，真人待验）",
+      "current": false
+    },
+    {
+      "id": "20261109-continuous-thinking-field-proof",
+      "label": "ZiVoice 连续思考动效与空框分项诊断（待真人定位）",
+      "current": false
+    },
+    {
+      "id": "20261109-continuous-thinking-bar",
+      "label": "ZiVoice 连续条形动效（候选，回读根因仍待定位）",
+      "current": false
+    },
+    {
+      "id": "20261109-capsule-fill-progress",
+      "label": "ZiVoice 整胶囊步骤进度（候选，真人待验）",
+      "current": false
+    },
+    {
+      "id": "20261109-composer-proof-smooth-fill",
+      "label": "ZiVoice 主聊天回读与平滑胶囊（当前版本真人验收通过）",
       "current": true
     }
   ],

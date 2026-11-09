@@ -1,0 +1,29 @@
+{
+  "installedAt": "2026-11-09T18:32:59.622402+08:00",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "executableSHA256": "48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34",
+  "previousPath": "/Users/muyz/Projects/zivoice/build/composer-proof-smooth-fill-20261109/previous/ZiVoice.app",
+  "previousSHA256": "9dba470ac402c70d4963fcdaa1df6108324424e7b0d31225db1b3e23b582ccff",
+  "signatureDeepStrict": true,
+  "recordingsBeforeAndAfterQuit": 0,
+  "audioDeleted": false,
+  "githubPushed": false,
+  "humanTest": "Empty-LF and original 13-character composer placeholder both confirmed by actual strict readback; progress experience confirmed by user. Current provider version only.",
+  "installedRuntimeCheck": {
+    "passed": true,
+    "scope": "Bundled runtime integrity only; no model, microphone, Keychain or editor"
+  },
+  "mainProcess": [
+    "45345     1 /Users/muyz/Applications/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "permissionsObserved": [
+    "microphone authorized",
+    "accessibility authorized",
+    "input monitoring authorized"
+  ],
+  "modelUIObserved": [
+    "Qwen3-ASR-0.6B 8bit ready",
+    "Qwen2.5-1.5B Q4_K_M ready",
+    "natural refinement saved"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "installedAt": "2026-11-09T17:26:32.918040+08:00",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/continuous-thinking-field-proof-20261109/previous/ZiVoice.app",
+  "executableSHA256": "d23f5f996d74b5435bcfebe69f0b28083f73f8f43ed310d80875b3193c67074b",
+  "previousExecutableSHA256": "35ecd6ce14495eb954ecf20988f8e8d54f8d3d16f467eb2d7ad2f2bdf55ac498",
+  "signature": "deep strict passed",
+  "temporaryRecordingsBeforeAndAfterQuit": 0,
+  "humanAcceptance": "pending",
+  "launchVerification": "PID28221 from installed path; home observed",
+  "githubPushed": false,
+  "permissions": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "models": {
+    "asr": "ready",
+    "localRefinement": "ready",
+    "level": "natural"
+  },
+  "installedRuntimeCheck": {
+    "passed": true,
+    "scope": "Bundled runtime integrity only; no model, microphone, Keychain or editor"
+  }
+}

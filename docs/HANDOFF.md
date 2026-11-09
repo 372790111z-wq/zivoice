@@ -1,5 +1,54 @@
 # ZiVoice 交接 · 2026-11-09
 
+## 当前交付状态
+
+- 现用冻结应用主程序 SHA256 为 `48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34`。696 项检查、签名、运行环境、反例和真人验收通过。
+- 已修复当前 Codex `26.1103.41825/25679` 主聊天默认提示空框的首句回读；真正13字提示分支已通过严格全文回读。Thinking 为整胶囊平滑填充，用户确认体验正常。
+- 本轮源码、五阶段设计/PRD与证据归档在 `codex/stage-feedback-readback`；合并 main 和更新安装包不在本次同步范围。远端提交状态见后续同步回执。
+- 完整本机整理、识别模型及音频链路未变；成功音频沿用原清理策略，其他临时录音保持原样。原包可从 `build/composer-proof-smooth-fill-20261109/previous/ZiVoice.app` 恢复。
+- 仍开放：一般 ASR 错字/金额准确率、其他设备音乐兼容、整机重启 Fn 与未来 Codex 版本适配；本次短句速度不代表 P95。当前公开 Release 与本地旧 DMG 均未更新。
+
+以下为按时间保留的现场记录，历史“未安装/未推送/待验”不是当前状态。
+
+
+**18:47最终补测：** 48996f8在当前Codex 26.1103.41825/25679的原始13字提示输入框真正通过：composer marker类型2、failure0、prefixProof5且proven1，最终全文回读确认输入；用户反馈无待确认。停录后774ms（ASR349、完整自然整理179、交付52）。该首句问题与前轮确认的进度体验现有真人证据；不外推未来版本/所有识别或蓝牙音乐。验证详见 [本轮记录](validation/20261109/composer-proof-smooth-fill/README.md)。现用不再重编译，未推送、未更新DMG，其他临时音频保留。下面待验说明为历史阶段。
+
+**18:44真人回归：** 48996f8公开测试句识别/完整自然整理逐字正确，机器已确认输入，用户反馈首句无待确认且进度体验正常；停录后1119ms（ASR414、整理394、交付86）。本次before为单LF，未触发原13字显示前缀；新composer分支仍待新建聊天原始空框复测，不能宣布全部首句问题解决。输出为内置扬声器音量0且前中后未变，不作蓝牙音乐专项通过。4个其他临时音频保留未清理，未推送。见本轮human-acceptance.json。
+
+**安装状态更新（18:33）：** 用户批准后现用已切换48996f8；原9dba470保留 `build/composer-proof-smooth-fill-20261109/previous/ZiVoice.app`。退出前后临时录音为空，未删音频。现用哈希、唯一主进程、签名及安装后运行环境通过；三项授权保持，ASR/本机完整整理已就绪，自然档保留。等待当前Codex首次空框真人测试及平滑进度/音乐体验，不称已最终验收；未推送/更新DMG。以下未安装为此前候选阶段。
+
+
+## 2026-11-09 主聊天回读与平滑进度候选（未安装）
+
+9dba470首条failure6已定位：旧校验检查通用编辑器prosemirror-placeholder，主聊天实际源码使用placeholder。候选48996f8精确当前版本适配，保留节点归属/非editable leaf/稳定复读和全文回读；696项检查、真实隔离Chromium原生AX空提示成功及真实草稿覆盖反例通过。整胶囊改为1.6秒可见宽度续接、填充内部柔和连续高光，已完成比例不凭时间增长。模型/完整整理/音频未改。现用仍9dba470，候选待安装及Codex真人验收；未推送/更新DMG。见[验证](validation/20261109/composer-proof-smooth-fill/README.md)及[规格v0.5](requirements/zivoice-stage-feedback-readback-prd-v0.5.md)。
+
+**后续安装状态（18:14）：** 用户批准后已切换9dba470，原b73b1e6保留 `build/capsule-fill-progress-20261109/previous/ZiVoice.app`。退出前后临时录音为空，未删除音频；已核对现用主程序、唯一主界面进程及本机整理子进程、签名和安装后运行环境。三项权限保持授权，本机ASR和完整整理均已就绪，自然档保留。等待首次真人进度条/输入/音乐体验；13字占位空框具体失败项仍未知，未推送或更新DMG。以下“未安装”为候选准备阶段。
+
+
+## 2026-11-09 整胶囊进度候选（未安装）
+
+用户指出旧细条错误，按重附参考改为全高度灰填充与固定Thinking。候选 9dba470，682项检查、签名/内置环境通过；仅HUD及对应测试相对b73变化，不改识别、完整整理、音频与回读保护。真实步骤等分推进，不表示耗时比例。现用仍b73b1e6，未推送或更新DMG；空框13字分支根因仍待真人诊断。见[验证](validation/20261109/capsule-fill-progress/README.md)与[规格v0.4](requirements/zivoice-stage-feedback-readback-prd-v0.4.md)。
+
+**后续安装状态（17:49）：** 用户批准后现用已切换b73b1e6，旧d23f5f9保留 `build/continuous-thinking-bar-20261109/previous/ZiVoice.app`。正常退出已清理唯一授权的46.83秒取消音频，记录历史保留，临时目录为空。签名、安装运行环境、进程路径核对通过；三项权限已授权，本机ASR及完整整理已就绪，自然档保持。等待默认提示占位空框与条形动效真人测试，回读根因仍未宣布修好。未推送。以下候选“未安装”属于之前阶段。
+
+## 2026-11-09 连续条形动效（候选，未安装）
+
+用户确认呼吸点改为连续流动条。b73b1e6候选在 `build/continuous-thinking-bar-20261109/self-use/ZiVoice.app`，683项唯一检查、签名和运行环境通过；只有RecordingHUD及SelfTests相对现用d23f5f9变化。完整整理/ASR/音频/Focus未改，回读失败诊断保留。13字占位场景未复现，不能报回读已修好；此前单LF/选区成功分别记录。现用一条46.83秒已取消临时录音，正常退出将清理，待具体授权再切换。见[验证](validation/20261109/continuous-thinking-bar/README.md)和[PRD v0.3](requirements/zivoice-stage-feedback-readback-prd-v0.3.md)。未提交推送或更新DMG。
+
+**后续安装状态（17:26）：** 用户批准后已切换d23f5f9到 `~/Applications/ZiVoice.app`，旧35ecd6c保留本轮 `previous/ZiVoice.app`。签名/安装运行环境/进程路径核对通过；三项权限已授权，ASR和本机整理在模型页显示已就绪，自然档保持。退出前后临时录音为空。等待首次Codex空框诊断，不宣称回读已修好；未推送。以下“未安装”仅为此前候选阶段。
+
+## 2026-11-09 连续思考＋精确空框诊断（中间候选，未安装）
+
+用户反馈阶段闪跳后，本轮取消逐阶段换字/动效重启，保留“思考中”直到实际结束。候选d23f5f9在`build/continuous-thinking-field-proof-20261109/final-self-use/ZiVoice.app`，681项唯一检查、签名和运行环境通过。Focus新增第一失败码及无正文AX诊断；严格校验未放宽。**空框根因具体失败项仍需下一条真实输入产生证据，尚未修好，不得以测试数量宣称完成。** 现用仍35ecd6c、未提交推送。见[本轮记录](validation/20261109/continuous-thinking-field-proof/README.md)及[PRD v0.2](requirements/zivoice-stage-feedback-readback-prd-v0.2.md)。下方逐阶段提示是前版历史方案，不是本轮目标。
+
+
+**后续安装状态（16:23）：** 用户已明确批准切换。现用 `/Users/muyz/Applications/ZiVoice.app` 为35ecd6c，旧225ceb7保留在 `build/stage-feedback-readback-20261109/previous/ZiVoice.app`；签名、运行环境与进程路径核对通过，三项权限保持授权，本机完整自然整理配置保持。退出前后临时录音均为空。模型预热状态未能通过设置页观察，未冒充就绪；已停止桌面操作，等待Codex首次真人测试。见本轮 installation-receipt.json。以下“未安装”是候选阶段记录。未推送，未更新DMG。
+
+## 2026-11-09 真实阶段与首句回读兼容（候选，尚未安装）
+
+`codex/stage-feedback-readback` 从 main 65898f6开始；完整候选 `build/stage-feedback-readback-20261109/self-use/ZiVoice.app` 主程序35ecd6c，664项检查、签名和内置运行环境通过。改为真实“识别中→整理中→输入中”，忙碌点不表示完成比例；精确补入已审计Codex 26.1103.41825/25679，保留原字段结构证明和严格全文回读，不按13字猜空框，不重贴。ASR、完整整理及音频路径不变。现用仍225ceb7，尚未切换、未提交/推送。真人空框首句/追加与音乐体验仍待验，不能称已彻底修复输入待确认。见[本轮验证](validation/20261109/stage-feedback-readback/README.md)及[PRD](requirements/zivoice-stage-feedback-readback-prd-v0.1.md)。本轮需求替代前版HUD-01的固定Thinking扫动，其余复制600ms反馈保持。
+
+
 ## 2026-11-09 Thinking与复制反馈 v0.3（已安装，两项真人验收通过）
 
 用户已接受复制框大小，本轮保持360点宽；Thinking按新图改为居中灰字与灰色扫动，复制成功清晰显示“已复制”600ms再关闭，旧计时不会关闭新结果。最终签名包654项检查、运行环境校验通过。候选主程序`225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78`，位于`build/hud-copy-feedback-20261109/self-use/ZiVoice.app`；用户批准后已切换，现用225ceb7；旧b8c34cd保留本轮previous目录。功能提交`696788d`已按用户指令从`codex/dictionary-learning-result`快进合入`main`；本次仅追加合并状态说明，不改变已验收业务源码及现用安装包，Release不变。三项权限和本机模型就绪，自然档/配置/词典/历史保持，临时录音为空。仅HUD/结果面板和相应测试变化，ASR/完整整理/音频源码一致；用户确认Thinking与复制后关闭正常；这次反馈不代表新的音乐、准确率或速度专项测量。见[验证记录](validation/20261109/hud-copy-feedback/README.md)与[PRD v0.3](requirements/zivoice-no-input-result-prd-v0.3.md)。

@@ -1,0 +1,11 @@
+{
+  "scope": "Isolated browser own local prototype only, not native application timing",
+  "width100ms": 2.15625,
+  "width350ms": 7.53125,
+  "widthAfterNextStep": 11.265625,
+  "continuous": true,
+  "sheenNotRestarted": true,
+  "endedHidden": true,
+  "label": "Thinking",
+  "testTabClosed": true
+}

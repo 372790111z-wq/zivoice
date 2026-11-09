@@ -1,0 +1,30 @@
+{
+  "installedAt": "2026-11-09T18:14:27.827641+08:00",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "executableSHA256": "9dba470ac402c70d4963fcdaa1df6108324424e7b0d31225db1b3e23b582ccff",
+  "previousPath": "/Users/muyz/Projects/zivoice/build/capsule-fill-progress-20261109/previous/ZiVoice.app",
+  "previousSHA256": "b73b1e6527f1ddb2e8f0a9f144ceedd122adec3151d7d729d9ac2798dfbe9a7d",
+  "signatureDeepStrict": true,
+  "recordingsBeforeAndAfterQuit": 0,
+  "audioDeleted": false,
+  "githubPushed": false,
+  "humanTest": "pending",
+  "installedRuntimeCheck": {
+    "passed": true,
+    "scope": "Bundled runtime integrity only; no model, microphone, Keychain or editor"
+  },
+  "mainProcess": [
+    "39127     1 /Users/muyz/Applications/ZiVoice.app/Contents/MacOS/ZiVoice"
+  ],
+  "localTextHost": "separate child process verified; not a second UI instance",
+  "permissionsObserved": [
+    "microphone authorized",
+    "accessibility authorized",
+    "input monitoring authorized"
+  ],
+  "modelUIObserved": [
+    "Qwen3-ASR-0.6B 8bit ready",
+    "Qwen2.5-1.5B Q4_K_M ready",
+    "natural refinement saved"
+  ]
+}

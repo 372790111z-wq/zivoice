@@ -193,12 +193,53 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:tail,selection:selection,owned:owned,noneditableLeafMatches:leaf,emptyContract:true)==nil,"display-prefix-rejects-"+name)
     }
     try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:.init(text:"different",length:9),tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:true)==nil,"display-prefix-never-discards-a-nonmatching-draft")
+    try check(FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"24141") && FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"25679"),"both-individually-audited-codex-versions-enable-structural-proof")
+    try check(!FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"24141") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"25679") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:nil,build:"25679"),"version-build-pairs-cannot-be-mixed-or-guessed")
     try check(!FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"future",build:"24141") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"future") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"other.editor",version:"26.1027.61615",build:"24141"),"codex-placeholder-contract-is-not-assumed-for-other-apps-or-updates")
     try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:false)==nil,"readonly-prefix-without-editor-empty-contract-is-never-discarded")
     let displayedBlank=EditorSnapshot.resolve(value:decoration+"\n",selection:NSRange(location:0,length:0),characters:17,placeholder:nil,multilineEditor:true,documentText:displayProof,readRange:{_ in nil})
     let displayPrefixFixture=FixtureEditor();displayPrefixFixture.prefersPaste=true;displayPrefixFixture.state=displayedBlank;displayPrefixFixture.pasteResult=EditorSnapshot.resolve(value:"首次正文",selection:NSRange(location:4,length:0),characters:4,placeholder:nil,multilineEditor:true,readRange:{_ in "首次正文"})
     let displayPrefixResult=try await TextDelivery.deliver("首次正文",replacingSelection:false,to:displayPrefixFixture)
     try check(displayPrefixResult.status=="inserted" && displayPrefixResult.reason=="readback_empty_line_normalized" && displayPrefixFixture.pasteCalls==1,"proved-display-prefix-confirms-exact-full-document-with-one-paste")
+    // The recent 13-character display value must be proven structurally;
+    // neither its length nor the final value matching this insertion is proof.
+    let structureNames=["AXEditableAncestor","AXHighestEditableAncestor"]
+    let structureCases:[([String]?,Int?,[String]?,[String]?,Int)]=[
+        (nil,1,["prosemirror-placeholder"],structureNames,1),
+        (["other"],1,["prosemirror-placeholder"],structureNames,2),
+        (["ProseMirror"],nil,["prosemirror-placeholder"],structureNames,3),
+        (["ProseMirror"],2,["prosemirror-placeholder"],structureNames,4),
+        (["ProseMirror"],1,nil,structureNames,5),
+        (["ProseMirror"],1,["ordinary"],structureNames,6),
+        (["ProseMirror"],1,["prosemirror-placeholder"],nil,7),
+        (["ProseMirror"],1,["prosemirror-placeholder"],["AXHighestEditableAncestor"],8),
+        (["ProseMirror"],1,["prosemirror-placeholder"],["AXEditableAncestor"],9),
+        (["ProseMirror"],1,["prosemirror-placeholder"],structureNames,0)]
+    for (classes,count,paragraph,names,expected) in structureCases {
+        try check(FocusTarget.emptyParagraphStructureFailure(classes:classes,childCount:count,paragraphClasses:paragraph,fieldNames:names)==expected,"empty-field-structure-keeps-missing-or-mismatched-evidence-distinct-"+String(expected))
+    }
+    try check(FocusTarget.supportsCodexComposerPlaceholder(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"25679"),"main-composer-contract-enabled-only-for-audited-current-pair")
+    for (bundle,version,build) in [("com.openai.codex","26.1027.61615","24141"),("com.openai.codex","future","25679"),("other","26.1103.41825","25679"),("com.openai.codex","26.1103.41825","future")] {
+        try check(!FocusTarget.supportsCodexComposerPlaceholder(bundleIdentifier:bundle,version:version,build:build),"main-composer-contract-rejects-unaudited-pair-"+bundle+version+build)
+    }
+    try check(FocusTarget.emptyParagraphMarker(classes:["placeholder"],allowComposer:true)=="placeholder" && FocusTarget.emptyParagraphStructureFailure(classes:["ProseMirror"],childCount:1,paragraphClasses:["placeholder"],fieldNames:structureNames,allowComposer:true)==0,"main-composer-empty-paragraph-is-distinct-from-generic-editor-marker")
+    try check(FocusTarget.emptyParagraphMarker(classes:["placeholder"])==nil && FocusTarget.emptyParagraphMarker(classes:["prosemirror-placeholder"])=="prosemirror-placeholder","composer-placeholder-never-enables-without-exact-version-contract")
+    try check(FocusTarget.emptyParagraphMarker(classes:["placeholder","prosemirror-placeholder"],allowComposer:true)==nil && FocusTarget.emptyParagraphMarker(classes:["not-placeholder"],allowComposer:true)==nil,"ambiguous-or-lookalike-placeholder-classes-are-rejected")
+    for (count,names,expected) in [(2,structureNames,4),(1,["AXEditableAncestor"],9)] {
+        try check(FocusTarget.emptyParagraphStructureFailure(classes:["ProseMirror"],childCount:count,paragraphClasses:["placeholder"],fieldNames:names,allowComposer:true)==expected,"composer-support-does-not-bypass-structure-proof-"+String(expected))
+    }
+    let display13="ABCDEFGHIJKLM"
+    let currentContract=FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"25679")
+    let proof13=EditorSnapshot.DocumentText.afterDisplayPrefix(full:.init(text:display13,length:13),prefix:.init(text:display13,length:13),tail:.init(text:"",length:0),selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:currentContract)
+    let currentBlank=FixtureEditor();currentBlank.prefersPaste=true
+    currentBlank.state=EditorSnapshot.resolve(value:display13,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:proof13,readRange:{_ in nil})
+    let currentBlankResult=try await TextDelivery.deliver("测试正文",replacingSelection:false,to:currentBlank)
+    try check(currentBlankResult.status == "inserted" && currentBlank.pasteCalls == 1,"audited-current-codex-proven-13-character-display-confirms-once")
+    let real13=FixtureEditor();real13.prefersPaste=true
+    real13.state=EditorSnapshot(value:display13,selection:NSRange(location:0,length:0))
+    real13.pasteResult=EditorSnapshot(value:"测试正文",selection:NSRange(location:4,length:0))
+    let real13Result=try await TextDelivery.deliver("测试正文",replacingSelection:false,to:real13)
+    try check(real13Result.status == "unconfirmed" && real13.pasteCalls == 1 && real13.axCalls == 0,"13-character-real-draft-disappearing-is-not-success-or-retried")
     let sixteen = "0123456789ABCDEF"
     let boundaryBlank = EditorSnapshot.resolve(value:sixteen,selection:NSRange(location:0,length:0),characters:sixteen.utf16.count,placeholder:nil,multilineEditor:true,documentText:ownedBlank,readRange:{ _ in nil })
     let proved = FixtureEditor(); proved.prefersPaste = true; proved.state = boundaryBlank

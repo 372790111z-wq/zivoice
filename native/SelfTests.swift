@@ -626,19 +626,53 @@ final class FixtureProtocol: URLProtocol {
     let hud = ui.recordingHUD!
     hud.update(phase: "recording", mode: "dictation"); hud.updateLevel(0.75); hud.layoutSubtreeIfNeeded()
     try check(!hud.finishButton.isHidden && !hud.cancelButton.isHidden && hud.levels.last == 0.75 && hud.finishButton.action == #selector(ApplicationController.stopPressed) && hud.cancelButton.action == #selector(ApplicationController.cancelPressed(_:)) && RecordingHUD.pillWidth(for: "recording") == 116, "recording-hud-real-level-and-functional-round-actions")
-    hud.update(phase: "processing_text", mode: "dictation"); hud.updateLevel(1)
-    try check(hud.finishButton.isHidden && hud.cancelButton.isHidden && !hud.label.isHidden && hud.levels.allSatisfy({ $0 == 0 }) && RecordingHUD.pillWidth(for: "processing_text") == 92, "processing-hud-compact-without-fabricated-levels-or-percent")
-    try check(RecordingHUD.pillWidth(for: "starting") == 54 && RecordingHUD.pillHeight(for: "starting") == 12 && hud.label.stringValue == "Thinking", "hud-starting-is-distinct-from-real-audio-ready-and-processing-matches-reference")
-    for stage in ["processing_asr","processing_text","delivering"] {
-        hud.update(phase:stage,mode:"dictation"); hud.layoutSubtreeIfNeeded()
-        try check(!hud.processingBackground.isHidden && hud.processingSweep.animation(forKey:"thinking-activity") != nil && abs(hud.label.frame.midX-hud.bounds.midX) < 1 && hud.label.font?.pointSize == 14, "centered-thinking-with-indeterminate-background-during-" + stage)
-    }
+    hud.update(phase:"processing_asr",mode:"dictation");hud.updateLevel(1);hud.layoutSubtreeIfNeeded()
+    try check(hud.finishButton.isHidden && hud.cancelButton.isHidden && !hud.label.isHidden && hud.levels.allSatisfy({$0 == 0}) && RecordingHUD.pillWidth(for:"processing_asr") == 92,"processing-hud-compact-without-fabricated-audio-levels")
+    try check(RecordingHUD.pillWidth(for:"starting") == 54 && RecordingHUD.pillHeight(for:"starting") == 12 && hud.label.stringValue == "Thinking","reference-thinking-label-is-fixed-and-starting-remains-distinct")
+    try check(hud.processingFraction == 0.25 && hud.processingFill.bounds.height == hud.processingBackground.bounds.height && hud.processingFill.position.x == 0 && hud.processingFill.superlayer === hud.processingBackground.layer && hud.processingBackground.layer?.masksToBounds == true,"progress-fills-whole-capsule-from-left-not-a-separate-bottom-track")
+    try check(abs(hud.processingFill.bounds.width-hud.processingBackground.bounds.width*0.25)<0.01,"preparation-complete-is-first-visible-milestone")
+    try await Task.sleep(nanoseconds:120_000_000)
+    try check(hud.processingFraction == 0.25 && hud.phase == "processing_asr" && RecordingHUD.processingMilestone(for:hud.phase) == 0.25,"elapsed-time-alone-never-advances-verified-progress")
+    hud.update(phase:"processing_text",mode:"dictation");hud.layoutSubtreeIfNeeded()
+    let transition=hud.processingFill.animation(forKey:"milestone-fill") as? CABasicAnimation
+    try check(hud.processingFraction == 0.5 && hud.label.stringValue == "Thinking","recognition-complete-advances-fill-without-changing-label")
+    try check(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? transition == nil : (transition?.keyPath == "bounds.size.width" && transition?.autoreverses == false && transition?.repeatCount == 0 && transition?.duration == 1.6),"progress-only-interpolates-real-milestone-once-without-reversing-or-looping")
+    let transitionBegin=transition?.beginTime
+    let sheen=hud.processingSheen.animation(forKey:"processing-sheen") as? CABasicAnimation
+    let sheenBegin=sheen?.beginTime
+    try check(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? sheen == nil : (sheen?.keyPath == "transform.translation.x" && sheen?.repeatCount == .infinity && sheen?.autoreverses == false),"busy-sheen-runs-forward-inside-fill-without-claiming-more-completion")
+    try check(hud.processingFill.masksToBounds && hud.processingSheen.superlayer === hud.processingFill && hud.processingSheen.bounds.height == hud.processingFill.bounds.height,"busy-sheen-is-clipped-to-verified-filled-region")
+    hud.update(phase:"processing_text",mode:"dictation")
+    try check(hud.processingFill.animation(forKey:"milestone-fill")?.beginTime == transitionBegin,"duplicate-stage-does-not-restart-fill-transition")
+    try check(hud.processingSheen.animation(forKey:"processing-sheen")?.beginTime == sheenBegin,"duplicate-stage-does-not-restart-busy-sheen")
+    hud.update(phase:"processing_asr",mode:"dictation")
+    try check(hud.processingFraction == 0.5 && hud.processingFill.animation(forKey:"milestone-fill")?.beginTime == transitionBegin,"late-stage-notification-does-not-regress-or-restart-progress")
+    hud.update(phase:"delivering",mode:"dictation");hud.layoutSubtreeIfNeeded()
+    try check(hud.processingFraction == 0.75 && abs(hud.processingFill.bounds.width-hud.processingBackground.bounds.width*0.75)<0.01 && hud.label.stringValue == "Thinking","text-complete-fills-three-quarters-before-delivery-without-claiming-success")
+    try check(hud.processingSheen.animation(forKey:"processing-sheen")?.beginTime == sheenBegin,"real-stage-change-preserves-continuous-busy-sheen")
+    try check(abs(hud.label.frame.midX-hud.bounds.midX)<1 && hud.label.font?.pointSize == 14,"thinking-stays-centered-over-full-height-gray-fill")
     if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=hud.bitmapImageRepForCachingDisplay(in:hud.bounds) {
         hud.cacheDisplay(in:hud.bounds,to:bitmap)
-        if let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("thinking-native.png")) }
+        if let png=bitmap.representation(using:.png,properties:[:]) {try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("thinking-native.png"))}
     }
+    for (index,stage) in ["processing_asr","processing_text","delivering"].enumerated() {
+        hud.update(phase:"idle",mode:"dictation");hud.update(phase:stage,mode:"dictation");hud.layoutSubtreeIfNeeded()
+        try check(hud.processingFraction == CGFloat(index+1)/4 && (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || (hud.processingFill.animation(forKey:"milestone-fill") as? CABasicAnimation)?.fromValue as? Double == 0),"direct-entry-reflects-known-milestone-without-phantom-stages-"+stage)
+        if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=hud.bitmapImageRepForCachingDisplay(in:hud.bounds) {
+            hud.cacheDisplay(in:hud.bounds,to:bitmap)
+            if let png=bitmap.representation(using:.png,properties:[:]) {try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("stage-"+stage+".png"))}
+        }
+    }
+    for mode in ["translation","ask","command"] {
+        hud.update(phase:"idle",mode:mode);hud.update(phase:"processing_text",mode:mode)
+        try check(hud.label.stringValue == "Thinking" && hud.processingFraction == 0.5,"all-text-modes-use-stable-reference-label-"+mode)
+    }
+    hud.update(phase:"idle",mode:"dictation")
+    try check(hud.processingFraction == 0 && hud.label.isHidden && hud.processingBackground.isHidden && hud.processingFill.animationKeys()?.isEmpty != false && hud.processingSheen.animationKeys()?.isEmpty != false,"completion-hides-and-clears-progress-immediately-without-waiting-to-fill")
+    hud.update(phase:"processing_asr",mode:"dictation")
+    try check(hud.processingFraction == 0.25 && (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || (hud.processingFill.animation(forKey:"milestone-fill") as? CABasicAnimation)?.fromValue as? Double == 0),"new-task-starts-at-zero-visible-fill-toward-new-milestone")
     hud.showNotice("结果已保存")
-    try check(hud.processingBackground.isHidden && hud.processingSweep.animationKeys()?.isEmpty != false,"thinking-animation-stops-for-notice")
+    try check(hud.processingFraction == 0 && hud.processingBackground.isHidden && hud.processingFill.animationKeys()?.isEmpty != false,"notice-clears-progress-instead-of-faking-completion")
     hud.update(phase: "recording", mode: "dictation")
     try check(hud.processingBackground.isHidden,"thinking-background-never-overlays-recording-waveform")
     hud.updateLevel(1, now: 100)

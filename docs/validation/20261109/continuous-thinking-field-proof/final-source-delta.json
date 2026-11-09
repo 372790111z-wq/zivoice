@@ -1,0 +1,13 @@
+{
+  "changedSinceInstalled": [
+    "native/Focus.swift",
+    "native/RecordingHUD.swift",
+    "native/SelfTests.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "allManifestSourcesMatchCheckout": true,
+  "unsignedHelperCodeMatches": true,
+  "preservedOriginalSignedFullRuntime": true,
+  "otherBasePayloadUnchanged": true,
+  "asrRefinementAudioUnchanged": true
+}

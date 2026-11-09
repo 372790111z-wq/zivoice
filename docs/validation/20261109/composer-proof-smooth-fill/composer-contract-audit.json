@@ -1,0 +1,22 @@
+{
+  "bundleIdentifier": "com.openai.codex",
+  "version": "26.1103.41825",
+  "build": "25679",
+  "members": [
+    {
+      "path": "webview/assets/async/74692.9bf395a14e.js",
+      "sha256": "2e2e07aeb9a12382a7b0b4c7b4eb77a1341aabd086842509db3d59bba237894b",
+      "asarIntegrityMatches": true,
+      "singleEmptyParagraphGuard": true,
+      "mainComposerPlaceholderClass": true
+    },
+    {
+      "path": "webview/assets/async/03b7724d25d3.css",
+      "sha256": "dbd02332ce6d62f8113428390936544b39a443e0ebc37e297ba859faeed9bdf9",
+      "asarIntegrityMatches": true,
+      "singleEmptyParagraphGuard": false,
+      "mainComposerPlaceholderClass": true
+    }
+  ],
+  "scope": "Read-only installed code assets, no Codex UI or chat inspection. Live AX class still needs normal-use verification."
+}
