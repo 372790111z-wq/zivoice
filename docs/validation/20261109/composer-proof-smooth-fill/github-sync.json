@@ -1,0 +1,29 @@
+{
+  "verifiedAt": "2026-11-09T19:23:02.577932+08:00",
+  "repository": "372790111z-wq/zivoice",
+  "branch": "codex/stage-feedback-readback",
+  "codeAndEvidenceCommit": "e7eefaa796c6ac82ae8c544d458f3fd771e9f479",
+  "remoteBranchReadback": "e7eefaa796c6ac82ae8c544d458f3fd771e9f479",
+  "mainUnchanged": "65898f6ac68fab42d83969696f490e9f2db75635",
+  "verification": "git ls-remote after successful push; this receipt is recorded in a following documentation commit",
+  "installedExecutableSHA256": "48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34",
+  "manifestSourcesMatched": 70,
+  "uniquePassedChecks": 696,
+  "scope": [
+    "source",
+    "requirements",
+    "prototypes",
+    "annotation versions",
+    "validation evidence",
+    "handoff and installation version notes"
+  ],
+  "excluded": [
+    "recordings",
+    "models",
+    "credentials",
+    "private history",
+    "app bundles"
+  ],
+  "mergedToMain": false,
+  "releaseOrDMGUpdated": false
+}

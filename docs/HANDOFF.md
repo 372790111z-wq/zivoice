@@ -4,7 +4,7 @@
 
 - 现用冻结应用主程序 SHA256 为 `48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34`。696 项检查、签名、运行环境、反例和真人验收通过。
 - 已修复当前 Codex `26.1103.41825/25679` 主聊天默认提示空框的首句回读；真正13字提示分支已通过严格全文回读。Thinking 为整胶囊平滑填充，用户确认体验正常。
-- 本轮源码、五阶段设计/PRD与证据归档在 `codex/stage-feedback-readback`；合并 main 和更新安装包不在本次同步范围。远端提交状态见后续同步回执。
+- 本轮源码、五阶段设计/PRD与证据归档在 `codex/stage-feedback-readback`；合并 main 和更新安装包不在本次同步范围。代码与资料提交 `e7eefaa` 已推送，`git ls-remote` 独立回读一致；见[同步回执](validation/20261109/composer-proof-smooth-fill/github-sync.json)。
 - 完整本机整理、识别模型及音频链路未变；成功音频沿用原清理策略，其他临时录音保持原样。原包可从 `build/composer-proof-smooth-fill-20261109/previous/ZiVoice.app` 恢复。
 - 仍开放：一般 ASR 错字/金额准确率、其他设备音乐兼容、整机重启 Fn 与未来 Codex 版本适配；本次短句速度不代表 P95。当前公开 Release 与本地旧 DMG 均未更新。
 
