@@ -1,0 +1,16 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/hud-copy-feedback-20261109/self-use/ZiVoice.app",
+  "executableSHA256": "225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78",
+  "signature": "deep strict passed",
+  "copyFeedbackMilliseconds": 600,
+  "copyPanelWidthPoints": 360,
+  "processingPillPoints": [
+    92,
+    34
+  ],
+  "installed": false,
+  "githubPushed": false,
+  "finalSignedPackageTests": 654,
+  "bundledRuntime": "passed",
+  "humanAcceptance": "pending"
+}

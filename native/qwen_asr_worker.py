@@ -1,8 +1,16 @@
 """ZiVoice-owned local ASR child. Anonymous pipes only; no microphone/network."""
 from pathlib import Path
 import os,sys,struct,json,time,threading,subprocess,hashlib,contextlib,importlib.metadata,re
-PROTOCOL='qwen3-asr-mlx-0.6.3-v3'
+PROTOCOL='qwen3-asr-mlx-0.6.3-v4'
 MODEL_HASHES = {'chat_template.json': '75a8cfca24f00de72d796fbfed6858fc9614ef3dabd8696684cc3bc03a9c58ff', 'config.json': '5d104a945fed08728ab010f12bf3ce5ab4d0794bba276d81bff5bd83ae9d2be0', 'generation_config.json': '1da527824d81e07118facff437e03f2e24a23311e3bdeb2368973fe77e5f275c', 'merges.txt': '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5', 'model.safetensors': 'b5bfe4abc1b4c6e58b633096682ec2b6297298add1527119936107d211adf0e8', 'model.safetensors.index.json': 'caa32ece76c395ba241533eb4aceb0efbc72488ef3d8d2fd3c677ce068dad57d', 'preprocessor_config.json': '45e120a4eda2c20c5d7f2ea9354e63536bf35e27aa573fb7cdf78017b378770d', 'tokenizer_config.json': '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c', 'vocab.json': 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910'}
+
+def read_hotwords(stream,options):
+    if not options&8:return []
+    size=struct.unpack('!I',exact(stream,4))[0]
+    if not 0<size<=16384:raise ValueError('invalid glossary size')
+    words=json.loads(exact(stream,size))
+    if not isinstance(words,list) or len(words)>64 or not all(isinstance(w,str) and 0<len(w)<=40 and not any(ord(c)<32 for c in w) for w in words) or sum(map(len,words))>800:raise ValueError('invalid glossary')
+    return words
 
 def frame(value):
     payload=json.dumps(value,ensure_ascii=False,separators=(',',':')).encode('utf-8')
@@ -130,8 +138,10 @@ def main():
             try:header=exact(sys.stdin.buffer,8)
             except EOFError:break
             count,options=struct.unpack('!II',header)
-            if not 0<count<=16000*1800 or options>7:return 4
+            if not 0<count<=16000*1800 or options>15:return 4
             language=options&3; numeric_context=bool(options&4)
+            hotwords=read_hotwords(sys.stdin.buffer,options)
+            if numeric_context:hotwords=list(dict.fromkeys(hotwords+['金额','实付','退款','转账','元','角','分','加','减','乘','除']))
             gate_header=struct.pack('!II',count,language)
             data=exact(sys.stdin.buffer,count*4);pcm=np.frombuffer(data,dtype='<f4')
             if not np.isfinite(pcm).all() or np.max(np.abs(pcm))>1.01:frame({'status':'error','code':'invalid_pcm'});continue
@@ -142,7 +152,7 @@ def main():
             prefix_samples,profile=input_profile(language,numeric_context)
             asr_pcm=aligned_audio(pcm,prefix_samples,np)
             with contextlib.redirect_stdout(sys.stderr):
-                result=model.generate(asr_pcm,language=lang,max_tokens=8192,temperature=0,verbose=False,chunk_duration=30,**({'hotwords':['金额','实付','退款','转账','元','角','分','加','减','乘','除']} if numeric_context else {}))
+                result=model.generate(asr_pcm,language=lang,max_tokens=8192,temperature=0,verbose=False,chunk_duration=30,**({'hotwords':hotwords} if hotwords else {}))
             if not output_complete(result.generation_tokens,result.segments,len(asr_pcm)/16000):frame({'status':'error','code':'truncated'});continue
             text=result.text.strip()
             if not text:frame({'status':'no_speech'});continue
@@ -152,7 +162,7 @@ def main():
                 # Keep baseline commas solely when every other character agrees;
                 # conflicting numbers/negations never get a guessed winner.
                 with contextlib.redirect_stdout(sys.stderr):
-                    replay=model.generate(pcm,language=lang,max_tokens=8192,temperature=0,verbose=False,chunk_duration=30)
+                    replay=model.generate(pcm,language=lang,max_tokens=8192,temperature=0,verbose=False,chunk_duration=30,**({'hotwords':hotwords} if hotwords else {}))
                 if not output_complete(replay.generation_tokens,replay.segments,count/16000):frame({'status':'error','code':'truncated'});continue
                 original=replay.text.strip();choice=boundary_replay_choice(text,original);attempts=2
                 if choice=='unconfirmed':frame({'status':'error','code':'boundary_disagreement'});continue

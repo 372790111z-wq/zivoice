@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-09T14:26:59.844799+08:00",
+  "installed": "/Users/muyz/Applications/ZiVoice.app",
+  "executableSHA256": "225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78",
+  "backup": "/Users/muyz/Projects/zivoice/build/hud-copy-feedback-20261109/previous/ZiVoice.app",
+  "signature": "deep strict passed",
+  "runtimeCheck": "passed",
+  "mainProcesses": 1,
+  "localTextHelpers": 1,
+  "permissions": [
+    "microphone authorized",
+    "accessibility authorized",
+    "inputMonitoring authorized"
+  ],
+  "models": [
+    "ASR ready",
+    "local refinement ready",
+    "natural mode"
+  ],
+  "preferencesTermsRecordsUnchanged": true,
+  "temporaryRecordingFiles": 0,
+  "humanVisualAcceptance": "pending",
+  "githubPushed": false
+}

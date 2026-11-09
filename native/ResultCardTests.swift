@@ -7,7 +7,7 @@ import WebKit
         guard condition else { throw ZiError("断言失败：" + name) }; passed.append(name)
     }
     let saved = owner.store.state
-    defer { owner.resultCard?.close(); owner.resultCard = nil; owner.store.state = saved; try? owner.store.save() }
+    defer { owner.resultCard?.close(); owner.resultCard = nil; owner.compactResult?.close();owner.compactResult=nil;owner.dictionaryNotice?.close();owner.dictionaryNotice=nil; owner.store.state = saved; try? owner.store.save();owner.broadcast() }
     let draft = "unsaved-result-card-fixture"
     _ = try await owner.web.evaluateJavaScript("window.resultCardDraftBefore=document.querySelector('#textModel').value;window.resultCardEditingBefore=editing;document.querySelector('#textModel').value='\(draft)';document.querySelector('#textModel').dispatchEvent(new Event('input',{bubbles:true}));")
     let mainVisible = owner.window.isVisible
@@ -50,6 +50,91 @@ import WebKit
     record.mode = "dictation"
     owner.presentDelivery(TextDeliveryResult(status:"unconfirmed", method:"fixture", reason:"unexpected_value_change"), record: record)
     try check(owner.resultCard?.window?.isVisible == false, "ordinary-dictation-unconfirmed-presentation-remains-unchanged")
+    record.deleted=false;record.delivery="card";record.mode="dictation";record.startSource="shortcut"
+    record.finalText="预算是一千零八元零六分。\n请不要转账。"
+    try owner.store.upsert(record)
+    owner.presentDelivery(TextDeliveryResult(status:"card",method:"none",reason:"no_target"),record:record)
+    guard let compact=owner.compactResult?.window,let compactRoot=compact.contentView else { throw ZiError("独立复制浮层缺失") }
+    let compactViews=views(compactRoot)
+    compactRoot.layoutSubtreeIfNeeded()
+    guard let closeButton=compactViews.compactMap({$0 as? NSButton}).first(where:{$0.title == "×"}) else { throw ZiError("关闭按钮缺失") }
+    try check(closeButton.convert(closeButton.bounds,to:compactRoot).maxX >= compactRoot.bounds.width-22,"compact-close-button-is-at-top-right-not-next-to-title")
+    try check(compact.frame.width == 360 && compact.frame.height <= 140,"compact-short-result-is-360-wide-without-empty-body-space")
+    guard let compactHeading=compactViews.compactMap({$0 as? NSTextField}).first(where:{$0.stringValue == "复制最后的转录"}),let group=compactHeading.superview else { throw ZiError("居中标题缺失") }
+    try check(abs(group.convert(group.bounds,to:compactRoot).midX-compactRoot.bounds.midX) < 1,"compact-info-and-heading-group-is-centered")
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=compactRoot.bitmapImageRepForCachingDisplay(in:compactRoot.bounds) {
+        try FileManager.default.createDirectory(at:URL(fileURLWithPath:folder),withIntermediateDirectories:true)
+        compactRoot.cacheDisplay(in:compactRoot.bounds,to:bitmap)
+        if let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("compact-result-native.png")) }
+    }
+    try check(compact.isVisible && owner.window.isVisible == mainVisible && NSWorkspace.shared.frontmostApplication?.processIdentifier == foreground && compactViews.compactMap({$0 as? NSTextView}).contains(where:{$0.string == record.finalText && $0.isSelectable}),"dictation-no-input-compact-panel-keeps-complete-result-and-foreground")
+    guard let compactCopy=compactViews.compactMap({$0 as? NSButton}).first(where:{$0.title == "复制"}) else { throw ZiError("浮层复制按钮缺失") }
+    owner.store.state.records[owner.store.state.records.firstIndex(where:{$0.id == record.id})!].deleted=true
+    compactCopy.performClick(nil)
+    try check(compact.isVisible && compactCopy.title == "复制" && compactViews.compactMap({$0 as? NSTextField}).contains(where:{$0.stringValue.contains("请先恢复")}),"compact-copy-reloads-record-and-never-reports-false-success")
+    // Real native named pasteboard: no access to the user's general clipboard.
+    let copyBoard=NSPasteboard(name:NSPasteboard.Name("zivoice-compact-"+UUID().uuidString))
+    defer { copyBoard.releaseGlobally() }
+    record.deleted=false
+    let shortRecord=record
+    var copyWrites=0
+    owner.compactResult?.configure(title:"复制最后的转录",body:shortRecord.finalText,closeOnSuccess:true) { try HistoryCopy.write(shortRecord,to:copyBoard);copyWrites += 1 }
+    owner.compactResult?.present();compactCopy.performClick(nil)
+    try check(compact.isVisible && compactCopy.title == "已复制" && compactCopy.isEnabled && copyBoard.string(forType:.string) == shortRecord.finalText,"compact-success-shows-copied-feedback-before-close")
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=compactRoot.bitmapImageRepForCachingDisplay(in:compactRoot.bounds) {
+        compactRoot.cacheDisplay(in:compactRoot.bounds,to:bitmap)
+        if let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("compact-copied-native.png")) }
+    }
+    compactCopy.performClick(nil)
+    try check(copyWrites == 1,"copy-feedback-ignores-repeat-click-without-rewriting-clipboard")
+    try await Task.sleep(nanoseconds:250_000_000)
+    try check(compact.isVisible,"compact-copied-feedback-remains-visible-before-deadline")
+    try await Task.sleep(nanoseconds:450_000_000)
+    try check(!compact.isVisible,"compact-copied-feedback-closes-after-delay")
+    var longRecord=shortRecord;longRecord.finalText=String(repeating:"完整长文：预算一千零八元零六分，请不要转账。\n",count:40)
+    let longFixture=longRecord
+    owner.compactResult?.configure(title:"复制最后的转录",body:longFixture.finalText,closeOnSuccess:true) { try HistoryCopy.write(longFixture,to:copyBoard) }
+    owner.compactResult?.present();compactRoot.layoutSubtreeIfNeeded()
+    try check(compact.frame.width == 360 && compact.frame.height <= 240 && compactViews.compactMap({$0 as? NSScrollView}).contains(where:{$0.hasVerticalScroller}) && compactCopy.convert(compactCopy.bounds,to:compactRoot).minY >= 0,"compact-long-result-scrolls-with-visible-copy-action")
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=compactRoot.bitmapImageRepForCachingDisplay(in:compactRoot.bounds) {
+        compactRoot.cacheDisplay(in:compactRoot.bounds,to:bitmap)
+        if let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("compact-result-long-native.png")) }
+    }
+    compactCopy.performClick(nil)
+    try check(compact.isVisible && compactCopy.title == "已复制" && copyBoard.string(forType:.string) == longFixture.finalText,"compact-long-copy-is-not-truncated-with-visible-feedback")
+    // A new result arrives before the previous success timer fires.
+    owner.compactResult?.configure(title:"复制最后的转录",body:"下一条结果",closeOnSuccess:true) {}
+    owner.compactResult?.present()
+    try await Task.sleep(nanoseconds:700_000_000)
+    try check(compact.isVisible && compactCopy.title == "复制" && compactCopy.isEnabled,"old-copy-timer-cannot-close-new-result")
+    compactCopy.performClick(nil);compact.orderOut(nil)
+    owner.compactResult?.configure(title:"复制最后的转录",body:"关闭后新结果",closeOnSuccess:true) {}
+    owner.compactResult?.present()
+    try await Task.sleep(nanoseconds:700_000_000)
+    try check(compact.isVisible && compactCopy.title == "复制","manual-dismiss-invalidates-copy-timer")
+    owner.compactResult?.configure(title:"复制最后的转录",body:"新的结果",closeOnSuccess:true) { throw ZiError("复制失败，请重试。") }
+    owner.compactResult?.present();compactCopy.performClick(nil)
+    try check(compact.isVisible && compactCopy.title == "复制" && compactViews.compactMap({$0 as? NSTextView}).contains(where:{$0.string == "新的结果"}),"compact-new-result-resets-success-and-failure-keeps-content")
+    owner.compactResult?.close()
+    owner.presentDelivery(TextDeliveryResult(status:"unconfirmed",method:"fixture",reason:"unreadable"),record:record)
+    try check(!compact.isVisible,"unconfirmed-never-opens-misleading-copy-fallback")
+    let automatic=DictionaryCorrection(original:"智能启悟",replacement:"智能起舞")
+    owner.store.state.preferences.useDictionary=true;owner.store.state.preferences.learnDictionary=false
+    owner.receiveDictionaryEdit(automatic)
+    try check(!owner.store.state.terms.contains(where:{$0.text == automatic.replacement}),"disabled-learning-does-not-persist-correction")
+    owner.store.state.preferences.learnDictionary=true;owner.receiveDictionaryEdit(automatic)
+    guard let learned=owner.store.state.terms.first(where:{$0.text == automatic.replacement}),let noticeRoot=owner.dictionaryNotice?.window?.contentView else { throw ZiError("自动添加未生成真实词条和面板") }
+    try check(learned.source == "auto" && learned.aliases == [automatic.original] && owner.window.isVisible == mainVisible && NSWorkspace.shared.frontmostApplication?.processIdentifier == foreground,"auto-learning-persists-source-and-alias-without-activating-main")
+    guard let undo=views(noticeRoot).compactMap({$0 as? NSButton}).first(where:{$0.title == "撤销添加"}) else { throw ZiError("撤销入口缺失") }
+    undo.performClick(nil)
+    try check(owner.store.state.terms.first(where:{$0.id == learned.id})?.deleted == true && undo.title == "已撤销" && owner.dictionaryNotice?.window?.isVisible == true,"automatic-term-undo-is-real-soft-delete")
+    let uncertain=DictionaryCorrection(original:"Coddex",replacement:"Codex")
+    owner.receiveDictionaryEdit(uncertain)
+    try check(!owner.store.state.terms.contains(where:{$0.text == uncertain.replacement}),"uncertain-correction-not-saved-before-approval")
+    guard let approve=views(noticeRoot).compactMap({$0 as? NSButton}).first(where:{$0.title == "确认添加"}) else { throw ZiError("候选确认按钮缺失") }
+    approve.performClick(nil)
+    let approved=owner.store.state.terms.first(where:{$0.text == uncertain.replacement})
+    try check(approved?.source == "manual" && approved?.aliases == [uncertain.original] && approve.title == "已添加","candidate-confirmation-writes-explicit-alias")
     _ = try await owner.web.evaluateJavaScript("document.querySelector('#textModel').value=window.resultCardDraftBefore;editing=window.resultCardEditingBefore;delete window.resultCardDraftBefore;delete window.resultCardEditingBefore;")
     return passed
 }

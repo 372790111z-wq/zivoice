@@ -1,0 +1,16 @@
+{
+  "installedAt": "2026-11-09T14:04:25.708807+08:00",
+  "path": "/Users/muyz/Applications/ZiVoice.app",
+  "executableSHA256": "b8c34cdb05018ad0697e126eb9c808ca7afa1bf50624b59d97069b3dbd7f262a",
+  "previous": "/Users/muyz/Projects/zivoice/build/compact-result-v2-20261109/previous/ZiVoice.app",
+  "signatureAndRuntime": "passed",
+  "mainInstances": 1,
+  "authorizedAudioRemoved": "09F305AB-B1DF-4298-9AB3-49CCEF10B413",
+  "preferencesTermsHistoryPreserved": true,
+  "permissions": "microphone/accessibility/input monitoring authorized",
+  "localModels": "ASR and complete text ready",
+  "refinement": "natural",
+  "learningEnabled": false,
+  "humanCopyCloseAcceptance": "pending",
+  "pushed": false
+}

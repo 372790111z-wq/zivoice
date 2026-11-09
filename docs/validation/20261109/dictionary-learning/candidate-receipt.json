@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-09",
+  "branch": "codex/dictionary-learning-result",
+  "baseCommit": "f7ba07121f302b607d4e1ae74b6ae4ac1f3af5ab",
+  "candidate": "/Users/muyz/Projects/zivoice/build/dictionary-learning-final-v2/self-use/ZiVoice.app",
+  "executableSHA256": "8f45f65fe62be9350c6fc9f2af36e52d82a2949a4edb9801d4f6c0b5b9c9fe0d",
+  "selfTests": 641,
+  "runtimeIntegrity": true,
+  "signature": "codesign --verify --deep --strict passed",
+  "sourceManifest": "all source hashes matched current checkout",
+  "installedAppUnchanged": true,
+  "installed": false,
+  "pushed": false,
+  "pending": [
+    "Human edit learning in actual editor",
+    "First recording and music on this candidate",
+    "Full Mac reboot Fn"
+  ],
+  "knownLimitations": [
+    "Qwen hotwords did not correct the public synthetic proper-name sample",
+    "Unconfirmed delivery intentionally does not enable edit learning"
+  ]
+}

@@ -1,0 +1,372 @@
+{
+  "coldLoadMs" : 5879,
+  "rows" : [
+    {
+      "id" : "dictionary-money",
+      "level" : "punct",
+      "output" : "嗯，请打开智擎启悟。预算是一千零八元零六分。下午四点，请不要转账。",
+      "refinement" : {
+        "attemptID" : "A5E27CD7-4228-4BF0-97BA-3F1C22447420",
+        "corrections" : [
+
+        ],
+        "level" : "punct",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 592,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 140,
+        "outputTokens" : 26,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。"
+    },
+    {
+      "id" : "dictionary-money",
+      "level" : "light",
+      "output" : "请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。",
+      "refinement" : {
+        "attemptID" : "E130D63D-790D-4A0A-BB30-81623D203C84",
+        "corrections" : [
+
+        ],
+        "level" : "light",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 340,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 144,
+        "outputTokens" : 25,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。"
+    },
+    {
+      "id" : "dictionary-money",
+      "level" : "natural",
+      "output" : "请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。",
+      "refinement" : {
+        "attemptID" : "988F49C4-665C-47AE-B05D-7023A810F228",
+        "corrections" : [
+
+        ],
+        "level" : "natural",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 388,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 146,
+        "outputTokens" : 25,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。"
+    },
+    {
+      "id" : "dictionary-money",
+      "level" : "written",
+      "output" : "请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。",
+      "refinement" : {
+        "attemptID" : "D1F97541-1C0E-4BFD-B15E-0212F70FC8A7",
+        "corrections" : [
+
+        ],
+        "level" : "written",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 345,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 146,
+        "outputTokens" : 25,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，请打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。"
+    },
+    {
+      "id" : "correction",
+      "level" : "punct",
+      "output" : "下午三点，不对，下午四点开会，请不要转账。",
+      "refinement" : {
+        "attemptID" : "96A56FE3-1B2D-421A-98A8-833393C803A2",
+        "corrections" : [
+
+        ],
+        "level" : "punct",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 201,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 128,
+        "outputTokens" : 14,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "下午三点，不对，下午四点开会，请不要转账。"
+    },
+    {
+      "id" : "correction",
+      "level" : "light",
+      "output" : "下午四点开会，请不要转账。",
+      "refinement" : {
+        "attemptID" : "885CD416-C2FD-437E-A30B-7CE841B146C6",
+        "corrections" : [
+          {
+            "basis" : "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length" : 14,
+            "location" : 0,
+            "original" : "下午三点，不对，下午四点开会",
+            "replacement" : "下午四点开会"
+          }
+        ],
+        "level" : "light",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 140,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 128,
+        "outputTokens" : 9,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "下午三点，不对，下午四点开会，请不要转账。"
+    },
+    {
+      "id" : "correction",
+      "level" : "natural",
+      "output" : "下午四点开会，请不要转账。",
+      "refinement" : {
+        "attemptID" : "11F9AC06-679C-4A8B-8695-2120EF69DE54",
+        "corrections" : [
+          {
+            "basis" : "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length" : 14,
+            "location" : 0,
+            "original" : "下午三点，不对，下午四点开会",
+            "replacement" : "下午四点开会"
+          }
+        ],
+        "level" : "natural",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 140,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 130,
+        "outputTokens" : 9,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "下午三点，不对，下午四点开会，请不要转账。"
+    },
+    {
+      "id" : "correction",
+      "level" : "written",
+      "output" : "下午四点开会，请不要转账。",
+      "refinement" : {
+        "attemptID" : "76E92E07-7A21-4CEE-8525-392280FAF237",
+        "corrections" : [
+          {
+            "basis" : "同一时间对象，明确撤回与唯一替代；保留日期，采用明确替代时段与时间，保留排除值",
+            "length" : 14,
+            "location" : 0,
+            "original" : "下午三点，不对，下午四点开会",
+            "replacement" : "下午四点开会"
+          }
+        ],
+        "level" : "written",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 162,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 130,
+        "outputTokens" : 10,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "下午三点，不对，下午四点开会，请不要转账。"
+    },
+    {
+      "id" : "quote",
+      "level" : "punct",
+      "output" : "嗯，客户说“嗯，先不要转账”，我觉得可能要再核对一下。",
+      "refinement" : {
+        "attemptID" : "94516615-B599-4256-8298-DE3B7F251931",
+        "corrections" : [
+
+        ],
+        "level" : "punct",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 273,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 134,
+        "outputTokens" : 20,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，客户说“嗯，先不要转账”，我觉得可能要再核对一下。"
+    },
+    {
+      "id" : "quote",
+      "level" : "light",
+      "output" : "客户说“嗯，先不要转账”，我觉得可能要再核对一下。",
+      "refinement" : {
+        "attemptID" : "F04650BC-2B2A-45E4-B975-0D4898C1ADA2",
+        "corrections" : [
+
+        ],
+        "level" : "light",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 250,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 137,
+        "outputTokens" : 18,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，客户说“嗯，先不要转账”，我觉得可能要再核对一下。"
+    },
+    {
+      "id" : "quote",
+      "level" : "natural",
+      "output" : "客户说“嗯，先不要转账”，我觉得可能要再核对一下。",
+      "refinement" : {
+        "attemptID" : "06FD4CAA-9AEA-4508-9D3D-14922115729A",
+        "corrections" : [
+
+        ],
+        "level" : "natural",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 253,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 139,
+        "outputTokens" : 18,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，客户说“嗯，先不要转账”，我觉得可能要再核对一下。"
+    },
+    {
+      "id" : "quote",
+      "level" : "written",
+      "output" : "客户说“嗯，先不要转账”，我认为可能要再核对一下。",
+      "refinement" : {
+        "attemptID" : "18E203A9-DE1D-47DD-BBC0-83D1FF9707D7",
+        "corrections" : [
+
+        ],
+        "level" : "written",
+        "reason" : "source_edit_lattice_matched",
+        "ruleVersion" : "refinement-v0.3-10",
+        "status" : "success",
+        "validationMs" : 0
+      },
+      "repeat" : 1,
+      "run" : {
+        "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "elapsedMs" : 261,
+        "endpoint" : "http:\/\/127.0.0.1:50627\/v1\/chat\/completions",
+        "inputTokens" : 139,
+        "outputTokens" : 18,
+        "provider" : "local",
+        "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+        "status" : "success"
+      },
+      "source" : "嗯，客户说“嗯，先不要转账”，我觉得可能要再核对一下。"
+    }
+  ],
+  "scope" : "Public text through actual complete local LLM; no microphone, ASR, target delivery, music or human acceptance"
+}

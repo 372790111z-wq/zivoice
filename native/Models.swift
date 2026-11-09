@@ -25,6 +25,7 @@ struct Preferences: Codable {
     var showDock = true
     var audioRetention = "discard"
     var useDictionary = false
+    var learnDictionary: Bool? = nil
     var shortcuts: [String: [String]] = ["dictation": ["Fn"], "translation": ["Fn + Left Shift"], "ask": ["Fn + Space"], "command": ["Cmd + Shift + K"]]
 }
 struct ModelRun: Codable {
@@ -82,6 +83,7 @@ struct VoiceRecord: Codable, Identifiable {
     var postStopElapsedMs: Int?
     var delivery = "pending"
     var dictionaryApplied = false
+    var dictionaryCorrections: [DictionaryCorrection]?
     var deleted = false
     var targetApplication = ""
     var targetMetadata: [String: String]?
@@ -93,7 +95,11 @@ struct VoiceRecord: Codable, Identifiable {
     var refinement: RefinementEvidence?
     var refinementAttempts: [RefinementEvidence]?
 }
-struct Term: Codable, Identifiable { var id = UUID().uuidString; var text: String; var deleted = false }
+struct Term: Codable, Identifiable {
+    var id = UUID().uuidString; var text: String; var deleted = false
+    var source: String? = nil
+    var aliases: [String]? = nil
+}
 struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var needsAutomaticLocalSetup: Bool? }
 struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
 struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
@@ -131,9 +137,40 @@ final class StateStore {
         else { state.records.insert(record, at: 0) }
         do { try save() } catch { state.records = previous; throw error }
     }
-    func addTerm(_ text: String) throws {
+    func addTerm(_ text: String, aliases: [String] = [], source: String = "manual") throws {
         let term = try validatedTerm(text)
-        let previous = state.terms; state.terms.append(Term(text: term)); do { try save() } catch { state.terms = previous; throw error }
+        try validateAliases(aliases,term:term)
+        let previous = state.terms; state.terms.append(Term(text: term,source:source,aliases:aliases)); do { try save() } catch { state.terms = previous; throw error }
+    }
+    private func validateAliases(_ aliases:[String],term:String) throws {
+        guard aliases.count <= 8, aliases.allSatisfy({ DictionaryPolicy.safeWord($0) && $0 != term }),
+              aliases.isEmpty || DictionaryPolicy.safeWord(term) else { throw ZiError("纠正写法须为2–40字专名，不支持数字、时间、金额或否定词。") }
+    }
+    func learnTerm(_ edit:DictionaryCorrection, automatic:Bool) throws -> String {
+        try validateAliases([edit.original],term:edit.replacement)
+        if state.terms.contains(where: { $0.deleted && $0.text.compare(edit.replacement,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame }) { throw ZiError("该词曾被删除，请在词典中手动恢复。") }
+        let previous=state.terms
+        if let i=state.terms.firstIndex(where: { !$0.deleted && $0.text.compare(edit.replacement,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame }) {
+            guard !(state.terms[i].aliases ?? []).contains(edit.original) else { return state.terms[i].id }
+            let aliases=(state.terms[i].aliases ?? []) + [edit.original]; try validateAliases(aliases,term:edit.replacement)
+            state.terms[i].aliases=aliases
+            do { try save() } catch { state.terms=previous; throw error }; return state.terms[i].id
+        }
+        try addTerm(edit.replacement,aliases:[edit.original],source:automatic ? "auto" : "manual")
+        return state.terms.last!.id
+    }
+    func setTermsDeleted(ids:[String],deleted:Bool) throws {
+        guard !ids.isEmpty,Set(ids).count == ids.count,ids.count <= 500,
+              ids.allSatisfy({ id in state.terms.contains(where: { $0.id == id }) }) else { throw ZiError("所选词条已变化，请重新选择。") }
+        let previous=state.terms
+        do {
+            for id in ids {
+                let index=state.terms.firstIndex(where:{$0.id == id})!
+                if !deleted { _ = try validatedTerm(state.terms[index].text,excluding:id) }
+                state.terms[index].deleted=deleted
+            }
+            try save()
+        } catch { state.terms=previous; throw error }
     }
     private func validatedTerm(_ text: String, excluding id: String? = nil) throws -> String {
         let term = text.trimmingCharacters(in: .whitespacesAndNewlines).precomposedStringWithCanonicalMapping
@@ -141,10 +178,11 @@ final class StateStore {
         guard !state.terms.contains(where: { $0.id != id && !$0.deleted && $0.text.compare(term, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) else { throw ZiError("词条已存在。") }
         return term
     }
-    func updateTerm(id: String, text: String) throws {
+    func updateTerm(id: String, text: String, aliases: [String] = []) throws {
         guard let index = state.terms.firstIndex(where: { $0.id == id && !$0.deleted }) else { throw ZiError("词条不存在或已删除。") }
         let value = try validatedTerm(text, excluding: id), previous = state.terms
-        state.terms[index].text = value
+        try validateAliases(aliases,term:value)
+        state.terms[index].text = value; state.terms[index].aliases=aliases
         do { try save() } catch { state.terms = previous; throw error }
     }
     func setTermDeleted(id: String, deleted: Bool) throws {

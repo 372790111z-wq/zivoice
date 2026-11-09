@@ -1,0 +1,13 @@
+{
+  "changedSinceInstalled": [
+    "native/CompactResultPanel.swift",
+    "native/RecordingHUD.swift",
+    "native/ResultCardTests.swift",
+    "native/SelfTests.swift"
+  ],
+  "allManifestSourcesMatchCheckout": true,
+  "unsignedHelperCodeMatches": true,
+  "preservedOriginalSignedFullRuntime": true,
+  "otherBasePayloadUnchanged": true,
+  "asrRefinementAudioUnchanged": true
+}

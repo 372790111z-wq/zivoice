@@ -18,6 +18,21 @@
     {
       "id": "20261101-settings-p0",
       "label": "ZiVoice v0.4 P0设置补齐（实施与真人验收分开记录）",
+      "current": false
+    },
+    {
+      "id": "20261109-dictionary-result",
+      "label": "ZiVoice 词典学习与无输入框结果（候选验证中）",
+      "current": false
+    },
+    {
+      "id": "20261109-compact-result-v2",
+      "label": "ZiVoice 紧凑结果与复制后关闭（候选验证中）",
+      "current": false
+    },
+    {
+      "id": "20261109-hud-copy-feedback",
+      "label": "ZiVoice Thinking与复制反馈（两项真人验收通过）",
       "current": true
     }
   ],

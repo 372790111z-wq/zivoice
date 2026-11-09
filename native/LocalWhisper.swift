@@ -84,8 +84,11 @@ import Darwin
         do { try await task.value; if ticket == epoch { preparation = nil } }
         catch { if ticket == epoch { stop() }; throw error }
     }
-    func transcribe(pcm: Data, language: UInt32, model: URL) async throws -> [String:Any] {
+    func transcribe(pcm: Data, language: UInt32, model: URL, hotwords:[String] = []) async throws -> [String:Any] {
         guard language <= (backend == .qwen3 ? 7 : 3) else { throw ZiError("无效的本机识别请求选项。") }
+        guard hotwords.isEmpty || backend == .qwen3 else { throw ZiError("该识别引擎尚不支持词典提示。") }
+        let glossary = try JSONSerialization.data(withJSONObject:hotwords)
+        guard glossary.count <= 16384 else { throw ZiError("词典提示过长。") }
         try await prepare(model:model); try Task.checkCancellation()
         guard !busy, let input, let output, let process = host, process.isRunning else { throw ZiError("本机识别正在运行，请等待本次结束。") }
         guard !pcm.isEmpty, pcm.count % 4 == 0, pcm.count / 4 <= 16000 * 1800 else { throw ZiError("本机识别音频无效或超过30分钟；未截断录音。") }
@@ -99,9 +102,11 @@ import Darwin
         do {
             let result = try await withTaskCancellationHandler(operation: {
                 try await Task.detached(priority:.userInitiated) {
-                    var count = UInt32(pcm.count/4).bigEndian, language = language.bigEndian
+                    var count = UInt32(pcm.count/4).bigEndian, language = (language | (hotwords.isEmpty ? 0 : 8)).bigEndian
                     var frame = withUnsafeBytes(of:&count) { Data($0) }
-                    frame.append(withUnsafeBytes(of:&language) { Data($0) }); frame.append(pcm)
+                    frame.append(withUnsafeBytes(of:&language) { Data($0) })
+                    if !hotwords.isEmpty { var size=UInt32(glossary.count).bigEndian; frame.append(withUnsafeBytes(of:&size) { Data($0) }); frame.append(glossary) }
+                    frame.append(pcm)
                     try input.write(contentsOf:frame)
                     return try Self.readReply(output)
                 }.value

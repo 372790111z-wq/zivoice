@@ -1,0 +1,31 @@
+{
+  "installedAt": "2026-11-09T13:50:36.847046+08:00",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "executableSHA256": "8f45f65fe62be9350c6fc9f2af36e52d82a2949a4edb9801d4f6c0b5b9c9fe0d",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/dictionary-learning-final-v2/previous/ZiVoice.app",
+  "codeSignature": "deep strict passed",
+  "runtimeIntegrity": "passed",
+  "mainProcessCount": 1,
+  "preferencesAndTermsUnchanged": true,
+  "historyPreservedExceptAudioPath": true,
+  "authorizedRecordingIDsCleared": [
+    "CBD5AAA2-3658-43BD-BCF1-E3005D584285",
+    "DEC6A0FA-1DF9-463A-A82D-83AD16ED5EB2"
+  ],
+  "remainingRecordingFiles": 0,
+  "ui": {
+    "dictionarySourceFilters": "observed working",
+    "termAliasEditor": "observed, canceled without saving",
+    "learningEnabled": false,
+    "microphone": "authorized",
+    "accessibility": "authorized",
+    "inputMonitoring": "authorized",
+    "localASR": "ready",
+    "localText": "ready",
+    "refinement": "natural",
+    "input": "automatic, prefer built-in",
+    "output": "MacBook Pro speakers"
+  },
+  "humanAcceptance": "pending",
+  "githubPushed": false
+}

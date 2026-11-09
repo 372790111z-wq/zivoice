@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-09T14:01:27.462982+08:00",
+  "candidate": "/Users/muyz/Projects/zivoice/build/compact-result-v2-20261109/self-use/ZiVoice.app",
+  "executableSHA256": "b8c34cdb05018ad0697e126eb9c808ca7afa1bf50624b59d97069b3dbd7f262a",
+  "baseAndFullPackageTests": 647,
+  "signature": "deep strict passed",
+  "bundledRuntime": "passed",
+  "changedSourcesSinceInstalled": [
+    "native/App.swift",
+    "native/CompactResultPanel.swift",
+    "native/ResultCardTests.swift"
+  ],
+  "widthPoints": 360,
+  "shortHeightPoints": "124 minimum, measured content",
+  "maxBodyHeightPoints": 144,
+  "copySuccess": "immediate hide",
+  "copyFailure": "retain content and show error",
+  "learningActions": "success feedback retained",
+  "clipboardTest": "native named NSPasteboard; user general clipboard untouched",
+  "installed": false,
+  "githubPushed": false,
+  "pending": "human copy-close and appearance acceptance"
+}

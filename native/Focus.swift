@@ -61,6 +61,20 @@ import ApplicationServices
         return FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element),providerVersion:metadata?["CFBundleShortVersionString"] as? String,providerBuild:metadata?["CFBundleVersion"] as? String)
     }
     func isCurrent() -> Bool { if case .same = focusState() { return true }; return false }
+    func dictionaryFieldValue() -> String? {
+        func sameField() -> Bool {
+            guard AXIsProcessTrusted(),NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
+            let app=AXUIElementCreateApplication(pid);AXUIElementSetMessagingTimeout(app,0.025)
+            guard let focused=Self.attribute(app,kAXFocusedUIElementAttribute),CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+            return CFEqual(focused,element) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+        }
+        guard TextDelivery.allowsEditing(role:role,subrole:subrole),sameField() else { return nil }
+        AXUIElementSetMessagingTimeout(element,0.025)
+        defer { AXUIElementSetMessagingTimeout(element,0.25) }
+        guard let value=Self.attribute(element,kAXValueAttribute) as? String, value.utf16.count <= 12000,
+              sameField() else { return nil }
+        return value
+    }
     func didRetryFocus() { timings["focusRetryCount",default:0] += 1 }
     static func retryableFocusError(_ status: AXError) -> Bool { status == .cannotComplete || status == .noValue }
     func focusState() -> EditorFocusState {

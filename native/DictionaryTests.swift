@@ -1,0 +1,55 @@
+import Foundation
+import AppKit
+import WebKit
+
+func dictionaryChecks() throws -> [String] {
+    var passed:[String]=[]
+    func check(_ value:Bool,_ name:String) throws { if !value { throw ZiError("词典检查失败："+name) };passed.append("dictionary-"+name) }
+    let old=Data("{\"id\":\"legacy\",\"text\":\"ZiVoice\",\"deleted\":false}".utf8)
+    let term=try JSONDecoder().decode(Term.self,from:old)
+    try check(term.source == nil && term.aliases == nil,"legacy-terms-remain-manual-compatible")
+    let terms=[Term(text:"智擎启悟",aliases:["智琴起舞"])]
+    let source="打开智琴起舞，预算是一千零八元零六分，下午四点，请不要转账。"
+    let changed=DictionaryPolicy.corrected(source,terms:terms)
+    try check(changed.text == "打开智擎启悟，预算是一千零八元零六分，下午四点，请不要转账。" && changed.edits.count == 1,"explicit-alias-only-keeps-money-time-negation")
+    try check(DictionaryPolicy.corrected(source,terms:[Term(text:"智擎启悟")]).text == source,"no-unapproved-homophone-rewrite")
+    try check(DictionaryPolicy.corrected("“智琴起舞”",terms:terms).edits.isEmpty,"literal-quote-preserved")
+    try check(DictionaryPolicy.corrected(source,terms:terms+[Term(text:"智勤启舞",aliases:["智琴起舞"])]).edits.isEmpty,"conflicting-alias-is-not-guessed")
+    try check(DictionaryPolicy.corrected("MyCoddex Coddex",terms:[Term(text:"Codex",aliases:["Coddex"])]).text == "MyCoddex Codex","latin-whole-token-only")
+    try check(DictionaryPolicy.corrected(source,terms:[Term(text:"智擎启悟",deleted:true,aliases:["智琴起舞"])]).text == source,"deleted-term-not-applied")
+    for (a,b) in [("不要转账","需要转账"),("四点","五点"),("123元","132元"),("十七加二十五","十七减二十五"),("no","yes")] {
+        try check(DictionaryPolicy.correction(before:a,after:b) == nil,"protected-change-"+a)
+    }
+    try check(DictionaryPolicy.correction(before:"Codex",after:"") == nil && DictionaryPolicy.correction(before:"Codex",after:"Codex hello") == nil,"clearing-and-append-not-learned")
+    try check(DictionaryPolicy.correction(before:"打开Coddex。",after:"打开Codex。") == DictionaryCorrection(original:"Coddex",replacement:"Codex"),"local-edit-extraction")
+    try check(DictionaryPolicy.correction(before:"智琴起舞",after:"智擎启悟") == DictionaryCorrection(original:"智琴起舞",replacement:"智擎启悟"),"chinese-correction-retains-common-prefix")
+    try check(!DictionaryPolicy.automaticallyLearnable(DictionaryCorrection(original:"智琴起舞",replacement:"智擎启悟")),"near-sounding-not-auto-learned")
+    try check(DictionaryPolicy.automaticallyLearnable(DictionaryCorrection(original:"智能启悟",replacement:"智能起舞")),"same-pronunciation-is-auto-candidate")
+    try check(DictionaryPolicy.hotwords((0..<100).map{Term(text:"Project\($0)")}).count == 64,"asr-prompt-term-limit")
+    try check(DictionaryPolicy.hotwords((0..<100).map{_ in Term(text:String(repeating:"词",count:40))}).joined().count == 800,"asr-prompt-size-limit")
+    try check(DictionaryObservation(baseline:"Codex Codex",inserted:"Codex") == nil,"duplicate-insertion-not-trackable")
+    let observation=DictionaryObservation(baseline:"首行\nCoddex\n尾行",inserted:"Coddex")
+    try check(observation?.text(in:"首行\nCodex\n尾行") == "Codex" && observation?.text(in:"其他内容Codex\n尾行") == nil,"learning-is-limited-to-delivered-span")
+    try check(observation?.text(in:"") == nil && DictionaryObservation(baseline:"anything",inserted:"") == nil,"empty-and-lost-context-stop-learning")
+    try check(!DictionaryPolicy.safeWord("明天下午") && !DictionaryPolicy.safeWord("请勿退款"),"relative-time-and-actions-not-learned")
+    return passed
+}
+
+@MainActor func dictionaryAppearanceChecks(_ owner:ApplicationController) async throws -> [String] {
+    var passed:[String]=[]
+    let size=owner.window.contentView?.frame.size ?? NSSize(width:1080,height:750)
+    defer { owner.window.setContentSize(size) }
+    _ = try await owner.web.evaluateJavaScript("close('#settingsModal');navigate('dictionary');document.body.classList.add('dark')")
+    let dark=try await owner.web.evaluateJavaScript("(()=>{const c=document.querySelector('.word-card');return c&&getComputedStyle(c).backgroundColor===getComputedStyle(document.body).backgroundColor&&getComputedStyle(c.querySelector('.word-title')).color===getComputedStyle(document.body).color})()") as? Bool ?? false
+    guard dark else { throw ZiError("词典深色主题没有沿用已定义颜色。") };passed.append("dictionary-native-dark-theme-uses-real-surface-and-ink")
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"] {
+        let shot=try await owner.web.takeSnapshot(configuration:nil)
+        if let tiff=shot.tiffRepresentation,let bitmap=NSBitmapImageRep(data:tiff),let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("dictionary-dark-native.png")) }
+    }
+    owner.window.setContentSize(NSSize(width:680,height:720))
+    try await Task.sleep(nanoseconds:50_000_000)
+    let fits=try await owner.web.evaluateJavaScript("document.documentElement.scrollWidth<=document.documentElement.clientWidth+1&&[...document.querySelectorAll('.word-card')].every(x=>x.getBoundingClientRect().right<=innerWidth)") as? Bool ?? false
+    guard fits else { throw ZiError("窄窗口词典发生横向溢出。") };passed.append("dictionary-narrow-native-window-keeps-cards-in-viewport")
+    _ = try await owner.web.evaluateJavaScript("document.body.classList.toggle('dark',state.preferences.theme==='dark');settingsOpen('模型与服务')")
+    return passed
+}

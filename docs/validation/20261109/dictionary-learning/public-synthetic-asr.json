@@ -1,0 +1,66 @@
+{
+  "scope": "public synthesized audio; not human acceptance",
+  "ready": {
+    "status": "ready",
+    "version": "qwen3-asr-mlx-0.6.3-v4",
+    "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel"
+  },
+  "results": [
+    {
+      "status": "ok",
+      "text": "请打开至，请起雾。预算是一千零八元零六分，下午四点，请不要转账。",
+      "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "inferenceMs": 451,
+      "vadMs": 28,
+      "speechSegments": 1,
+      "audioPrefixSamples": 80,
+      "selectedAudioPrefixSamples": 80,
+      "asrAttempts": 1,
+      "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3",
+      "wallMs": 451,
+      "glossaryEnabled": false
+    },
+    {
+      "status": "ok",
+      "text": "请打开至“请启悟”，预算是一千零八元零六分，下午四点，请不要转账。",
+      "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "inferenceMs": 315,
+      "vadMs": 28,
+      "speechSegments": 1,
+      "audioPrefixSamples": 80,
+      "selectedAudioPrefixSamples": 80,
+      "asrAttempts": 1,
+      "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3",
+      "wallMs": 315,
+      "glossaryEnabled": true
+    },
+    {
+      "status": "ok",
+      "text": "请打开至，请起雾。预算是一千零八元零六分，下午四点，请不要转账。",
+      "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "inferenceMs": 301,
+      "vadMs": 28,
+      "speechSegments": 1,
+      "audioPrefixSamples": 80,
+      "selectedAudioPrefixSamples": 80,
+      "asrAttempts": 1,
+      "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3",
+      "wallMs": 301,
+      "glossaryEnabled": false
+    },
+    {
+      "status": "ok",
+      "text": "请打开至“请启悟”，预算是一千零八元零六分，下午四点，请不要转账。",
+      "modelType": "MLX-Audio 0.6.3 / Qwen3ASRModel",
+      "inferenceMs": 313,
+      "vadMs": 31,
+      "speechSegments": 1,
+      "audioPrefixSamples": 80,
+      "selectedAudioPrefixSamples": 80,
+      "asrAttempts": 1,
+      "recognitionProfile": "qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3",
+      "wallMs": 314,
+      "glossaryEnabled": true
+    }
+  ]
+}

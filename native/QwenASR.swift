@@ -4,7 +4,7 @@ enum QwenASRModel {
     static let name = "Qwen3-ASR-0.6B 8bit (MLX)"
     static let repository = "mlx-community/Qwen3-ASR-0.6B-8bit"
     static let revision = "89e96d92ba34aca20b3e29fb10cc284097d1219f"
-    static let protocolVersion = "qwen3-asr-mlx-0.6.3-v3"
+    static let protocolVersion = "qwen3-asr-mlx-0.6.3-v4"
     static func inputProfile(language:UInt32,numericContext:Bool) -> (prefix:Int,name:String) {
         if numericContext { return (0,"qwen3-asr-0.6b-8bit-numeric-context-diagnostic-v1") }
         if language == 1 { return (80,"qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3") }
@@ -45,7 +45,7 @@ extension ModelServices {
         if qwenASRRuntime == nil { qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3); qwenASRRuntime?.onChange = { [weak self] in self?.onASRStateChange?() } }
         qwenASRRuntime?.warm(model:model)
     }
-    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String,numericContext:Bool = false) async throws -> RecognitionOutput {
+    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String,numericContext:Bool = false,terms:[String] = []) async throws -> RecognitionOutput {
         let started = Date(), model = try QwenASRModel.validate(config)
         let (pcm,signal) = try await Task.detached(priority:.userInitiated) { try WhisperInput.pcm(url) }.value
         try Task.checkCancellation()
@@ -56,7 +56,7 @@ extension ModelServices {
         defer { if qwenASRRequestID == request { qwenASRRequestID = nil } }
         let language: UInt32 = locale.hasPrefix("zh") ? 1 : locale.hasPrefix("ja") ? 2 : locale.hasPrefix("en") ? 3 : 0
         let reply = try await withTaskCancellationHandler(operation: {
-            try await runtime.transcribe(pcm:pcm,language:language | (numericContext ? 4 : 0),model:model)
+            try await runtime.transcribe(pcm:pcm,language:language | (numericContext ? 4 : 0),model:model,hotwords:terms)
         }, onCancel: { Task { @MainActor in if self.qwenASRRequestID == request { runtime.stop() } } })
         try Task.checkCancellation()
         if reply["status"] as? String == "no_speech" { throw NoSpeechDetected() }

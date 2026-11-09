@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-09",
+  "evidence": "explicit user feedback after installing this build",
+  "executableSHA256": "225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78",
+  "confirmed": [
+    "Thinking appearance and activity normal",
+    "copy success feedback followed by panel closure normal"
+  ],
+  "notEstablishedByThisFeedback": [
+    "new ASR accuracy measurements",
+    "new processing latency measurements",
+    "fresh music regression",
+    "automatic dictionary learning in real editor",
+    "full Mac reboot Fn recovery"
+  ]
+}

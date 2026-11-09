@@ -25,6 +25,9 @@ import ServiceManagement
     var floating: NSPanel!
     var recordingHUD: RecordingHUD!
     var resultCard: ResultCard?
+    var compactResult: CompactResultPanel?
+    var dictionaryNotice: CompactResultPanel?
+    let dictionaryObserver=DictionaryEditObserver()
     var appleSession: (any AppleRecognitionSession)?
     var current: VoiceRecord?
     var target: FocusTarget?
@@ -259,6 +262,13 @@ import ServiceManagement
     }
     func presentDelivery(_ outcome: TextDeliveryResult, record: VoiceRecord) {
         if outcome.status == "inserted" { return }
+        if record.mode == "dictation",outcome.status == "card",keepsExternalFocus(record),!record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+            let panel=compactResult ?? CompactResultPanel();compactResult=panel
+            panel.configure(title:"复制最后的转录",body:record.finalText,closeOnSuccess:true) { [weak self] in
+                guard let self,let saved=self.store.state.records.first(where:{$0.id == record.id}) else { throw ZiError("记录不存在。") }
+                try HistoryCopy.write(saved)
+            };panel.present();return
+        }
         if ResultCardPresentation.detached(mode: record.mode, delivery: outcome.status) {
             let card = resultCard ?? ResultCard(); resultCard = card
             card.configure(record) { [weak self] in
@@ -270,6 +280,29 @@ import ServiceManagement
         if outcome.status == "unconfirmed" { showTransientNotice("输入待确认") }
         else if keepsExternalFocus(record) { showTransientNotice("结果已保存") }
         else { showWindow(); emit(["type":"result","id":record.id]) }
+    }
+    func receiveDictionaryEdit(_ edit:DictionaryCorrection) {
+        guard phase == "idle",store.state.preferences.learnDictionary == true,store.state.preferences.useDictionary else { return }
+        let panel=dictionaryNotice ?? CompactResultPanel();dictionaryNotice=panel
+        func learn(_ automatic:Bool) throws -> String { try store.learnTerm(edit,automatic:automatic) }
+        if DictionaryPolicy.automaticallyLearnable(edit) {
+            // Existing vocabulary receives no silent alias mutations; require review.
+            let exists=store.state.terms.contains { $0.text == edit.replacement }
+            if !exists {
+                do {
+                    let id=try learn(true);broadcast()
+                    panel.configure(title:"已自动添加到词典",body:edit.original+" → "+edit.replacement,button:"撤销添加",success:"已撤销") { [weak self] in
+                        guard let self,let term=self.store.state.terms.first(where:{$0.id == id}),!term.deleted else { return }
+                        guard term.text == edit.replacement,term.aliases == [edit.original] else { throw ZiError("词条已修改，请到词典中处理。") }
+                        try self.store.setTermDeleted(id:id,deleted:true);self.broadcast()
+                    };panel.present();return
+                } catch { lastMessage="自动添加未完成，请在词典中检查。";broadcast();return }
+            }
+        }
+        panel.configure(title:"将纠正写法加入词典？",body:edit.original+" → "+edit.replacement,button:"确认添加",success:"已添加") { [weak self] in
+            guard let self,self.store.state.preferences.learnDictionary == true,self.store.state.preferences.useDictionary else { throw ZiError("自动学习已关闭。") }
+            _ = try self.store.learnTerm(edit,automatic:false);self.broadcast()
+        };panel.present()
     }
     func consumeASRDiagnostic(mode:String,provider:String,recordID:String) {
         guard asrDiagnosticArmed, mode == "dictation", ["apple","whisper","qwen3"].contains(provider) else { return }
@@ -284,7 +317,7 @@ import ServiceManagement
         if mode != "dictation", ["none", "off"].contains(preferences.text.provider) { lastMessage = "翻译、问答和改写需要先配置文本模型。"; broadcast(); return }
         target = FocusTarget.capture(readSelection: mode == "command")
         if mode == "command", target?.selectedText.isEmpty != false { lastMessage = "请在目标应用选中文字，并使用改写快捷键。"; broadcast(); return }
-        resultCard?.window?.orderOut(nil)
+        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); dictionaryNotice?.window?.orderOut(nil); dictionaryObserver.stop()
         generation += 1; let ticket = generation
         var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences; setPhase("starting")
         record.refinementLevel = mode == "dictation" ? preferences.refinementLevel : nil; record.startSource = source; record.targetMetadata = target?.metadata; current = record
@@ -344,20 +377,22 @@ import ServiceManagement
         } catch { if var record = current { record.audioPath = recorder.sourceURL?.path; current = record }; failRun(error) }
     }
     func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil) async {
-        var record = record; let terms = preferences.useDictionary ? store.state.terms.filter { !$0.deleted }.map { $0.text } : []
+        var record = record
+        let activeTerms=preferences.useDictionary ? store.state.terms.filter { !$0.deleted } : []
+        let terms=DictionaryPolicy.hotwords(activeTerms)
         do {
             setPhase("processing_asr")
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
             let recognized: RecognitionOutput
             if !record.rawText.isEmpty, record.asrRun?.status == "success" { recognized = RecognitionOutput(text: record.rawText, run: record.asrRun!) }
-            else if preferences.asr.provider == "qwen3" { recognized = try await services.transcribeQwenASR(url:url,config:preferences.asr,locale:preferences.locale) }
+            else if preferences.asr.provider == "qwen3" { recognized = try await services.transcribeQwenASR(url:url,config:preferences.asr,locale:preferences.locale,terms:terms) }
             else if preferences.asr.provider == "whisper" { recognized = try await services.transcribeWhisper(url: url, config: preferences.asr, locale: preferences.locale) }
             else if let liveApple { recognized = try await liveApple.finish() }
             else if preferences.asr.provider == "apple" { recognized = try await services.recognizeApple(url: url, locale: preferences.locale, terms: terms) }
             else { recognized = try await services.transcribe(url: url, config: preferences.asr, key: await sessionCredentials.read("asr"), terms: terms) }
             guard ticket == generation else { return }; try Task.checkCancellation()
-            record.rawText = recognized.text; record.asrRun = recognized.run; record.asrSourceText = recognized.sourceText; record.recognitionNote = recognized.note; record.dictionaryApplied = !terms.isEmpty && !["whisper","qwen3"].contains(preferences.asr.provider); current = record; try store.upsert(record)
+            record.rawText = recognized.text; record.asrRun = recognized.run; record.asrSourceText = recognized.sourceText; record.recognitionNote = recognized.note; record.dictionaryApplied = !terms.isEmpty && preferences.asr.provider != "whisper"; current = record; try store.upsert(record)
             var diagnosticNote: String?
             if record.startSource == PublicASRPairProbe.source {
                 do {
@@ -376,15 +411,18 @@ import ServiceManagement
                 record.asrComparisonMs = Int(Date().timeIntervalSince(started)*1000)
                 guard ticket == generation else { return }; try Task.checkCancellation()
             }
-            var final = recognized.text
+            let spelling=DictionaryPolicy.corrected(recognized.text,terms:activeTerms)
+            let processingText=record.mode == "dictation" ? spelling.text : recognized.text
+            record.dictionaryCorrections=record.mode == "dictation" ? spelling.edits : []
+            var final = processingText
             if let previous = record.refinement { record.refinementAttempts = (record.refinementAttempts ?? []) + [previous] }; record.processingNote = nil; record.refinement = nil; record.refinementLevel = record.mode == "dictation" ? preferences.refinementLevel : nil
             if LocalTextModel.usesLocal(preferences, mode: record.mode) {
                 setPhase("processing_text")
-                try LocalTextModel.validateText(recognized.text)
+                try LocalTextModel.validateText(processingText)
                 let waiting = Date(); let connection = try await localText.ready()
                 record.localModelWaitMs = Int(Date().timeIntervalSince(waiting) * 1000); record.credentialWaitMs = 0
                 guard ticket == generation else { return }; try Task.checkCancellation()
-                let processed = try await localText.services.process(text: recognized.text, selected: "", mode: "dictation", language: preferences.translationTarget, config: connection.config, key: connection.key, terms: terms, refinementLevel: preferences.refinementLevel)
+                let processed = try await localText.services.process(text: processingText, selected: "", mode: "dictation", language: preferences.translationTarget, config: connection.config, key: connection.key, terms: terms, refinementLevel: preferences.refinementLevel)
                 guard ticket == generation else { return }; final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
             } else if !["none", "off"].contains(preferences.text.provider) {
                 setPhase("processing_text")
@@ -392,7 +430,7 @@ import ServiceManagement
                 record.credentialWaitMs = Int(Date().timeIntervalSince(credentialStarted) * 1000)
                 guard ticket == generation else { return }; try Task.checkCancellation()
                 let selected = record.mode == "command" ? target?.selectedText ?? "" : ""
-                let processed = try await services.process(text: recognized.text, selected: selected, mode: record.mode, language: preferences.translationTarget, config: preferences.text, key: key, terms: terms, refinementLevel: record.mode == "dictation" ? preferences.refinementLevel : nil)
+                let processed = try await services.process(text: processingText, selected: selected, mode: record.mode, language: preferences.translationTarget, config: preferences.text, key: key, terms: terms, refinementLevel: record.mode == "dictation" ? preferences.refinementLevel : nil)
                 guard ticket == generation else { return }; final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
             } else if record.mode == "dictation" {
                 record.textRun = nil; record.processingNote = "未启用文本模型。"
@@ -419,6 +457,9 @@ import ServiceManagement
             if (record.audioRetention ?? preferences.audioRetention) == "discard" { removeAudio(record); record.audioPath = nil }
             current = record; try store.upsert(record); lastMessage = delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "unconfirmed" ? "已尝试输入，无法回读确认；结果已保存，请检查目标输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
             presentDelivery(outcome,record:record)
+            if delivered,record.mode == "dictation",preferences.useDictionary,preferences.learnDictionary == true,let target {
+                dictionaryObserver.start(target:target,inserted:final) { [weak self] edit in self?.receiveDictionaryEdit(edit) }
+            }
             if record.refinement?.status == "rejected_raw" { lastMessage = "整理未通过，已使用原文"; showTransientNotice(lastMessage); broadcast() }
         } catch {
             guard ticket == generation else { return }
@@ -499,6 +540,7 @@ import ServiceManagement
             guard preferences.microphone == "auto" || preferences.microphone == store.state.preferences.microphone || Hardware.devices().contains(where: { $0.input && String($0.id) == preferences.microphone }) else { throw ZiError("选择的麦克风已不可用。") }
             let updates = args["_credentialUpdates"] as? [String:String] ?? [:]
             let previous = store.state.preferences
+            dictionaryObserver.stop(); dictionaryNotice?.window?.orderOut(nil)
             do {
                 try SettingsCredentialTransaction.perform(keys:updates,read:Credentials.readForUpdate,write:{try Credentials.write($1,account:$0)},remove:Credentials.removeNewTransactionItem) {
                     store.state.preferences = preferences
@@ -541,8 +583,14 @@ import ServiceManagement
             asrDiagnosticArmed.toggle()
             lastMessage = asrDiagnosticArmed ? "已准备对照下一次20秒内口述；仅使用本机已安装引擎，额外诊断等待不计日常速度，音频仍按原策略清理。" : "已取消下一次识别对照。"
             broadcast(); return snapshot()
-        case "addTerm": try store.addTerm(args["text"] as? String ?? ""); broadcast(); return snapshot()
-        case "editTerm": try store.updateTerm(id: args["id"] as? String ?? "", text: args["text"] as? String ?? ""); broadcast(); return snapshot()
+        case "dictionaryOptions":
+            guard phase == "idle",let enabled=args["useDictionary"] as? Bool,let learn=args["learnDictionary"] as? Bool else { throw ZiError("请在当前任务结束后修改词典设置。") }
+            dictionaryObserver.stop();dictionaryNotice?.window?.orderOut(nil)
+            let previous=store.state.preferences;store.state.preferences.useDictionary=enabled;store.state.preferences.learnDictionary=learn
+            do { try store.save() } catch { store.state.preferences=previous;throw error };broadcast();return snapshot()
+        case "addTerm": try store.addTerm(args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
+        case "editTerm": try store.updateTerm(id: args["id"] as? String ?? "", text: args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
+        case "termsState": try store.setTermsDeleted(ids:args["ids"] as? [String] ?? [],deleted:args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
         case "termState": try store.setTermDeleted(id: args["id"] as? String ?? "", deleted: args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
         case "recordState": guard var record = store.state.records.first(where: { $0.id == args["id"] as? String }) else { throw ZiError("记录不存在。") }; record.deleted = args["deleted"] as? Bool ?? true; try store.upsert(record); broadcast(); return snapshot()
         case "checkUpdates": checkUpdates(); return snapshot()

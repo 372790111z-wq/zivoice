@@ -30,7 +30,8 @@ final class HUDRoundButton: NSButton {
 final class RecordingHUD: NSView {
     let cancelButton = HUDRoundButton()
     let finishButton = HUDRoundButton()
-    let progress = NSProgressIndicator()
+    let processingBackground = NSView()
+    let processingSweep = CALayer()
     let label = NSTextField(labelWithString: "")
     private(set) var phase = "idle"
     private(set) var levels = [Double](repeating: 0, count: 20)
@@ -51,10 +52,12 @@ final class RecordingHUD: NSView {
         cancelButton.action = cancel; cancelButton.setAccessibilityLabel("取消录音"); cancelButton.toolTip = "取消录音"
         finishButton.finish = true; finishButton.action = stop; finishButton.setAccessibilityLabel("结束录音"); finishButton.toolTip = "结束并转写"
         label.font = .systemFont(ofSize: 14, weight: .medium); label.textColor = NSColor(white: 0.95, alpha: 1); label.alignment = .center
-        progress.style = .spinning; progress.controlSize = .small; progress.isDisplayedWhenStopped = false
-        progress.isIndeterminate = true; progress.usesThreadedAnimation = true
-        progress.appearance = NSAppearance(named: .darkAqua)
-        addSubview(label); addSubview(progress)
+        processingBackground.wantsLayer=true
+        processingBackground.layer?.cornerRadius=17
+        processingBackground.layer?.masksToBounds=true
+        processingSweep.backgroundColor=NSColor(calibratedWhite:0.24,alpha:1).cgColor
+        processingBackground.layer?.addSublayer(processingSweep)
+        addSubview(processingBackground);addSubview(label)
         setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("ZiVoice 录入状态")
         update(phase: "idle", mode: "dictation")
     }
@@ -66,10 +69,21 @@ final class RecordingHUD: NSView {
         let recording = phase == "recording"
         let processing = ["processing_asr","processing_text","delivering"].contains(phase)
         cancelButton.isHidden = !recording; finishButton.isHidden = !recording; label.isHidden = recording || phase == "starting" || phase == "idle"
-        progress.stopAnimation(nil)
-        progress.isHidden = !processing
-        if processing { progress.startAnimation(nil) }
-        label.font = .systemFont(ofSize:processing ? 12 : 14,weight:.medium)
+        processingSweep.removeAllAnimations();processingBackground.isHidden = !processing
+        if processing {
+            // Indeterminate visual activity, never a fabricated percentage. Core Animation
+            // keeps this moving independently of the speech/refinement work on the main run loop.
+            let reduced=NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            let motion=CABasicAnimation(keyPath:reduced ? "opacity" : "transform.translation.x")
+            motion.fromValue=reduced ? 0.4 : -68
+            motion.toValue=reduced ? 0.8 : 92
+            motion.duration=reduced ? 1.8 : 1.4;motion.autoreverses=reduced
+            motion.repeatCount = .infinity
+            motion.timingFunction=CAMediaTimingFunction(name:.easeInEaseOut)
+            processingSweep.add(motion,forKey:"thinking-activity")
+        }
+        label.font = .systemFont(ofSize:14,weight:.medium)
+        label.textColor=NSColor(white:processing ? 0.65 : 0.95,alpha:1)
         label.stringValue = "Thinking"
         setAccessibilityValue(["recording": "正在录音", "starting": "正在启动", "processing_asr": "正在识别", "processing_text": "正在处理文字", "delivering": "正在输入"][phase] ?? "就绪")
         if !recording { levels = Array(repeating: 0, count: 20); displayLevels = Array(repeating: 0, count: 10); lastLevelUpdate = 0 }
@@ -112,10 +126,10 @@ final class RecordingHUD: NSView {
         cancelButton.frame = NSRect(x: left + 5, y: 17, width: 24, height: 24)
         finishButton.frame = NSRect(x: left + 87, y: 17, width: 24, height: 24)
         label.frame = NSRect(x: left + 4, y: 19, width: Self.pillWidth(for: phase) - 8, height: 20)
-        if !progress.isHidden {
-            progress.frame = NSRect(x:left+8,y:22,width:14,height:14)
-            label.frame = NSRect(x:left+26,y:19,width:Self.pillWidth(for:phase)-30,height:20)
-        }
+        processingBackground.frame=NSRect(x:left+0.5,y:12.5,width:Self.pillWidth(for:phase)-1,height:33)
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        processingSweep.frame=NSRect(x:0,y:0,width:68,height:33)
+        CATransaction.commit()
     }
     override func draw(_ dirtyRect: NSRect) {
         let height = Self.pillHeight(for: phase)

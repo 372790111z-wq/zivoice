@@ -75,6 +75,7 @@ final class FixtureProtocol: URLProtocol {
 
 @MainActor func runSelfTests() async throws {
     var passed: [String] = try refinementPolicyTests()
+    passed += try dictionaryChecks()
     passed += try settingsIntegrationTests()
     passed += try await runTextDeliveryChecks()
     passed += try runPublicASRCorpusChecks()
@@ -120,6 +121,17 @@ final class FixtureProtocol: URLProtocol {
     try FileManager.default.createDirectory(at: broken.file, withIntermediateDirectories: true)
     do { try broken.upsert(VoiceRecord()); throw NSError(domain:"assert",code:1) } catch { try check(broken.state.records.isEmpty, "failed-write-does-not-mutate-record-list") }
     let editStore = try StateStore(directory: root.appendingPathComponent("term-edit"))
+    let learningStore = try StateStore(directory:root.appendingPathComponent("dictionary-learning"))
+    let learned=DictionaryCorrection(original:"Coddex",replacement:"Codex")
+    let learnedID=try learningStore.learnTerm(learned,automatic:false)
+    _ = try learningStore.learnTerm(learned,automatic:false)
+    try check(learningStore.state.terms.count == 1 && learningStore.state.terms[0].aliases == ["Coddex"],"learning-repeat-is-idempotent")
+    try learningStore.setTermsDeleted(ids:[learnedID],deleted:true)
+    do { _ = try learningStore.learnTerm(learned,automatic:true);throw NSError(domain:"assert",code:1) } catch is ZiError { passed.append("learning-does-not-revive-deleted-term") }
+    do { try learningStore.setTermsDeleted(ids:[learnedID,"missing"],deleted:false);throw NSError(domain:"assert",code:1) } catch is ZiError { try check(learningStore.state.terms[0].deleted,"batch-mutation-validates-all-ids-before-write") }
+    try learningStore.setTermsDeleted(ids:[learnedID],deleted:false)
+    let learnedReload=try StateStore(directory:learningStore.directory)
+    try check(learnedReload.state.terms[0].aliases == ["Coddex"] && learnedReload.state.preferences.learnDictionary == nil,"learning-alias-persists-with-opt-in-default")
     try editStore.addTerm("Original"); try editStore.addTerm("Other")
     let editID = editStore.state.terms[0].id
     try editStore.updateTerm(id: editID, text: "  Cafe\u{301}  ")
@@ -511,6 +523,23 @@ final class FixtureProtocol: URLProtocol {
     let models = try await ui.web.evaluateJavaScript("document.querySelector('#asrProvider').value==='none' && document.querySelector('#settingsBody').textContent.includes('无真实调用记录')") as? Bool ?? false
     try check(models, "model-configuration-not-faked-as-real-use")
     passed += try await resultCardTests(owner: ui)
+    let dictionaryUI = try await ui.web.evaluateJavaScript("(()=>{navigate('dictionary');renderTerms();return document.querySelector('[data-term-source=auto]')?.disabled===false&&!!document.querySelector('#dictionaryLearning')&&document.querySelectorAll('.word-select').length===state.terms.filter(x=>!x.deleted).length})()") as? Bool ?? false
+    try check(dictionaryUI,"real-dictionary-source-filter-selection-and-learning-controls")
+    _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-term-source=auto]').click()")
+    let emptyAutomatic = try await ui.web.evaluateJavaScript("document.querySelectorAll('.word-card').length===state.terms.filter(x=>!x.deleted&&x.source==='auto').length") as? Bool ?? false
+    try check(emptyAutomatic,"auto-source-never-labels-manual-legacy-terms-as-learned")
+    _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-term-source=all]').click();const pick=document.querySelector('.word-select');pick.checked=true;pick.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#deleteSelectedTerms').click()")
+    let deleteModal=try await ui.web.evaluateJavaScript("!document.querySelector('#termDeleteModal').hidden&&document.querySelector('#termDeleteSummary').textContent.includes('1')") as? Bool ?? false
+    try check(deleteModal,"batch-delete-exposes-count-and-requires-visible-confirmation")
+    _ = try await ui.web.evaluateJavaScript("close('#termDeleteModal');document.querySelector('#cancelTermSelection').click()")
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"] {
+        let url=URL(fileURLWithPath:folder);try FileManager.default.createDirectory(at:url,withIntermediateDirectories:true)
+        _ = try await ui.web.evaluateJavaScript("close('#settingsModal');navigate('dictionary')")
+        let shot=try await ui.web.takeSnapshot(configuration:nil)
+        if let tiff=shot.tiffRepresentation,let bitmap=NSBitmapImageRep(data:tiff),let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:url.appendingPathComponent("dictionary-native.png")) }
+        _ = try await ui.web.evaluateJavaScript("settingsOpen('模型与服务')")
+    }
+    passed += try await dictionaryAppearanceChecks(ui)
     let qwenForm = try await ui.web.evaluateJavaScript("(()=>{document.querySelector('#asrProvider').value='qwen3';document.querySelector('#asrProvider').dispatchEvent(new Event('change'));return document.querySelector('#asrEndpoint').value===state.qwenASR.directory&&document.querySelector('#asrModel').value===state.qwenASR.name&&document.querySelector('#asrKey').disabled&&!document.querySelector('#asrConsent').checked})()") as? Bool ?? false
     try check(qwenForm,"qwen-asr-selector-uses-installed-model-and-disables-key-and-remote-consent")
     let qwenLocalNote = try await ui.web.evaluateJavaScript("document.querySelector('#asrEndpoint').closest('.model-form').textContent.includes('音频不上传')") as? Bool ?? false
@@ -602,9 +631,16 @@ final class FixtureProtocol: URLProtocol {
     try check(RecordingHUD.pillWidth(for: "starting") == 54 && RecordingHUD.pillHeight(for: "starting") == 12 && hud.label.stringValue == "Thinking", "hud-starting-is-distinct-from-real-audio-ready-and-processing-matches-reference")
     for stage in ["processing_asr","processing_text","delivering"] {
         hud.update(phase:stage,mode:"dictation"); hud.layoutSubtreeIfNeeded()
-        try check(!hud.progress.isHidden && hud.progress.isIndeterminate && hud.progress.frame.width > 0 && !hud.progress.frame.intersects(hud.label.frame), "visible-spinning-indicator-has-separated-layout-during-" + stage)
+        try check(!hud.processingBackground.isHidden && hud.processingSweep.animation(forKey:"thinking-activity") != nil && abs(hud.label.frame.midX-hud.bounds.midX) < 1 && hud.label.font?.pointSize == 14, "centered-thinking-with-indeterminate-background-during-" + stage)
     }
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=hud.bitmapImageRepForCachingDisplay(in:hud.bounds) {
+        hud.cacheDisplay(in:hud.bounds,to:bitmap)
+        if let png=bitmap.representation(using:.png,properties:[:]) { try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("thinking-native.png")) }
+    }
+    hud.showNotice("结果已保存")
+    try check(hud.processingBackground.isHidden && hud.processingSweep.animationKeys()?.isEmpty != false,"thinking-animation-stops-for-notice")
     hud.update(phase: "recording", mode: "dictation")
+    try check(hud.processingBackground.isHidden,"thinking-background-never-overlays-recording-waveform")
     hud.updateLevel(1, now: 100)
     hud.advanceWaveform(deltaTime: 1.0 / 60, now: 100)
     let rising = hud.displayLevels[4]

@@ -1,4 +1,26 @@
-# ZiVoice 交接 · 2026-11-05
+# ZiVoice 交接 · 2026-11-09
+
+## 2026-11-09 Thinking与复制反馈 v0.3（已安装，两项真人验收通过）
+
+用户已接受复制框大小，本轮保持360点宽；Thinking按新图改为居中灰字与灰色扫动，复制成功清晰显示“已复制”600ms再关闭，旧计时不会关闭新结果。最终签名包654项检查、运行环境校验通过。候选主程序`225ceb7202070733b61d9cf97e326958e951e705a4733c318068a1b2fc0c8c78`，位于`build/hud-copy-feedback-20261109/self-use/ZiVoice.app`；用户批准后已切换，现用225ceb7；旧b8c34cd保留本轮previous目录。本次按用户指令同步codex/dictionary-learning-result分支，main及Release不变。三项权限和本机模型就绪，自然档/配置/词典/历史保持，临时录音为空。仅HUD/结果面板和相应测试变化，ASR/完整整理/音频源码一致；用户确认Thinking与复制后关闭正常；这次反馈不代表新的音乐、准确率或速度专项测量。见[验证记录](validation/20261109/hud-copy-feedback/README.md)与[PRD v0.3](requirements/zivoice-no-input-result-prd-v0.3.md)。
+
+以下v0.2、词典初版及11月5日记录均为历史阶段；现用身份和本次验收以上方v0.3为准。
+
+## 2026-11-09 结果浮层样式 v0.2（已安装，真人待验）
+
+用户最新反馈：浮层过大，复制后应自动关闭。已按原参考缩至360点宽、居中信息标题与短正文、减少空白；长文滚动，复制成功立即隐藏，失败保留。最终完整候选647项检查、签名与运行环境通过。候选在 `build/compact-result-v2-20261109/self-use/ZiVoice.app`，已获用户确认并替换8f45f65版，现用主程序b8c34cd；旧包保留本轮previous目录。三项权限及模型就绪，授权的4.97秒失败音频已清理。未推送，真人复制关闭待验。见 [本轮验证](validation/20261109/compact-result-v2/README.md) 与 [PRD v0.2](requirements/zivoice-no-input-result-prd-v0.2.md)。
+
+
+## 2026-11-09 词典与结果浮层（已安装，真人待验）
+
+**最新状态：用户同日明确批准后已切换到 `~/Applications/ZiVoice.app`，主程序 SHA256 `8f45f65fe62be9350c6fc9f2af36e52d82a2949a4edb9801d4f6c0b5b9c9fe0d`。** 旧包在 `build/dictionary-learning-final-v2/previous/ZiVoice.app`；两条授权临时录音已按退出策略清理。三项权限与本机模型就绪，学习保持关闭；真人流程待验、未推送。见 [安装回执](validation/20261109/dictionary-learning/installation-receipt.json)。以下候选准备及11月5日身份说明是历史阶段记录，不代表当前安装状态。
+
+本轮在 `codex/dictionary-learning-result` 实现词典提示、明确纠正、本机短时学习及词典UI，并增加无输入框复制浮层。学习默认关闭，旧词条按手动来源兼容；没有修改用户词典；现用应用已按下述安装回执切换。见 [需求](requirements/zivoice-dictionary-learning-prd-v0.1.md) 与 [验证记录](validation/20261109/dictionary-learning/README.md)。下面11月5日的“现用应用/安装包”身份仍对应旧版，不能当成本轮候选。
+
+最终候选：`build/dictionary-learning-final-v2/self-use/ZiVoice.app`，641项检查通过，保留完整内置运行环境并通过签名/清单核验。源代码未提交或推送，已授权切换的应用身份见上方安装回执。构建身份及截图见验证记录。
+
+重要边界：Qwen hotwords 已实际接入，但公开合成专名仍有错误；确定性纠正需要明确别名。真人编辑学习及音乐/首次输入待独立验收；GitHub及DMG尚未同步本轮工作，本机已切换完整应用。
+
 
 ## 现用版本与交付边界
 
