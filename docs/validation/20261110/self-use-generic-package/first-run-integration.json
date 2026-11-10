@@ -1,0 +1,18 @@
+{
+  "elapsedMs" : 25597,
+  "freshDefaultsReadBack" : true,
+  "fullLocalRefinement" : true,
+  "passed" : true,
+  "permissions" : {
+    "accessibility" : true,
+    "inputMonitoring" : true,
+    "microphone" : true
+  },
+  "phases" : [
+    "checking",
+    "files_ready",
+    "warming",
+    "ready"
+  ],
+  "scope" : "Real signed runtime integrity, model cache\/download checks, ASR load\/silence rejection, complete local refinement and fresh-state persistence. No GUI, permission requests, microphone, human speech or editor acceptance."
+}

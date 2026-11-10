@@ -1,14 +1,10 @@
 # ZiVoice
 
-2026-11-09 当前验收版：`48996f8…`（主程序 SHA256 前缀），修复当前 Codex 主聊天首次空框回读，并平滑整胶囊 Thinking 进度。696 项检查及真人首次录入通过，完整本机整理保留。源码与资料在 `codex/stage-feedback-readback` 分支；未合并 main、未更新 Release/DMG。见[当前验证](docs/validation/20261109/composer-proof-smooth-fill/README.md)。
+2026-11-10 当前自用测试版：**1b89142**，已合入 main。通用输入/回读不依赖目标应用版本名单，保留完整本机整理、Fn、词典和 Thinking 动效。710项检查及本轮真人输入体验通过；未完成的设备、准确率与自动学习验收见[交接说明](docs/HANDOFF.md)。
 
-2026-11-09：`codex/dictionary-learning-result`包含词典提示/明确纠正与默认关闭的本机学习、词典页面、无输入框内容浮层，以及Thinking样式和复制反馈修订。此前225ceb7完整包通过654项检查；用户确认Thinking及复制后关闭正常。见[本轮验收](docs/validation/20261109/hud-copy-feedback/README.md)。功能提交`696788d`已快进合入`main`，源码、设计和验证资料一并整合；下方历史Release安装包未替换。
+[下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261110-generic-input) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
 
-2026-11-05：Fn 兼容修复已从 `codex/fn-hardware-recovery` 快进合入 `main`，原机已安装并完成应用重开后的首次 Fn 启停和自动输入；600 项检查通过。整台 Mac 重启验收由用户下次补测。完整状态见 [交接说明](docs/HANDOFF.md)，证据见 [Fn 验收](docs/validation/20261105/fn-hardware-recovery/README.md)。下方 11 月 1 日下载链接仍为历史包，不含后续历史重试和 Fn 修复；源码同步不会更新 Release 附件。
-
-[下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
-
-macOS 本机语音输入客户端。下载链接提供的是 **2026-11-01 P0 历史自用测试版**，不是 Typeless 全功能或全部设备的 1:1 完成版。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
+macOS 本机语音输入客户端。下载链接提供 **2026-11-10 自用测试版**，安装包约 **173.5 MiB**。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
 
 ## 使用
 

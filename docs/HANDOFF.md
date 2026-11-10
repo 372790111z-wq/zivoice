@@ -1,5 +1,9 @@
 # ZiVoice 交接 · 2026-11-10
 
+## main与新安装包（2026-11-10）
+
+用户授权后，main从65898f6快进合入6da991f。新DMG封装同一1b89142，173.5 MiB；只读挂载、中文空格搬移、签名/运行环境和710项检查通过，独立首次准备缓存校验→模型就绪约25.6秒。模型不随包；全量网络下载未重复，目标机现场/整机重启Fn及真人改词学习仍待。见[安装包验证](validation/20261110/self-use-generic-package/README.md)。发布与远端状态以该目录remote-release-readback.json为准。以下“main未合并/DMG未更新”均为此前历史阶段。
+
 **GitHub同步完成：** 通用交付代码及规格/标注/验证/交接已推送 `codex/stage-feedback-readback`，提交 `405efaf` 经 `ls-remote` 独立回读一致。见[同步回执](validation/20261110/generic-editor/github-sync.json)。未合并main、未更新DMG；下方“工作树/未推送”描述属于先前阶段。
 
 ## 2026-11-10 通用交付首次空框真人通过

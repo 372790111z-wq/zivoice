@@ -1,12 +1,12 @@
 # ZiVoice 自用测试包安装
 
-历史已发布包：[2026-11-01 P0 自用测试版](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0)，文件名 `ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg`，约264.0 MiB。私有仓库下载需有访问权限，也可直接拷贝DMG到新Mac。SHA256与包验证见[本轮记录](validation/20261101/self-use-p0-package/README.md)。
+当前包：[2026-11-10 自用测试版](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261110-generic-input)，文件名 `ZiVoice-self-use-20261110-arm64-macOS27.dmg`，约 **173.5 MiB**。私有仓库下载需有访问权限，也可直接拷贝DMG到新Mac。附件提供SHA256SUMS.txt与SOURCE-VERIFICATION.json；详见[包验证](validation/20261110/self-use-generic-package/README.md)。
 
-**2026-11-09 版本提醒：** 原机现用已验收应用为 `48996f8…`（主程序 SHA256 前缀），696 项检查通过，包含 Fn 修复、词典及内容浮层、当前 Codex 首句回读与平滑 Thinking 进度。最新源码在 `codex/stage-feedback-readback`，本轮尚未合并 main。上述 11 月 1 日 Release 仍是历史包；本地 176.3 MiB 紧凑 DMG 封装 `c1dc841…`，也不包含后续修复。GitHub 源码同步不会更新这些安装包；取得新版须从对应源码另行打包。整机重启 Fn 验收仍留待用户补测。精确身份及验证见 [交接说明](HANDOFF.md)。以下安装步骤继续适用于历史自用包，末节数据仅指 11 月 1 日包。
+本包封装原机已验收的同一份1b89142应用，源码已合入main。包括通用输入回读、精确词典学习范围、Fn修复、内容复制浮层及平滑Thinking。完整本机识别和整理保留；内部版本仍0.1.0/build1，用日期文件名和SHA识别。旧[11月1日包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261101-p0)继续保留，仅供回退。
 
 适用目标：Apple Silicon、macOS 27。M4/16GB 与 M6/32GB 使用同一包；两台目标机需各自完成下述实测。无需终端、Homebrew、Python、开发工具或 API Key。
 
-1. 打开 `ZiVoice-self-use-P0-20261101-arm64-macOS27.dmg`，把 ZiVoice 拖入 Applications。
+1. 打开 `ZiVoice-self-use-20261110-arm64-macOS27.dmg`，把 ZiVoice 拖入 Applications。
 2. 弹出磁盘镜像，从“应用程序”打开 ZiVoice。本包使用本地开发签名，尚未公证。若系统拦截，请在“系统设置 → 隐私与安全性”亲自选择“仍要打开”，按系统提示确认。保留系统安全功能。
 3. 应用自带运行环境，首次自动下载并校验约 2.13 GB 模型。保持网络连接；可暂停、继续、重试，关闭窗口后仍可后台准备。退出后再次启动会复用已校验文件和下载分片。空间要求按实际缺项计算。
 4. 模型加载后，按引导亲自允许“麦克风”“辅助功能”“输入监控”。密码和触控 ID 只在系统窗口处理；系统要求重启应用时照做，然后返回重新检查。
