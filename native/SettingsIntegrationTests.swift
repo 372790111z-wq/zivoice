@@ -98,7 +98,7 @@ import WebKit
     _ = try await web.evaluateJavaScript("historyRetryPending='public-copy-empty';renderHistory()")
     try await check("document.querySelector('.history-retry:disabled')!==null&&document.querySelector('[data-history-id=public-copy-empty] .record-status').textContent==='正在重试'", "history-retry-pending-prevents-double-click-and-shows-progress")
     _ = try await web.evaluateJavaScript("historyRetryPending=null;state.retryableRecordIDs=[];renderHistory()")
-    try await check("document.querySelector('[data-history-id=public-copy-final]').textContent.includes('输入待确认')&&!document.querySelector('[data-history-id=public-copy-final]').textContent.includes('已输入')", "history-completed-processing-never-means-confirmed-delivery")
+    try await check("document.querySelector('[data-history-id=public-copy-final]').textContent.includes('未能核验')&&!document.querySelector('[data-history-id=public-copy-final]').textContent.includes('已输入')", "history-completed-processing-never-means-confirmed-delivery")
     _ = try await web.evaluateJavaScript("document.querySelector('#historySearch').value='不要转账';renderHistory()")
     try await check("document.querySelectorAll('.history-copy').length===1&&document.querySelector('.history-copy').dataset.copy==='public-copy-final'", "history-filter-preserves-stable-copy-record-identity")
     return passed

@@ -1,0 +1,20 @@
+{
+  "phase": "installed-initial-composer-human-accepted",
+  "checks": 710,
+  "uniqueChecks": 710,
+  "candidateExecutableSHA256": "1b89142afd46f9d4aba0d60857b0c6b68b59df55eb285a2b8150f1a68ad5020e",
+  "installed": true,
+  "humanAcceptance": "initial-composer-passed-other-scenarios-pending",
+  "ambiguousPlaceholderPolicy": "user-approved-layered-presence-without-learning",
+  "appVersionGatesRemoved": true,
+  "asrRefinementAudioSourcesChanged": false,
+  "isolatedNativeFixtureCases": 5,
+  "sourceManifestMatches": true,
+  "runtimeIntegrity": true,
+  "localSilenceAndFullRefinement": true,
+  "cloudRequests": false,
+  "githubPushed": false,
+  "signedFullCandidateSelfTests": true,
+  "installationGate": "authorized-after-recording-completed",
+  "humanEvidence": "human-acceptance.json"
+}

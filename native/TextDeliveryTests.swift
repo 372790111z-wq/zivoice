@@ -15,6 +15,7 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     var axChangesValue = true, pasteChangesValue = true, unexpectedAXValue = false
     var state = EditorSnapshot(value:"",selection:NSRange(location:0,length:0))
     var axCalls = 0, pasteCalls = 0, restoreCalls = 0, capabilityReads = 0
+    var restoreConfirmed:Bool?
     var pasteFailure: String?, changeBeforeFailedPaste = false
     var pasteResult: EditorSnapshot?
     var intermediateSnapshots: [EditorSnapshot] = []
@@ -52,7 +53,7 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         if case .posted = directResult { if let directSnapshot { state = directSnapshot } else { apply(text) } }
         return directResult
     }
-    func finishPaste(confirmed: Bool) { restoreCalls += 1 }
+    func finishPaste(confirmed: Bool) { restoreCalls += 1;restoreConfirmed=confirmed }
 }
 
 @MainActor func runTextDeliveryChecks() async throws -> [String] {
@@ -64,9 +65,17 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     let native = FixtureEditor()
     let nativeResult = try await TextDelivery.deliver("真实输入",replacingSelection:false,to:native)
     try check(nativeResult.status == "inserted" && nativeResult.reason == "readback_matched" && native.axCalls == 1 && native.pasteCalls == 0,"native-input-is-confirmed-by-readback-not-setter-status")
+    try check(nativeResult.learningObservation?.text(in:"真实输人") == "真实输人" && nativeResult.learningEvidence == "confirmed_exact_span","confirmed-delivery-hands-exact-span-to-learning")
+    let privateEvidence=String(decoding:try JSONEncoder().encode(nativeResult),as:UTF8.self)
+    let decodedResult=try JSONDecoder().decode(TextDeliveryResult.self,from:Data(privateEvidence.utf8))
+    try check(!privateEvidence.contains("真实输入") && !privateEvidence.contains("prefix") && decodedResult.learningObservation == nil,"learning-anchor-is-ephemeral-and-cannot-restart-from-history")
+    let duplicate=FixtureEditor();duplicate.state=EditorSnapshot(value:"Coddex|",selection:NSRange(location:7,length:0));duplicate.selectionAtCapture=duplicate.state.selection
+    let duplicateResult=try await TextDelivery.deliver("Coddex",replacingSelection:false,to:duplicate)
+    try check(duplicateResult.learningObservation?.text(in:"Coddex|Codex") == "Codex" && duplicateResult.learningObservation?.text(in:"Codex|Coddex") == nil,"duplicate-words-track-only-the-proven-inserted-span")
     let noOp = FixtureEditor(); noOp.axChangesValue = false
     let noOpResult = try await TextDelivery.deliver("不能假成功",replacingSelection:false,to:noOp)
     try check(noOpResult.status == "unconfirmed" && noOp.axCalls == 1 && noOp.pasteCalls == 0,"ax-success-without-visible-effect-is-unconfirmed-and-never-blindly-repeated")
+    try check(noOpResult.learningObservation == nil && noOpResult.learningEvidence == "delivery_not_confirmed","failed-readback-never-starts-dictionary-learning")
     let identical = FixtureEditor(); identical.state = EditorSnapshot(value:"abc",selection:NSRange(location:0,length:3)); identical.selectionAtCapture = identical.state.selection; identical.selectedTextAtCapture = "abc"; identical.axChangesValue = false
     let identicalResult = try await TextDelivery.deliver("abc",replacingSelection:true,to:identical)
     try check(identicalResult.status == "unconfirmed", "unchanged-selected-value-without-caret-transition-is-not-fake-insertion-proof")
@@ -119,7 +128,8 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         let e = lineEditor(body); e.canTypeDirect = true; e.pasteFailure = "clipboard_unreadable_format"; e.directSnapshot = EditorSnapshot(value:after,selection:NSRange(location:caret,length:0))
         if !proof { e.snapshotTransform = nil }
         let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
-        try check(r.status == "unconfirmed" && e.directCalls == 1 && e.axCalls == 0 && e.pasteCalls == 1,"direct-empty-line-proof-rejects-"+name+"-without-duplicate-input")
+        let expectedStatus = name == "draft" ? "displayed" : "unconfirmed"
+        try check(r.status == expectedStatus && r.learningObservation == nil && e.restoreConfirmed == false && e.directCalls == 1 && e.axCalls == 0 && e.pasteCalls == 1,"direct-empty-line-proof-never-confirms-preservation-or-learning-"+name+"-without-duplicate-input")
     }
     let preservedLine = lineEditor()
     let preservedLineResult = try await TextDelivery.deliver("正文",replacingSelection:false,to:preservedLine)
@@ -132,7 +142,7 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     for (name,body,multiline) in [("real-character","x",true),("space"," ",true),("single-line-control","\n",false),("draft-after-newline","\n正文",true)] {
         let e = lineEditor(body,multiline:multiline); e.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
         let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
-        try check(r.status == "unconfirmed" && e.pasteCalls == 1,"full-result-equality-cannot-hide-discarded-"+name)
+        try check(r.status == "displayed" && r.reason == "complete_result_visible_original_change_unverified" && r.learningObservation == nil && e.restoreConfirmed == false && e.pasteCalls == 1,"full-result-presence-never-proves-preservation-of-"+name)
     }
     var fullLine = firstLine.snapshot(); fullLine.evidence["characters"] = -1
     try check(!TextDelivery.verifiedEmptyLine(before:blankLine,after:fullLine,text:"首次正文"),"empty-line-transition-requires-consistent-after-character-count")
@@ -178,68 +188,57 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     }
     try check(EditorSnapshot.DocumentText.ownedEmpty(text:nil,length:0,start:0,end:0,startOwner:true,endOwner:true) == nil,"missing-boundary-text-is-not-empty")
     try check(EditorSnapshot.DocumentText.ownedEmpty(text:"",length:nil,start:0,end:0,startOwner:true,endOwner:true) == nil,"missing-boundary-length-is-not-empty")
-    let decoration="0123456789ABCDEF"
-    let displayFull=EditorSnapshot.DocumentText(text:decoration+"\n",length:17), displayPrefix=EditorSnapshot.DocumentText(text:decoration,length:16), displayTail=EditorSnapshot.DocumentText(text:"\n",length:1)
-    let displayProof=EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:true)
-    try check(displayProof?.text=="\n" && displayProof?.length==1,"display-prefix-requires-independent-field-caret-leaf-proof")
-    for (tail,owned,leaf,selection,name) in [
-        (displayTail,false,true,NSRange(location:0,length:0),"foreign-marker"),
-        (displayTail,true,false,NSRange(location:0,length:0),"editable-or-unproved-leaf"),
-        (displayTail,true,true,NSRange(location:16,length:0),"caret-after-real-prefix"),
-        (EditorSnapshot.DocumentText(text:"真实草稿",length:4),true,true,NSRange(location:0,length:0),"real-draft-tail"),
-        (EditorSnapshot.DocumentText(text:" ",length:1),true,true,NSRange(location:0,length:0),"real-space-tail"),
-        (EditorSnapshot.DocumentText(text:"\n\n",length:2),true,true,NSRange(location:0,length:0),"multiple-paragraphs")
-    ] {
-        try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:tail,selection:selection,owned:owned,noneditableLeafMatches:leaf,emptyContract:true)==nil,"display-prefix-rejects-"+name)
+    // Neither application metadata nor a placeholder-looking class/readonly
+    // subtree authorizes dropping prior content. Ordinary strict readback keeps it.
+    for display in ["提示文字", "ABCDEFGHIJKLM", "0123456789ABCDEF\n"] {
+        let e=FixtureEditor();e.prefersPaste=true;e.state=EditorSnapshot(value:display,selection:NSRange(location:0,length:0))
+        e.pasteResult=EditorSnapshot(value:"测试正文",selection:NSRange(location:4,length:0))
+        let r=try await TextDelivery.deliver("测试正文",replacingSelection:false,to:e)
+        try check(r.status == "unconfirmed" && r.learningObservation == nil && e.pasteCalls==1,"ambiguous-display-or-readonly-prefix-not-normalized-"+String(display.utf16.count))
     }
-    try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:.init(text:"different",length:9),tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:true)==nil,"display-prefix-never-discards-a-nonmatching-draft")
-    try check(FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"24141") && FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"25679"),"both-individually-audited-codex-versions-enable-structural-proof")
-    try check(!FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"24141") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"25679") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:nil,build:"25679"),"version-build-pairs-cannot-be-mixed-or-guessed")
-    try check(!FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"future",build:"24141") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1027.61615",build:"future") && !FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"other.editor",version:"26.1027.61615",build:"24141"),"codex-placeholder-contract-is-not-assumed-for-other-apps-or-updates")
-    try check(EditorSnapshot.DocumentText.afterDisplayPrefix(full:displayFull,prefix:displayPrefix,tail:displayTail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:false)==nil,"readonly-prefix-without-editor-empty-contract-is-never-discarded")
-    let displayedBlank=EditorSnapshot.resolve(value:decoration+"\n",selection:NSRange(location:0,length:0),characters:17,placeholder:nil,multilineEditor:true,documentText:displayProof,readRange:{_ in nil})
-    let displayPrefixFixture=FixtureEditor();displayPrefixFixture.prefersPaste=true;displayPrefixFixture.state=displayedBlank;displayPrefixFixture.pasteResult=EditorSnapshot.resolve(value:"首次正文",selection:NSRange(location:4,length:0),characters:4,placeholder:nil,multilineEditor:true,readRange:{_ in "首次正文"})
-    let displayPrefixResult=try await TextDelivery.deliver("首次正文",replacingSelection:false,to:displayPrefixFixture)
-    try check(displayPrefixResult.status=="inserted" && displayPrefixResult.reason=="readback_empty_line_normalized" && displayPrefixFixture.pasteCalls==1,"proved-display-prefix-confirms-exact-full-document-with-one-paste")
-    // The recent 13-character display value must be proven structurally;
-    // neither its length nor the final value matching this insertion is proof.
-    let structureNames=["AXEditableAncestor","AXHighestEditableAncestor"]
-    let structureCases:[([String]?,Int?,[String]?,[String]?,Int)]=[
-        (nil,1,["prosemirror-placeholder"],structureNames,1),
-        (["other"],1,["prosemirror-placeholder"],structureNames,2),
-        (["ProseMirror"],nil,["prosemirror-placeholder"],structureNames,3),
-        (["ProseMirror"],2,["prosemirror-placeholder"],structureNames,4),
-        (["ProseMirror"],1,nil,structureNames,5),
-        (["ProseMirror"],1,["ordinary"],structureNames,6),
-        (["ProseMirror"],1,["prosemirror-placeholder"],nil,7),
-        (["ProseMirror"],1,["prosemirror-placeholder"],["AXHighestEditableAncestor"],8),
-        (["ProseMirror"],1,["prosemirror-placeholder"],["AXEditableAncestor"],9),
-        (["ProseMirror"],1,["prosemirror-placeholder"],structureNames,0)]
-    for (classes,count,paragraph,names,expected) in structureCases {
-        try check(FocusTarget.emptyParagraphStructureFailure(classes:classes,childCount:count,paragraphClasses:paragraph,fieldNames:names)==expected,"empty-field-structure-keeps-missing-or-mismatched-evidence-distinct-"+String(expected))
+    let visibleText="本次结果🙂"
+    let visibleSnapshot=EditorSnapshot(value:visibleText,selection:NSRange(location:visibleText.utf16.count,length:0),evidence:["characters":visibleText.utf16.count])
+    for prior in ["任意提示文字\n","真实只读内容"] {
+        let e=FixtureEditor();e.prefersPaste=true;e.state=EditorSnapshot(value:prior,selection:NSRange(location:0,length:0));e.pasteResult=visibleSnapshot
+        let r=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:e)
+        try check(r.status == "displayed" && r.reason == "complete_result_visible_original_change_unverified" && r.readback?["completeResultStableReads"] == 2 && e.postAttemptReads==2 && e.pasteCalls==1 && e.axCalls==0 && e.restoreConfirmed==false,"visible-result-is-presence-only-not-draft-preservation-"+String(prior.count))
+        try check(r.learningObservation == nil && r.learningEvidence == "presence_only_not_learnable","presence-only-never-learns-"+String(prior.count))
     }
-    try check(FocusTarget.supportsCodexComposerPlaceholder(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"25679"),"main-composer-contract-enabled-only-for-audited-current-pair")
-    for (bundle,version,build) in [("com.openai.codex","26.1027.61615","24141"),("com.openai.codex","future","25679"),("other","26.1103.41825","25679"),("com.openai.codex","26.1103.41825","future")] {
-        try check(!FocusTarget.supportsCodexComposerPlaceholder(bundleIdentifier:bundle,version:version,build:build),"main-composer-contract-rejects-unaudited-pair-"+bundle+version+build)
+    let original=EditorSnapshot(value:"任意提示",selection:NSRange(location:0,length:0))
+    for (name,before,after) in [
+        ("prior-same-result",EditorSnapshot(value:visibleText,selection:NSRange(location:0,length:0)),visibleSnapshot),
+        ("prior-contained-result",EditorSnapshot(value:"前文"+visibleText,selection:NSRange(location:0,length:0)),visibleSnapshot),
+        ("unknown-before",EditorSnapshot(value:nil,selection:NSRange(location:0,length:0)),visibleSnapshot),
+        ("unverifiable-before",EditorSnapshot(value:"提示",selection:NSRange(location:0,length:0),verifiable:false),visibleSnapshot),
+        ("selection",EditorSnapshot(value:"提示",selection:NSRange(location:0,length:1)),visibleSnapshot),
+        ("nonzero-caret",EditorSnapshot(value:"提示",selection:NSRange(location:1,length:0)),visibleSnapshot),
+        ("unknown-count",original,EditorSnapshot(value:visibleText,selection:visibleSnapshot.selection)),
+        ("wrong-count",original,EditorSnapshot(value:visibleText,selection:visibleSnapshot.selection,evidence:["characters":2])),
+        ("wrong-caret",original,EditorSnapshot(value:visibleText,selection:NSRange(location:0,length:0),evidence:visibleSnapshot.evidence)),
+        ("partial-result",original,EditorSnapshot(value:"本次",selection:NSRange(location:2,length:0),evidence:["characters":2])),
+        ("substring-only",original,EditorSnapshot(value:"别处"+visibleText,selection:NSRange(location:visibleText.utf16.count+2,length:0),evidence:["characters":visibleText.utf16.count+2])),
+        ("unverifiable-after",original,EditorSnapshot(value:visibleText,selection:visibleSnapshot.selection,verifiable:false,evidence:visibleSnapshot.evidence))
+    ] {try check(!TextDelivery.completeResultVisible(before:before,after:after,text:visibleText),"presence-proof-rejects-"+name)}
+    let transient=FixtureEditor();transient.prefersPaste=true;transient.state=original;transient.pasteChangesValue=false;transient.intermediateSnapshots=[visibleSnapshot]
+    let transientResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:transient)
+    try check(transientResult.status == "unconfirmed" && transient.pasteCalls==1,"one-transient-visible-read-does-not-confirm-presence")
+    let unstable=FixtureEditor();unstable.prefersPaste=true;unstable.state=original;unstable.pasteChangesValue=false;unstable.intermediateSnapshots=[visibleSnapshot,original,visibleSnapshot,original,visibleSnapshot,original,visibleSnapshot,original,visibleSnapshot]
+    let unstableResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:unstable)
+    try check(unstableResult.status == "unconfirmed" && unstable.pasteCalls==1,"nonconsecutive-visible-reads-do-not-confirm-presence")
+    let focusLost=FixtureEditor();focusLost.prefersPaste=true;focusLost.state=original;focusLost.pasteResult=visibleSnapshot;focusLost.loseFocusAfterReads=2
+    let lostResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:focusLost)
+    try check(lostResult.status == "unconfirmed" && lostResult.learningObservation == nil && focusLost.pasteCalls==1,"focus-change-during-final-read-prevents-presence-confirmation")
+    let strictLater=FixtureEditor();strictLater.prefersPaste=true;strictLater.state=original;strictLater.intermediateSnapshots=[visibleSnapshot]
+    let strictLaterResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:strictLater)
+    try check(strictLaterResult.status == "inserted" && strictLaterResult.learningObservation != nil,"strict-full-value-proof-takes-priority-over-transient-presence")
+    for role in ["AXTextArea","AXTextField","AXComboBox"] {
+        try check(TextDelivery.allowsDirectInput(role:role,subrole:""),"direct-fallback-capability-not-provider-identity-"+role)
     }
-    try check(FocusTarget.emptyParagraphMarker(classes:["placeholder"],allowComposer:true)=="placeholder" && FocusTarget.emptyParagraphStructureFailure(classes:["ProseMirror"],childCount:1,paragraphClasses:["placeholder"],fieldNames:structureNames,allowComposer:true)==0,"main-composer-empty-paragraph-is-distinct-from-generic-editor-marker")
-    try check(FocusTarget.emptyParagraphMarker(classes:["placeholder"])==nil && FocusTarget.emptyParagraphMarker(classes:["prosemirror-placeholder"])=="prosemirror-placeholder","composer-placeholder-never-enables-without-exact-version-contract")
-    try check(FocusTarget.emptyParagraphMarker(classes:["placeholder","prosemirror-placeholder"],allowComposer:true)==nil && FocusTarget.emptyParagraphMarker(classes:["not-placeholder"],allowComposer:true)==nil,"ambiguous-or-lookalike-placeholder-classes-are-rejected")
-    for (count,names,expected) in [(2,structureNames,4),(1,["AXEditableAncestor"],9)] {
-        try check(FocusTarget.emptyParagraphStructureFailure(classes:["ProseMirror"],childCount:count,paragraphClasses:["placeholder"],fieldNames:names,allowComposer:true)==expected,"composer-support-does-not-bypass-structure-proof-"+String(expected))
+    for (role,subrole) in [("AXSecureTextField",""),("AXTextField","AXSecureTextField"),("AXButton",""),("unknown","")] {
+        try check(!TextDelivery.allowsDirectInput(role:role,subrole:subrole),"direct-fallback-rejects-noneditable-or-sensitive-"+role+subrole)
     }
-    let display13="ABCDEFGHIJKLM"
-    let currentContract=FocusTarget.supportsCodexEmptyParagraph(bundleIdentifier:"com.openai.codex",version:"26.1103.41825",build:"25679")
-    let proof13=EditorSnapshot.DocumentText.afterDisplayPrefix(full:.init(text:display13,length:13),prefix:.init(text:display13,length:13),tail:.init(text:"",length:0),selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:true,emptyContract:currentContract)
-    let currentBlank=FixtureEditor();currentBlank.prefersPaste=true
-    currentBlank.state=EditorSnapshot.resolve(value:display13,selection:NSRange(location:0,length:0),characters:13,placeholder:nil,multilineEditor:true,documentText:proof13,readRange:{_ in nil})
-    let currentBlankResult=try await TextDelivery.deliver("测试正文",replacingSelection:false,to:currentBlank)
-    try check(currentBlankResult.status == "inserted" && currentBlank.pasteCalls == 1,"audited-current-codex-proven-13-character-display-confirms-once")
-    let real13=FixtureEditor();real13.prefersPaste=true
-    real13.state=EditorSnapshot(value:display13,selection:NSRange(location:0,length:0))
-    real13.pasteResult=EditorSnapshot(value:"测试正文",selection:NSRange(location:4,length:0))
-    let real13Result=try await TextDelivery.deliver("测试正文",replacingSelection:false,to:real13)
-    try check(real13Result.status == "unconfirmed" && real13.pasteCalls == 1 && real13.axCalls == 0,"13-character-real-draft-disappearing-is-not-success-or-retried")
+    try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:0,length:0),value:"提示文字"),"custom-text-area-probed-without-provider-identity")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXButton",selection:NSRange(location:0,length:0),value:"提示文字") && !FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:1,length:0),value:"正文"),"document-probe-keeps-role-and-caret-bounds")
     let sixteen = "0123456789ABCDEF"
     let boundaryBlank = EditorSnapshot.resolve(value:sixteen,selection:NSRange(location:0,length:0),characters:sixteen.utf16.count,placeholder:nil,multilineEditor:true,documentText:ownedBlank,readRange:{ _ in nil })
     let proved = FixtureEditor(); proved.prefersPaste = true; proved.state = boundaryBlank

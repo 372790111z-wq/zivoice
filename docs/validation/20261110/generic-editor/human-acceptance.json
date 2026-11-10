@@ -1,0 +1,82 @@
+{
+  "checkedAt": "2026-11-10T08:15:20.056105+00:00",
+  "installedExecutablePrefix": "1b89142",
+  "userReport": {
+    "automaticallyEntered": true,
+    "unexpectedPrompt": false,
+    "experienceNormal": true
+  },
+  "scope": "initial-composer-complete-result-presence",
+  "records": [
+    {
+      "recordID": "2F64D86F-2252-490F-BCDB-7E92B8E49463",
+      "durationSeconds": 8.490666666666666,
+      "postStopMs": 1679,
+      "asrMs": 740,
+      "fullRefinementMs": 564,
+      "refinementStatus": "success",
+      "refinementLevel": "natural",
+      "deliveryMs": 135,
+      "deliveryStatus": "displayed",
+      "deliveryMethod": "native_paste",
+      "focusStatus": "same_element",
+      "beforeUTF16": 13,
+      "completeResultStableReads": 2,
+      "afterEqualsInserted": 1,
+      "learningEvidence": "presence_only_not_learnable",
+      "audioRetention": "discard",
+      "retainedAudioExists": false,
+      "outputStateUnchanged": true
+    },
+    {
+      "recordID": "FC189754-F64C-4C82-A35D-85E17AE9B20D",
+      "durationSeconds": 4.362666666666667,
+      "postStopMs": 958,
+      "asrMs": 451,
+      "fullRefinementMs": 143,
+      "refinementStatus": "success",
+      "refinementLevel": "natural",
+      "deliveryMs": 130,
+      "deliveryStatus": "displayed",
+      "deliveryMethod": "native_paste",
+      "focusStatus": "same_element",
+      "beforeUTF16": 13,
+      "completeResultStableReads": 2,
+      "afterEqualsInserted": 1,
+      "learningEvidence": "presence_only_not_learnable",
+      "audioRetention": "discard",
+      "retainedAudioExists": false,
+      "outputStateUnchanged": true
+    },
+    {
+      "recordID": "D1038A12-9B76-4C02-AEFC-E21F7E7106F2",
+      "durationSeconds": 3.84,
+      "postStopMs": 861,
+      "asrMs": 364,
+      "fullRefinementMs": 137,
+      "refinementStatus": "success",
+      "refinementLevel": "natural",
+      "deliveryMs": 129,
+      "deliveryStatus": "displayed",
+      "deliveryMethod": "native_paste",
+      "focusStatus": "same_element",
+      "beforeUTF16": 13,
+      "completeResultStableReads": 2,
+      "afterEqualsInserted": 1,
+      "learningEvidence": "presence_only_not_learnable",
+      "audioRetention": "discard",
+      "retainedAudioExists": false,
+      "outputStateUnchanged": true
+    }
+  ],
+  "strictOriginalPreservationProven": false,
+  "dictionaryLearningTriggered": false,
+  "exactScriptAccuracyAccepted": false,
+  "limitations": [
+    "Observed utterances contain corrections and differ from requested exact script; no accuracy score asserted.",
+    "User confirms experience; recorded output MacBook Pro speakers volume 0 does not independently prove audible music.",
+    "Automatic dictionary learning remains off; no real-user correction-learning acceptance.",
+    "Three short samples are not latency P95 or all-editor coverage."
+  ],
+  "githubPushed": false
+}

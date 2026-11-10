@@ -7,7 +7,7 @@ import WebKit
         guard condition else { throw ZiError("断言失败：" + name) }; passed.append(name)
     }
     let saved = owner.store.state
-    defer { owner.resultCard?.close(); owner.resultCard = nil; owner.compactResult?.close();owner.compactResult=nil;owner.dictionaryNotice?.close();owner.dictionaryNotice=nil; owner.store.state = saved; try? owner.store.save();owner.broadcast() }
+    defer { owner.resultCard?.close(); owner.resultCard = nil; owner.compactResult?.close();owner.compactResult=nil;owner.deliveryRecovery?.close();owner.deliveryRecovery=nil;owner.dictionaryNotice?.close();owner.dictionaryNotice=nil; owner.store.state = saved; try? owner.store.save();owner.broadcast() }
     let draft = "unsaved-result-card-fixture"
     _ = try await owner.web.evaluateJavaScript("window.resultCardDraftBefore=document.querySelector('#textModel').value;window.resultCardEditingBefore=editing;document.querySelector('#textModel').value='\(draft)';document.querySelector('#textModel').dispatchEvent(new Event('input',{bubbles:true}));")
     let mainVisible = owner.window.isVisible
@@ -49,7 +49,7 @@ import WebKit
     try check(owner.resultCard?.window?.isVisible == false, "successful-rewrite-does-not-open-an-extra-result-card")
     record.mode = "dictation"
     owner.presentDelivery(TextDeliveryResult(status:"unconfirmed", method:"fixture", reason:"unexpected_value_change"), record: record)
-    try check(owner.resultCard?.window?.isVisible == false, "ordinary-dictation-unconfirmed-presentation-remains-unchanged")
+    try check(owner.resultCard?.window?.isVisible == false && owner.deliveryRecovery?.window?.isVisible == true, "unconfirmed-dictation-offers-view-entry-without-opening-result-or-main")
     record.deleted=false;record.delivery="card";record.mode="dictation";record.startSource="shortcut"
     record.finalText="预算是一千零八元零六分。\n请不要转账。"
     try owner.store.upsert(record)
@@ -118,6 +118,30 @@ import WebKit
     owner.compactResult?.close()
     owner.presentDelivery(TextDeliveryResult(status:"unconfirmed",method:"fixture",reason:"unreadable"),record:record)
     try check(!compact.isVisible,"unconfirmed-never-opens-misleading-copy-fallback")
+    guard let recovery=owner.deliveryRecovery?.window,let recoveryRoot=recovery.contentView,
+          let viewResult=views(recoveryRoot).compactMap({$0 as? NSButton}).first(where:{$0.title == "查看结果"}) else {throw ZiError("未能核验时缺少查看入口")}
+    try check(recovery.isVisible && !recovery.canBecomeKey && !recovery.canBecomeMain && owner.window.isVisible == mainVisible && NSWorkspace.shared.frontmostApplication?.processIdentifier == foreground,"recovery-entry-never-takes-editor-focus-or-opens-home")
+    if let folder=ProcessInfo.processInfo.environment["ZIVOICE_UI_SNAPSHOT_DIR"],let bitmap=recoveryRoot.bitmapImageRepForCachingDisplay(in:recoveryRoot.bounds) {
+        recoveryRoot.cacheDisplay(in:recoveryRoot.bounds,to:bitmap)
+        if let png=bitmap.representation(using:.png,properties:[:]) {try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("delivery-recovery-native.png"))}
+    }
+    record.finalText="最新公开结果";record.deleted=false;try owner.store.upsert(record)
+    let clipboardBefore=NSPasteboard.general.changeCount
+    viewResult.performClick(nil)
+    try check(!recovery.isVisible && compact.isVisible && compactViews.compactMap({$0 as? NSTextView}).contains(where:{$0.string==record.finalText}) && NSPasteboard.general.changeCount==clipboardBefore,"view-entry-reloads-latest-result-without-copying-or-reinserting")
+    try check(compactViews.compactMap({$0 as? NSTextField}).contains(where:{$0.stringValue=="请先检查原输入框"}),"unknown-delivery-copy-view-keeps-duplicate-paste-caution")
+    compact.orderOut(nil)
+    owner.presentDelivery(TextDeliveryResult(status:"displayed",method:"native_paste",reason:"complete_result_visible_original_change_unverified"),record:record)
+    try check(!recovery.isVisible && !compact.isVisible && owner.resultCard?.window?.isVisible != true,"displayed-result-ends-without-warning-or-recovery-popup")
+    let shown = try await owner.web.evaluateJavaScript("deliveryDescription({delivery:'displayed',deliveryRun:{status:'displayed'}})") as? String
+    let unknown = try await owner.web.evaluateJavaScript("deliveryDescription({delivery:'unconfirmed'})") as? String
+    try check(shown == "文字已显示 · 原内容变化未核验" && unknown == "已尝试输入 · 未能核验","history-distinguishes-visible-text-from-strict-proof-and-unknown")
+    let oldHistory = try await owner.web.evaluateJavaScript("deliveryDescription({delivery:'inserted'})") as? String
+    try check(oldHistory == "旧版输入标记 · 未记录回读","legacy-history-is-not-upgraded-to-new-proof")
+    owner.presentDelivery(TextDeliveryResult(status:"unconfirmed",method:"fixture",reason:"unreadable"),record:record)
+    record.deleted=true;try owner.store.upsert(record);viewResult.performClick(nil)
+    try check(!recovery.isVisible && !compact.isVisible,"deleted-result-is-not-resurrected-by-old-view-entry")
+    record.deleted=false;try owner.store.upsert(record)
     let automatic=DictionaryCorrection(original:"智能启悟",replacement:"智能起舞")
     owner.store.state.preferences.useDictionary=true;owner.store.state.preferences.learnDictionary=false
     owner.receiveDictionaryEdit(automatic)

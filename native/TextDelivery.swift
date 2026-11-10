@@ -5,23 +5,6 @@ struct EditorSnapshot: Equatable {
     // area/ancestor, with a matching provider-reported UTF-16 length.
     struct DocumentText {
         var text: String; var length: Int
-        // Some Chromium editors expose CSS-generated text before the real
-        // editing caret. This is not an empty-field guess from AXValue alone:
-        // the audited editor must declare an empty paragraph, and its complete
-        // field, noneditable leaf and blank remainder must independently agree.
-        static func afterDisplayPrefix(full:Self,prefix:Self,tail:Self,selection:NSRange?,owned:Bool,noneditableLeafMatches:Bool,emptyContract:Bool) -> Self? {
-            guard emptyContract, owned, noneditableLeafMatches, selection == NSRange(location:0,length:0),
-                  full.length >= 0, full.length <= 1_048_576,
-                  prefix.length > 0, prefix.length <= full.length,
-                  tail.length == 0 || tail.length == 1,
-                  full.length == full.text.utf16.count,
-                  prefix.length == prefix.text.utf16.count,
-                  tail.length == tail.text.utf16.count,
-                  tail.text.isEmpty || tail.text == "\n",
-                  prefix.length + tail.length == full.length,
-                  prefix.text + tail.text == full.text else { return nil }
-            return tail
-        }
         // Start/end markers can refer to the entire web document rather than
         // this field. Both owners and field-relative bounds must independently
         // agree before an empty editing document can supersede display text.
@@ -103,13 +86,20 @@ struct EditorSnapshot: Equatable {
 
 }
 struct TextDeliveryResult: Codable {
-    var status: String // inserted, unconfirmed, card
+    var status: String // inserted (strict), displayed (presence only), unconfirmed, card
     var method: String
     var reason: String
     var axStatus: Int32?
     var focusStatus: String?
     var timings: [String:Double]?
     var readback: [String:Int]?
+    var learningEvidence: String?
+    // Ephemeral, exact delivered-span context. Never serialize field contents
+    // into history or diagnostics, and never reconstruct it from status alone.
+    var learningObservation: DictionaryObservation? = nil
+    enum CodingKeys: String, CodingKey {
+        case status, method, reason, axStatus, focusStatus, timings, readback, learningEvidence
+    }
 }
 struct EditorCapabilities { var canReplaceAX: Bool; var canPaste: Bool }
 enum PasteAttempt { case posted, notPosted(String) }
@@ -193,6 +183,9 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         return "focus_unavailable"
     }
     static func allowsEditing(role: String, subrole: String) -> Bool { role != "AXSecureTextField" && subrole != "AXSecureTextField" }
+    static func allowsDirectInput(role:String,subrole:String) -> Bool {
+        allowsEditing(role:role,subrole:subrole) && ["AXTextArea","AXTextField","AXComboBox"].contains(role)
+    }
     static func allowsPaste(role: String, subrole: String, selectedTextSettable: Bool, valueSettable: Bool) -> Bool { allowsEditing(role:role,subrole:subrole) && ["AXTextArea","AXTextField","AXComboBox"].contains(role) && (selectedTextSettable || valueSettable) }
     static func expectedValue(before: EditorSnapshot, text: String) -> String? {
         guard let value = before.value, let range = before.selection, EditorSnapshot.validSelection(range,in:value) else { return nil }
@@ -221,6 +214,21 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         after.value == text && after.value != before.value &&
         after.evidence["characters"] == text.utf16.count &&
         after.selection == NSRange(location:text.utf16.count,length:0)
+    }
+    // Presence is deliberately weaker than a verified edit. It never erases
+    // prior content from the model, confirms its preservation, or enables learning.
+    // Restrict to a changed full field after a single insertion at its start;
+    // a pre-existing occurrence, substring, selection replacement or unknown
+    // count/caret cannot qualify. The caller also requires two stable reads
+    // and the original focused element before returning this separate status.
+    static func completeResultVisible(before:EditorSnapshot,after:EditorSnapshot,text:String) -> Bool {
+        guard !text.isEmpty, before.verifiable, after.verifiable,
+              let prior=before.value, !prior.isEmpty, !prior.contains(text),
+              before.selection == NSRange(location:0,length:0),
+              after.value == text, after.value != before.value,
+              after.evidence["characters"] == text.utf16.count,
+              after.selection == NSRange(location:text.utf16.count,length:0) else {return false}
+        return true
     }
     static func deliver(_ text: String, replacingSelection: Bool, requireCapturedSelection: Bool = false, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
         try Task.checkCancellation()
@@ -282,6 +290,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         // another insertion if verification is missing: it could duplicate text.
         var sawUnexpectedChange = false
         var lastAfter = before
+        var previousVisible: EditorSnapshot?
         func result(_ status:String,_ reason:String) -> TextDeliveryResult {
             var evidence: [String:Int] = [:]
             for (prefix,snapshot) in [("before",before),("after",lastAfter)] {
@@ -294,17 +303,35 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             evidence["insertedUTF16"] = text.utf16.count
             evidence["expectedUTF16"] = expectedValue(before:before,text:text)?.utf16.count ?? -1
             evidence["afterEqualsInserted"] = lastAfter.value == text ? 1 : 0
-            return TextDeliveryResult(status:status,method:method,reason:reason,axStatus:axStatus,readback:evidence)
+            evidence["completeResultStableReads"] = status == "displayed" ? 2 : 0
+            var result=TextDeliveryResult(status:status,method:method,reason:reason,axStatus:axStatus,readback:evidence)
+            if status == "inserted" {
+                result.learningObservation=DictionaryObservation.verifiedDelivery(before:before,after:lastAfter,inserted:text)
+                result.learningEvidence=result.learningObservation == nil ? "confirmed_without_full_span" : "confirmed_exact_span"
+            } else { result.learningEvidence=status == "displayed" ? "presence_only_not_learnable" : "delivery_not_confirmed" }
+            return result
         }
         for attempt in 0..<9 {
             try Task.checkCancellation()
             if let reason = try await focusFailure(endpoint) { return result("unconfirmed",reason+"_after_attempt") }
             let after = endpoint.snapshot()
             lastAfter = after
-            if verified(before:before,after:after,text:text,endpoint:endpoint) { readbackConfirmed = true; return result("inserted","readback_matched") }
-            if ["native_paste","unicode_after_unposted_paste"].contains(method), !replacingSelection, verifiedEmptyLine(before:before,after:after,text:text) {
-                readbackConfirmed = true; return result("inserted","readback_empty_line_normalized")
+            let exact=verified(before:before,after:after,text:text,endpoint:endpoint)
+            let normalized=["native_paste","unicode_after_unposted_paste"].contains(method) && !replacingSelection && verifiedEmptyLine(before:before,after:after,text:text)
+            let visible=["native_paste","unicode_after_unposted_paste"].contains(method) && !replacingSelection && completeResultVisible(before:before,after:after,text:text)
+            if exact || normalized || visible {
+                guard endpoint.isCurrent() else {return result("unconfirmed","focus_changed_during_readback")}
             }
+            if exact || normalized {
+                readbackConfirmed = true
+                return result("inserted",exact ? "readback_matched" : "readback_empty_line_normalized")
+            }
+            if visible,previousVisible == after {
+                // Keep the unconfirmed-event clipboard drain: visible text is
+                // not proof that every queued native event has been consumed.
+                return result("displayed","complete_result_visible_original_change_unverified")
+            }
+            previousVisible=visible ? after : nil
             // Rich editors can expose an intermediate accessibility value while
             // consuming a posted paste. Observe within the existing readback
             // window, without another edit, and require the same exact match.

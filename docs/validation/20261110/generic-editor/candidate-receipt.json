@@ -1,0 +1,22 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/generic-editor-20261110/release-self-use/ZiVoice.app",
+  "executableSHA256": "1b89142afd46f9d4aba0d60857b0c6b68b59df55eb285a2b8150f1a68ad5020e",
+  "signature": "deep strict passed",
+  "sourceDelta": [
+    "native/App.swift",
+    "native/DeliveryRecoveryPanel.swift",
+    "native/DictionaryLearning.swift",
+    "native/DictionaryTests.swift",
+    "native/Focus.swift",
+    "native/ResultCard.swift",
+    "native/ResultCardTests.swift",
+    "native/SelfTests.swift",
+    "native/SettingsIntegrationTests.swift",
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift",
+    "web/app.js"
+  ],
+  "installed": false,
+  "humanAcceptance": "pending",
+  "githubPushed": false
+}

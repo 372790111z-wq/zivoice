@@ -1,0 +1,9 @@
+{
+  "ASR" : "Qwen3-ASR-0.6B 8bit (MLX)",
+  "ASRWarmAndSilenceMs" : 12843,
+  "bundledNativeRuntime" : true,
+  "passed" : true,
+  "refinement" : "Qwen2.5-1.5B-Instruct Q4_K_M",
+  "refinementMs" : 622,
+  "scope" : "Real pinned local ASR warm-up, generated silence rejection and full local text refinement. No microphone, private transcript, cloud or editor. Not target-device dictation acceptance."
+}

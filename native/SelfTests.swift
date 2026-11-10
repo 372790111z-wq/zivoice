@@ -76,6 +76,7 @@ final class FixtureProtocol: URLProtocol {
 @MainActor func runSelfTests() async throws {
     var passed: [String] = try refinementPolicyTests()
     passed += try dictionaryChecks()
+    passed += try await dictionaryDeliveryObserverChecks()
     passed += try settingsIntegrationTests()
     passed += try await runTextDeliveryChecks()
     passed += try runPublicASRCorpusChecks()
@@ -83,9 +84,9 @@ final class FixtureProtocol: URLProtocol {
     func check(_ condition: @autoclosure () -> Bool, _ name: String) throws { guard condition() else { throw ZiError("断言失败：" + name) }; passed.append(name); if ProcessInfo.processInfo.environment["ZIVOICE_TEST_TRACE"] == "1" { fputs("PASS \(name)\n", stderr) } }
     try check(FocusTarget.retryableFocusError(.noValue) && FocusTarget.retryableFocusError(.cannotComplete),"original-target-temporary-no-value-uses-existing-bounded-focus-retry")
     try check(![AXError.success,.apiDisabled,.invalidUIElement,.attributeUnsupported,.illegalArgument].contains(where:FocusTarget.retryableFocusError),"permission-invalid-element-and-unsupported-focus-errors-never-become-retryable-or-confirmed")
-    try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",webEditor:false,bundleIdentifier:"com.openai.codex",selection:NSRange(location:0,length:0),value:"可疑的原始显示值"), "codex-native-textarea-without-webarea-ancestor-still-probes-independent-document")
-    try check(!FocusTarget.shouldProbeDocument(role:"AXGroup",webEditor:false,bundleIdentifier:"com.openai.codex",selection:NSRange(location:0,length:0),value:"聊天选择") && !FocusTarget.shouldProbeDocument(role:"AXTextArea",webEditor:false,bundleIdentifier:"com.apple.TextEdit",selection:NSRange(location:0,length:0),value:"真实草稿"), "codex-probe-does-not-expand-to-chat-groups-or-unrelated-native-editors")
-    try check(!FocusTarget.shouldProbeDocument(role:"AXTextArea",webEditor:false,bundleIdentifier:"com.openai.codex",selection:NSRange(location:1,length:0),value:"真实草稿"), "codex-document-probe-requires-original-empty-caret-position")
+    try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:0,length:0),value:"可疑的原始显示值"), "native-textarea-without-webarea-ancestor-still-probes-independent-document")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXGroup",selection:NSRange(location:0,length:0),value:"聊天选择"), "document-probe-does-not-expand-to-chat-groups")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:1,length:0),value:"真实草稿"), "document-probe-requires-original-empty-caret-position")
     let metricStart = Date(timeIntervalSince1970: 100)
     try check(ServiceRequestObserver.milliseconds(metricStart, metricStart.addingTimeInterval(0.125)) == 125 && ServiceRequestObserver.milliseconds(nil,metricStart) == nil && ServiceRequestObserver.milliseconds(metricStart,metricStart.addingTimeInterval(-1)) == nil, "network-metrics-keep-missing-and-invalid-timestamps-unknown")
     let moneyCases = [("¥123四角五分", "¥123.45"),("¥3002一角", "¥3002.10"),("804元零六分", "804.06元"),("7块8角9分", "7.89块"),("¥-12三角", "¥-12.30"),("¥0零五分", "¥0.05"),("总额21元1角，退款8元2分", "总额21.10元，退款8.02元")]
@@ -827,7 +828,7 @@ final class FixtureProtocol: URLProtocol {
     try check(ui.current?.cancelSource == "hud_cancel" && ui.current?.duration == 1 && ui.current?.asrRun == nil,"hud-cancel-source-and-captured-duration-are-recorded-without-faking-recognition")
     cancellationFixture.id = UUID().uuidString; cancellationFixture.status = "processing_text"; ui.current = cancellationFixture; ui.phase = "processing_text"; ui.cancelPressed(NSMenuItem())
     try check(ui.current?.cancelSource == "menu_cancel", "menu-cancellation-is-distinct-from-shortcut-or-hud-finish")
-    let unconfirmedUI = try await ui.web.evaluateJavaScript("(()=>{state.records.unshift({id:'delivery-ui-fixture',mode:'dictation',createdAt:new Date().toISOString(),duration:1,status:'completed',delivery:'unconfirmed',rawText:'fixture',finalText:'fixture'});renderResult('delivery-ui-fixture');const pending=document.querySelector('#resultBody').textContent.includes('输入待确认')&&!document.querySelector('#resultBody').textContent.includes('已输入目标应用');state.records[0].delivery='inserted';renderResult('delivery-ui-fixture');return pending&&document.querySelector('#resultBody').textContent.includes('旧版的输入标记')})()") as? Bool ?? false
+    let unconfirmedUI = try await ui.web.evaluateJavaScript("(()=>{state.records.unshift({id:'delivery-ui-fixture',mode:'dictation',createdAt:new Date().toISOString(),duration:1,status:'completed',delivery:'unconfirmed',rawText:'fixture',finalText:'fixture'});renderResult('delivery-ui-fixture');const pending=document.querySelector('#resultBody').textContent.includes('未能核验')&&!document.querySelector('#resultBody').textContent.includes('已输入目标应用');state.records[0].delivery='inserted';renderResult('delivery-ui-fixture');return pending&&document.querySelector('#resultBody').textContent.includes('旧版的输入标记')})()") as? Bool ?? false
     try check(unconfirmedUI,"delivery-ui-distinguishes-unconfirmed-attempts-and-legacy-unverified-marks")
     passed += try await settingsPageChecks(ui.web)
     ui.floating.close(); ui.web.stopLoading(); ui.window.close(); if let item = ui.statusItem { NSStatusBar.system.removeStatusItem(item) }

@@ -26,6 +26,7 @@ import ServiceManagement
     var recordingHUD: RecordingHUD!
     var resultCard: ResultCard?
     var compactResult: CompactResultPanel?
+    var deliveryRecovery: DeliveryRecoveryPanel?
     var dictionaryNotice: CompactResultPanel?
     let dictionaryObserver=DictionaryEditObserver()
     var appleSession: (any AppleRecognitionSession)?
@@ -261,7 +262,20 @@ import ServiceManagement
         return record.mode != "ask" && (record.startSource == "shortcut" || record.targetMetadata != nil)
     }
     func presentDelivery(_ outcome: TextDeliveryResult, record: VoiceRecord) {
-        if outcome.status == "inserted" { return }
+        deliveryRecovery?.close()
+        if ["inserted","displayed"].contains(outcome.status) { return }
+        if outcome.status == "unconfirmed",record.mode != "ask",!record.finalText.isEmpty {
+            let recovery=deliveryRecovery ?? DeliveryRecoveryPanel();deliveryRecovery=recovery
+            recovery.present { [weak self] in
+                guard let self,let saved=self.store.state.records.first(where:{$0.id == record.id}),!saved.deleted else {return}
+                let panel=self.compactResult ?? CompactResultPanel();self.compactResult=panel
+                panel.configure(title:"请先检查原输入框",body:saved.finalText,closeOnSuccess:true) { [weak self] in
+                    guard let self,let latest=self.store.state.records.first(where:{$0.id == record.id}) else {throw ZiError("记录不存在。")}
+                    try HistoryCopy.write(latest)
+                };panel.present()
+            }
+            return
+        }
         if record.mode == "dictation",outcome.status == "card",keepsExternalFocus(record),!record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
             let panel=compactResult ?? CompactResultPanel();compactResult=panel
             panel.configure(title:"复制最后的转录",body:record.finalText,closeOnSuccess:true) { [weak self] in
@@ -277,7 +291,7 @@ import ServiceManagement
             }
             card.present(); return
         }
-        if outcome.status == "unconfirmed" { showTransientNotice("输入待确认") }
+        if outcome.status == "unconfirmed" { showTransientNotice("未能核验输入") }
         else if keepsExternalFocus(record) { showTransientNotice("结果已保存") }
         else { showWindow(); emit(["type":"result","id":record.id]) }
     }
@@ -317,7 +331,7 @@ import ServiceManagement
         if mode != "dictation", ["none", "off"].contains(preferences.text.provider) { lastMessage = "翻译、问答和改写需要先配置文本模型。"; broadcast(); return }
         target = FocusTarget.capture(readSelection: mode == "command")
         if mode == "command", target?.selectedText.isEmpty != false { lastMessage = "请在目标应用选中文字，并使用改写快捷键。"; broadcast(); return }
-        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); dictionaryNotice?.window?.orderOut(nil); dictionaryObserver.stop()
+        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); deliveryRecovery?.close();dictionaryNotice?.window?.orderOut(nil); dictionaryObserver.stop()
         generation += 1; let ticket = generation
         var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences; setPhase("starting")
         record.refinementLevel = mode == "dictation" ? preferences.refinementLevel : nil; record.startSource = source; record.targetMetadata = target?.metadata; current = record
@@ -455,10 +469,10 @@ import ServiceManagement
             record.delivery = outcome.status; record.status = "completed"; record.error = ""
             record.postStopElapsedMs = stoppedUptime.map { Int((ProcessInfo.processInfo.systemUptime-$0)*1000) } ?? stoppedAt.map { Int(Date().timeIntervalSince($0) * 1000) }
             if (record.audioRetention ?? preferences.audioRetention) == "discard" { removeAudio(record); record.audioPath = nil }
-            current = record; try store.upsert(record); lastMessage = delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "unconfirmed" ? "已尝试输入，无法回读确认；结果已保存，请检查目标输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
+            current = record; try store.upsert(record); lastMessage = delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "displayed" ? "文字已显示；原内容变化未核验。" : outcome.status == "unconfirmed" ? "已尝试输入，未能核验；可查看或复制结果，请先检查原输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
             presentDelivery(outcome,record:record)
-            if delivered,record.mode == "dictation",preferences.useDictionary,preferences.learnDictionary == true,let target {
-                dictionaryObserver.start(target:target,inserted:final) { [weak self] edit in self?.receiveDictionaryEdit(edit) }
+            if delivered,record.mode == "dictation",preferences.useDictionary,preferences.learnDictionary == true,let target,let observation=outcome.learningObservation {
+                dictionaryObserver.start(target:target,inserted:final,observation:observation) { [weak self] edit in self?.receiveDictionaryEdit(edit) }
             }
             if record.refinement?.status == "rejected_raw" { lastMessage = "整理未通过，已使用原文"; showTransientNotice(lastMessage); broadcast() }
         } catch {

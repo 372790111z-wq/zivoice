@@ -2,7 +2,7 @@ import AppKit
 
 enum ResultCardPresentation {
     static func detached(mode: String, delivery: String) -> Bool {
-        guard delivery != "inserted" else { return false }
+        guard !["inserted","displayed"].contains(delivery) else { return false }
         return mode == "ask" || (["translation", "command"].contains(mode) && ["card", "unconfirmed"].contains(delivery))
     }
     static func status(_ record: VoiceRecord) -> String {

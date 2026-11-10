@@ -53,3 +53,36 @@ func dictionaryChecks() throws -> [String] {
     _ = try await owner.web.evaluateJavaScript("document.body.classList.toggle('dark',state.preferences.theme==='dark');settingsOpen('模型与服务')")
     return passed
 }
+
+@MainActor private final class DictionaryFieldFixture: DictionaryFieldReader {
+    var values:[String?]
+    var reads=0
+    init(_ values:[String?]) {self.values=values}
+    func dictionaryFieldValue() -> String? {reads+=1;return values.isEmpty ? nil : values.removeFirst()}
+}
+
+@MainActor func dictionaryDeliveryObserverChecks() async throws -> [String] {
+    var passed:[String]=[]
+    func check(_ value:Bool,_ name:String) throws {guard value else {throw ZiError("词典交付检查失败："+name)};passed.append("dictionary-observer-"+name)}
+    let anchor=DictionaryObservation(baseline:"Coddex|Coddex",inserted:"Coddex",range:NSRange(location:7,length:6))!
+    let quick=DictionaryFieldFixture(Array(repeating:"Coddex|Codex",count:4));var edits:[DictionaryCorrection]=[];var waits:[UInt64]=[]
+    let observer=DictionaryEditObserver(pause:{waits.append($0);await Task.yield()})
+    observer.start(target:quick,inserted:"Coddex",observation:anchor){edits.append($0)}
+    await observer.waitForCompletion()
+    try check(edits == [DictionaryCorrection(original:"Coddex",replacement:"Codex")] && quick.reads == 4,"edit-before-first-poll-retained-with-duplicate-context")
+    try check(waits.first == 300_000_000 && waits.dropFirst().allSatisfy{$0==500_000_000},"existing-observation-timing-preserved")
+    let moved=DictionaryFieldFixture(["Coddex|Codex",nil,"Coddex|Codex"]);edits=[]
+    observer.start(target:moved,inserted:"Coddex",observation:anchor){edits.append($0)};await observer.waitForCompletion()
+    try check(edits.isEmpty && moved.reads==2,"focus-loss-stops-without-following-or-learning")
+    let outside=DictionaryFieldFixture(["Codex|Coddex"]);edits=[]
+    observer.start(target:outside,inserted:"Coddex",observation:anchor){edits.append($0)};await observer.waitForCompletion()
+    try check(edits.isEmpty && outside.reads==1,"editing-other-occurrence-stops-observation")
+    let numeric=DictionaryObservation(baseline:"123元",inserted:"123元",range:NSRange(location:0,length:4))!
+    let amounts=DictionaryFieldFixture(Array(repeating:"132元",count:4));edits=[]
+    observer.start(target:amounts,inserted:"123元",observation:numeric){edits.append($0)};await observer.waitForCompletion()
+    try check(edits.isEmpty,"numeric-correction-not-learned-even-with-confirmed-span")
+    let cancelled=DictionaryFieldFixture(Array(repeating:"Coddex|Codex",count:4));edits=[]
+    observer.start(target:cancelled,inserted:"Coddex",observation:anchor){edits.append($0)};observer.stop();await observer.waitForCompletion()
+    try check(edits.isEmpty && cancelled.reads==0,"next-capture-cancels-before-reading")
+    return passed
+}

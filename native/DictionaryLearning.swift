@@ -110,25 +110,47 @@ struct DictionaryObservation {
               baseline.range(of:inserted,range:range.upperBound..<baseline.endIndex) == nil else { return nil }
         prefix=String(baseline[..<range.lowerBound]);suffix=String(baseline[range.upperBound...])
     }
+    init?(baseline:String,inserted:String,range:NSRange) {
+        guard !inserted.isEmpty, baseline.count <= 6000,
+              EditorSnapshot.validSelection(range,in:baseline),
+              let span=Range(range,in:baseline),String(baseline[span]) == inserted else { return nil }
+        prefix=String(baseline[..<span.lowerBound]);suffix=String(baseline[span.upperBound...])
+    }
+    @MainActor static func verifiedDelivery(before:EditorSnapshot,after:EditorSnapshot,inserted:String) -> Self? {
+        guard before.verifiable,after.verifiable,let baseline=after.value,let selection=before.selection else {return nil}
+        let exact=TextDelivery.expectedValue(before:before,text:inserted) == baseline
+        let normalized=TextDelivery.verifiedEmptyLine(before:before,after:after,text:inserted)
+        guard exact || normalized else {return nil}
+        return Self(baseline:baseline,inserted:inserted,range:NSRange(location:normalized ? 0 : selection.location,length:inserted.utf16.count))
+    }
     func text(in value:String) -> String? {
         guard value.count <= 6000,value.hasPrefix(prefix),value.hasSuffix(suffix),value.count >= prefix.count+suffix.count else { return nil }
         return String(value.dropFirst(prefix.count).dropLast(suffix.count))
     }
 }
 
+@MainActor protocol DictionaryFieldReader: AnyObject {
+    // nil means focus/identity/read access changed; stop without following it.
+    func dictionaryFieldValue() -> String?
+}
+extension FocusTarget: DictionaryFieldReader {}
+
 /// Opt-in; at most 15 seconds, one original field, no keyboard interception,
 /// no persistent field contents and no network calls. Stop before next capture.
 @MainActor final class DictionaryEditObserver {
     private var task: Task<Void,Never>?
+    private let pause: (UInt64) async throws -> Void
+    init(pause: @escaping (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds:$0) }) { self.pause=pause }
+    func waitForCompletion() async { await task?.value }
     func stop() { task?.cancel(); task=nil }
-    func start(target: FocusTarget, inserted: String, receive: @escaping (DictionaryCorrection)->Void) {
+    func start(target: any DictionaryFieldReader, inserted: String, observation: DictionaryObservation, receive: @escaping (DictionaryCorrection)->Void) {
         stop()
         task=Task { @MainActor in
-            try? await Task.sleep(nanoseconds:300_000_000)
-            guard !Task.isCancelled,let baseline=target.dictionaryFieldValue(),let observation=DictionaryObservation(baseline:baseline,inserted:inserted) else { return }
+            do {try await pause(300_000_000)} catch {return}
+            guard !Task.isCancelled else { return }
             var last=inserted, stable=0
             for _ in 0..<30 {
-                try? await Task.sleep(nanoseconds:500_000_000)
+                do {try await pause(500_000_000)} catch {return}
                 guard !Task.isCancelled,let value=target.dictionaryFieldValue(),let edited=observation.text(in:value) else { return }
                 if edited == last { stable += 1 } else { stable=0; last=edited }
                 if edited != inserted,stable >= 3 {

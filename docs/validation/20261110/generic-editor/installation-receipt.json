@@ -1,0 +1,37 @@
+{
+  "installedAt": "2026-11-10T07:34:26.778843+00:00",
+  "installedApp": "/Users/muyz/Applications/ZiVoice.app",
+  "backup": "/Users/muyz/Projects/zivoice/build/generic-editor-20261110/previous/ZiVoice.app",
+  "executableSHA256": "1b89142afd46f9d4aba0d60857b0c6b68b59df55eb285a2b8150f1a68ad5020e",
+  "previousExecutableSHA256": "48996f8b11d2de85821f381142aecd9b24304ba8edec61a8095c4a44513a7c34",
+  "bundleID": "com.zivoice.desktop",
+  "shortVersion": "0.1.0",
+  "buildVersion": "1",
+  "previousShortVersion": "0.1.0",
+  "previousBuildVersion": "1",
+  "deepStrictSignature": true,
+  "dataUnchangedAtInstall": true,
+  "retainedAudioBeforeExit": 0,
+  "audioDeletedByAgent": 0,
+  "launched": true,
+  "humanAcceptance": "initial-composer-passed-other-scenarios-pending",
+  "githubPushed": false,
+  "permissions": {
+    "microphone": "authorized",
+    "accessibility": "authorized",
+    "inputMonitoring": "authorized"
+  },
+  "modelStatus": {
+    "asr": "ready-local",
+    "fullRefinement": "ready-local",
+    "level": "natural"
+  },
+  "dataUnchangedAfterLaunch": {
+    "records": true,
+    "terms": true,
+    "preferences": true
+  },
+  "recordCount": 433,
+  "temporaryAudioAfterLaunch": 0,
+  "runtimeIntegrityAfterInstall": true
+}

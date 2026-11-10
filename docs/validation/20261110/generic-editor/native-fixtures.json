@@ -1,0 +1,626 @@
+{
+  "scope": "Public isolated Chromium fixture, DOM mutation plus production native AX snapshots; not native paste or Codex human acceptance",
+  "sourceAppVersion": "future-unlisted",
+  "cases": {
+    "Generated": {
+      "before": [
+        {
+          "command": "before",
+          "emptyLineProven": false,
+          "evidence": {
+            "characters": 17,
+            "documentBoundaryAttempted": 1,
+            "documentBoundaryEndOwner": 0,
+            "documentBoundaryMarkersAvailable": 1,
+            "documentBoundaryStartOwner": 0,
+            "documentBoundaryStatus": 0,
+            "documentMarkerAvailable": 1,
+            "documentRangeAttempted": 1,
+            "documentRangeCoherent": 1,
+            "documentRangeUTF16": 17,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 1,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 17,
+            "singleLF": 0,
+            "source": 1
+          },
+          "line0Length": 17,
+          "line0Location": 0,
+          "markerCaretEnd": 0,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 0,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "0",
+          "regular1Status": 0,
+          "regular17": "0123456789ABCDEF\n",
+          "regular17Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 0,
+          "snapshotMs": 1.085166666598525,
+          "value": "0123456789ABCDEF\n",
+          "verifiable": true
+        }
+      ],
+      "after": [
+        {
+          "command": "after",
+          "completeResultVisible": true,
+          "emptyLineProven": false,
+          "emptyLineReadback": false,
+          "evidence": {
+            "characters": 4,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": false,
+          "learningAnchor": false,
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular4": "首次正文",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.27137500001117587,
+          "value": "首次正文",
+          "verifiable": true
+        },
+        {
+          "command": "after",
+          "completeResultVisible": true,
+          "emptyLineProven": false,
+          "emptyLineReadback": false,
+          "evidence": {
+            "characters": 4,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": false,
+          "learningAnchor": false,
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular4": "首次正文",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.07141666719689965,
+          "value": "首次正文",
+          "verifiable": true
+        }
+      ]
+    },
+    "Readonly": {
+      "before": [
+        {
+          "command": "before",
+          "emptyLineProven": false,
+          "evidence": {
+            "characters": 17,
+            "documentBoundaryAttempted": 1,
+            "documentBoundaryEndOwner": 0,
+            "documentBoundaryMarkersAvailable": 1,
+            "documentBoundaryStartOwner": 0,
+            "documentBoundaryStatus": 0,
+            "documentMarkerAvailable": 1,
+            "documentRangeAttempted": 1,
+            "documentRangeCoherent": 1,
+            "documentRangeUTF16": 17,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 1,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 17,
+            "singleLF": 0,
+            "source": 1
+          },
+          "line0Length": 17,
+          "line0Location": 0,
+          "markerCaretEnd": 0,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 0,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "0",
+          "regular1Status": 0,
+          "regular17": "0123456789ABCDEF\n",
+          "regular17Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 0,
+          "snapshotMs": 0.5847083330081659,
+          "value": "0123456789ABCDEF\n",
+          "verifiable": true
+        }
+      ],
+      "after": [
+        {
+          "command": "after",
+          "completeResultVisible": true,
+          "emptyLineProven": false,
+          "emptyLineReadback": false,
+          "evidence": {
+            "characters": 4,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": false,
+          "learningAnchor": false,
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular4": "首次正文",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.19312499989609933,
+          "value": "首次正文",
+          "verifiable": true
+        },
+        {
+          "command": "after",
+          "completeResultVisible": true,
+          "emptyLineProven": false,
+          "emptyLineReadback": false,
+          "evidence": {
+            "characters": 4,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": false,
+          "learningAnchor": false,
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular4": "首次正文",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.05362499996408587,
+          "value": "首次正文",
+          "verifiable": true
+        }
+      ]
+    },
+    "Draft": {
+      "before": [
+        {
+          "command": "before",
+          "emptyLineProven": false,
+          "evidence": {
+            "characters": 4,
+            "documentBoundaryAttempted": 1,
+            "documentBoundaryEndOwner": 0,
+            "documentBoundaryMarkersAvailable": 1,
+            "documentBoundaryStartOwner": 0,
+            "documentBoundaryStatus": 0,
+            "documentMarkerAvailable": 1,
+            "documentRangeAttempted": 1,
+            "documentRangeCoherent": 1,
+            "documentRangeUTF16": 4,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 1,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 0,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 0,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "原",
+          "regular1Status": 0,
+          "regular4": "原有草稿",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 0,
+          "snapshotMs": 0.4650833334380877,
+          "value": "原有草稿",
+          "verifiable": true
+        }
+      ],
+      "after": [
+        {
+          "command": "after",
+          "completeResultVisible": false,
+          "emptyLineProven": false,
+          "emptyLineReadback": false,
+          "evidence": {
+            "characters": 8,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 8,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": true,
+          "learningAnchor": true,
+          "line0Length": 8,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [],
+          "markerCaretEndOwnerIsField": false,
+          "markerCaretEndOwnerRole": "AXStaticText",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [],
+          "markerCaretStartOwnerIsField": false,
+          "markerCaretStartOwnerRole": "AXStaticText",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular8": "首次正文原有草稿",
+          "regular8Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.1784999994924874,
+          "value": "首次正文原有草稿",
+          "verifiable": true
+        }
+      ]
+    },
+    "Duplicate": {
+      "before": [
+        {
+          "command": "before",
+          "emptyLineProven": false,
+          "evidence": {
+            "characters": 8,
+            "documentBoundaryAttempted": 1,
+            "documentBoundaryEndOwner": 0,
+            "documentBoundaryMarkersAvailable": 1,
+            "documentBoundaryStartOwner": 0,
+            "documentBoundaryStatus": 0,
+            "documentMarkerAvailable": 1,
+            "documentRangeAttempted": 1,
+            "documentRangeCoherent": 1,
+            "documentRangeUTF16": 8,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 1,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 8,
+            "singleLF": 0,
+            "source": 1
+          },
+          "line0Length": 8,
+          "line0Location": 0,
+          "markerCaretEnd": 0,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 0,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular8": "首次正文原有草稿",
+          "regular8Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 0,
+          "snapshotMs": 0.4732916659122566,
+          "value": "首次正文原有草稿",
+          "verifiable": true
+        }
+      ],
+      "after": [
+        {
+          "command": "after",
+          "completeResultVisible": false,
+          "emptyLineProven": false,
+          "emptyLineReadback": false,
+          "evidence": {
+            "characters": 4,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": false,
+          "learningAnchor": false,
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular4": "首次正文",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.1777500001480803,
+          "value": "首次正文",
+          "verifiable": true
+        }
+      ]
+    },
+    "Empty": {
+      "before": [
+        {
+          "command": "before",
+          "emptyLineProven": true,
+          "evidence": {
+            "characters": 1,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 1,
+            "emptyLineRangeStatus": 1,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 1,
+            "singleLF": 1,
+            "source": 1
+          },
+          "line0Length": 1,
+          "line0Location": 0,
+          "markerCaretEnd": 0,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 0,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "\n",
+          "regular1Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 0,
+          "snapshotMs": 0.29850000009901123,
+          "value": "\n",
+          "verifiable": true
+        }
+      ],
+      "after": [
+        {
+          "command": "after",
+          "completeResultVisible": true,
+          "emptyLineProven": false,
+          "emptyLineReadback": true,
+          "evidence": {
+            "characters": 4,
+            "documentRangeAttempted": 0,
+            "documentRangeUTF16": -1,
+            "emptyLineProven": 0,
+            "emptyLineRangeStatus": 0,
+            "genericDocumentProbeEligible": 0,
+            "multilineEditor": 1,
+            "placeholderEqualsValue": 0,
+            "rawUTF16": 4,
+            "singleLF": 0,
+            "source": 1
+          },
+          "fullReadback": false,
+          "learningAnchor": true,
+          "line0Length": 4,
+          "line0Location": 0,
+          "markerCaretEnd": 4,
+          "markerCaretEndOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretEndOwnerIsField": true,
+          "markerCaretEndOwnerRole": "AXTextArea",
+          "markerCaretEndStatus": 0,
+          "markerCaretStart": 4,
+          "markerCaretStartOwnerClass": [
+            "ProseMirror"
+          ],
+          "markerCaretStartOwnerIsField": true,
+          "markerCaretStartOwnerRole": "AXTextArea",
+          "markerCaretStartStatus": 0,
+          "regular0": "",
+          "regular0Status": 0,
+          "regular1": "首",
+          "regular1Status": 0,
+          "regular4": "首次正文",
+          "regular4Status": 0,
+          "selectedText": "",
+          "selectionLength": 0,
+          "selectionLocation": 4,
+          "snapshotMs": 0.18325000019103754,
+          "value": "首次正文",
+          "verifiable": true
+        }
+      ]
+    }
+  }
+}

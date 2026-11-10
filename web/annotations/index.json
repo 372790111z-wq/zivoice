@@ -58,6 +58,11 @@
     {
       "id": "20261109-composer-proof-smooth-fill",
       "label": "ZiVoice 主聊天回读与平滑胶囊（当前版本真人验收通过）",
+      "current": false
+    },
+    {
+      "id": "20261110-generic-delivery-learning",
+      "label": "ZiVoice 通用交付与词典学习（候选，真人待验）",
       "current": true
     }
   ],

@@ -11,7 +11,6 @@ import ApplicationServices
     let role: String
     let subrole: String
     let webEditor: Bool
-    let codexEmptyParagraphContract: Bool
     let providerVersion: String?
     let providerBuild: String?
     private var pasteboard: TemporaryPasteboard?
@@ -24,41 +23,10 @@ import ApplicationServices
     init(pid: pid_t, application: String, bundleIdentifier: String?, element: AXUIElement, selectedText: String, selection: NSRange?, role: String, subrole: String, webEditor: Bool, providerVersion:String? = nil, providerBuild:String? = nil) {
         self.pid = pid; self.application = application; self.bundleIdentifier = bundleIdentifier; self.element = element; self.selectedText = selectedText; selectionAtCapture = selection; self.role = role; self.subrole = subrole; self.webEditor = webEditor
         self.providerVersion=providerVersion;self.providerBuild=providerBuild
-        codexEmptyParagraphContract = Self.supportsCodexEmptyParagraph(bundleIdentifier:bundleIdentifier,version:providerVersion,build:providerBuild)
     }
-    static func supportsCodexEmptyParagraph(bundleIdentifier:String?,version:String?,build:String?) -> Bool {
-        // Each exact pair was audited against the installed, integrity-checked
-        // editor asset: the decoration is emitted only for one empty text block.
-        // This enables structural proof, never infers emptiness from a version.
-        guard bundleIdentifier == "com.openai.codex",let version,let build else { return false }
-        return ["26.1027.61615/24141","26.1103.41825/25679"].contains(version+"/"+build)
-    }
-    static func supportsCodexComposerPlaceholder(bundleIdentifier:String?,version:String?,build:String?) -> Bool {
-        // Audited main-composer plugin, distinct from the generic markdown editor.
-        bundleIdentifier == "com.openai.codex" && version == "26.1103.41825" && build == "25679"
-    }
-    static func emptyParagraphMarker(classes:[String]?,allowComposer:Bool = false) -> String? {
-        guard let classes else {return nil}
-        let legacy=classes.contains("prosemirror-placeholder")
-        let composer=classes.contains("placeholder")
-        guard !(legacy && composer) else {return nil}
-        if legacy {return "prosemirror-placeholder"}
-        return allowComposer && composer ? "placeholder" : nil
-    }
-    // Diagnostic codes are stable and contain no field text. Missing API
-    // results remain distinct from a supported attribute with another value.
-    static func emptyParagraphStructureFailure(classes:[String]?,childCount:Int?,paragraphClasses:[String]?,fieldNames:[String]?,allowComposer:Bool = false) -> Int {
-        guard let classes else {return 1}
-        guard classes.contains("ProseMirror") else {return 2}
-        guard let childCount else {return 3}
-        guard childCount == 1 else {return 4}
-        guard let paragraphClasses else {return 5}
-        guard emptyParagraphMarker(classes:paragraphClasses,allowComposer:allowComposer) != nil else {return 6}
-        guard let fieldNames else {return 7}
-        guard fieldNames.contains("AXEditableAncestor") else {return 8}
-        guard fieldNames.contains("AXHighestEditableAncestor") else {return 9}
-        return 0
-    }
+    // Provider identity/version is diagnostic metadata only. Empty documents
+    // require independently owned AX ranges. CSS class/anonymous subtree shape
+    // cannot distinguish generated placeholders from readonly document content.
     private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element,name as CFString,&value) == .success else { return nil }; return value
@@ -141,16 +109,16 @@ import ApplicationServices
     // Standard editing events also work for native custom editors whose AX
     // setter accepts a value without updating the application's editing state.
     var prefersPaste: Bool { true }
-    var canTypeDirect: Bool { bundleIdentifier == "com.openai.codex" && role == "AXTextArea" && TextDelivery.allowsEditing(role:role,subrole:subrole) }
+    var canTypeDirect: Bool { TextDelivery.allowsDirectInput(role:role,subrole:subrole) && CGPreflightPostEventAccess() }
     // CLI-only, consumed by one physical user-triggered eligible input.
     private static var directInputDiagnosticPending = CommandLine.arguments.contains("--diagnose-direct-input-once")
     // Opt-in, one eligible original-field snapshot only. Counts and AX status
     // codes are diagnostics, never evidence that an editing document is empty.
     private static var fieldLinesDiagnosticPending = CommandLine.arguments.contains("--diagnose-field-lines-once")
-    static func shouldProbeDocument(role: String, webEditor: Bool, bundleIdentifier: String?, selection: NSRange?, value: String?) -> Bool {
-        // Codex can expose its editable area outside an AXWebArea. Apply the
-        // same independent proof to that exact field, never to its ancestors.
-        guard role == "AXTextArea", webEditor || bundleIdentifier == "com.openai.codex",
+    static func shouldProbeDocument(role: String, selection: NSRange?, value: String?) -> Bool {
+        // Custom editors may expose their text area outside an AXWebArea.
+        // Probe the exact editable field, never app identity or ancestors.
+        guard role == "AXTextArea",
               selection == NSRange(location: 0, length: 0), let value else { return false }
         return value.utf16.count > 1 && value.utf16.count <= 1_048_576
     }
@@ -170,11 +138,11 @@ import ApplicationServices
             return Int(double)
         }
         func resolved(_ value:String?,_ selection:NSRange?,_ characters:Int?,_ placeholder:String?) -> EditorSnapshot {
-            let probe = Self.shouldProbeDocument(role:role, webEditor:webEditor, bundleIdentifier:bundleIdentifier, selection:selection, value:value)
+            let probe = Self.shouldProbeDocument(role:role, selection:selection, value:value)
             documentRangeEvidence = [:]
             var result = EditorSnapshot.resolve(value:value,selection:selection,characters:characters,placeholder:placeholder,multilineEditor:role == "AXTextArea",documentText:probe ? editorDocumentText(value:value,characters:characters) : nil,readRange:parameterizedText)
             result.evidence["documentRangeAttempted"] = probe ? 1 : 0
-            result.evidence["codexEmptyParagraphContractSupported"] = codexEmptyParagraphContract ? 1 : 0
+            result.evidence["genericDocumentProbeEligible"] = probe ? 1 : 0
             for (key,value) in documentRangeEvidence { result.evidence[key] = value }
             return result
         }
@@ -265,114 +233,9 @@ import ApplicationServices
         let document = readDocument(markerRange)
         if let document, document.length == document.text.utf16.count,
            document.text.isEmpty || document.text == "\n" { return document }
-        // AXStartTextMarker/AXEndTextMarker may describe the entire web page.
-        // Use the audited editor's explicit empty-paragraph contract and the
-        // complete original-field range, with one noneditable display leaf.
-        // A real draft, readonly chip before the caret, missing provider APIs,
-        // cross-field marker or nonempty suffix is never normalized away.
-        if codexEmptyParagraphContract, let markerRange, let document, document.text == value, document.length == characters {
-            documentRangeEvidence["displayPrefixProbeStep"]=1
-            func boundedAttribute(_ node:AXUIElement,_ name:String,evidenceKey:String? = nil) -> CFTypeRef? {
-                guard prepareQuery() else { if let evidenceKey { documentRangeEvidence[evidenceKey+"Status"] = -1 }; return nil }
-                let remaining = deadline-ProcessInfo.processInfo.systemUptime
-                AXUIElementSetMessagingTimeout(node,Float(max(0.001,min(0.015,remaining))))
-                defer { if !CFEqual(node,element) { AXUIElementSetMessagingTimeout(node,0.25) } }
-                var raw:CFTypeRef?
-                let status=AXUIElementCopyAttributeValue(node,name as CFString,&raw)
-                if let evidenceKey { documentRangeEvidence[evidenceKey+"Status"]=Int(status.rawValue) }
-                return status == .success ? raw : nil
-            }
-            func names(_ node:AXUIElement,evidenceKey:String? = nil) -> [String]? {
-                guard prepareQuery() else { if let evidenceKey { documentRangeEvidence[evidenceKey+"Status"] = -1 }; return nil }
-                let remaining=deadline-ProcessInfo.processInfo.systemUptime
-                AXUIElementSetMessagingTimeout(node,Float(max(0.001,min(0.015,remaining))))
-                defer {if !CFEqual(node,element) {AXUIElementSetMessagingTimeout(node,0.25)}}
-                var raw:CFArray?
-                let status=AXUIElementCopyAttributeNames(node,&raw)
-                if let evidenceKey { documentRangeEvidence[evidenceKey+"Status"]=Int(status.rawValue) }
-                return status == .success ? raw as? [String] : nil
-            }
-            var containedNodes=[element]
-            func contained(_ node:AXUIElement) -> Bool {
-                var current = node
-                var chain:[AXUIElement]=[]
-                for _ in 0..<8 {
-                    if containedNodes.contains(where:{CFEqual($0,current)}) {containedNodes+=chain;return true}
-                    chain.append(current)
-                    guard let raw=boundedAttribute(current,kAXParentAttribute),CFGetTypeID(raw)==AXUIElementGetTypeID() else { return false }
-                    let parent=unsafeBitCast(raw,to:AXUIElement.self)
-                    if CFEqual(parent,current) { return false };current=parent
-                }
-                return false
-            }
-            func ownedRange(_ range:CFTypeRef) -> Bool {
-                guard CFGetTypeID(range)==AXTextMarkerRangeGetTypeID() else {return false}
-                let typed=unsafeBitCast(range,to:AXTextMarkerRange.self)
-                for marker in [AXTextMarkerRangeCopyStartMarker(typed),AXTextMarkerRangeCopyEndMarker(typed)] {
-                    guard let raw=query("AXUIElementForTextMarker",marker),CFGetTypeID(raw)==AXUIElementGetTypeID(),contained(unsafeBitCast(raw,to:AXUIElement.self)) else {return false}
-                }
-                return true
-            }
-            func prefixDocument() -> EditorSnapshot.DocumentText? {
-                let classes=boundedAttribute(element,"AXDOMClassList",evidenceKey:"displayFieldClasses") as? [String]
-                let paragraphs=boundedAttribute(element,kAXChildrenAttribute,evidenceKey:"displayFieldChildren") as? [AXUIElement]
-                let paragraphClasses=paragraphs?.count == 1 ? boundedAttribute(paragraphs![0],"AXDOMClassList",evidenceKey:"displayParagraphClasses") as? [String] : nil
-                let fieldNames=names(element,evidenceKey:"displayFieldAttributeNames")
-                let allowComposer=Self.supportsCodexComposerPlaceholder(bundleIdentifier:bundleIdentifier,version:providerVersion,build:providerBuild)
-                let paragraphMarker=Self.emptyParagraphMarker(classes:paragraphClasses,allowComposer:allowComposer)
-                documentRangeEvidence["displayComposerContractSupported"]=allowComposer ? 1 : 0
-                documentRangeEvidence["displayParagraphIsComposerPlaceholder"]=paragraphClasses.map {$0.contains("placeholder") ? 1 : 0} ?? -1
-                documentRangeEvidence["displayParagraphContractKind"]=paragraphMarker == "placeholder" ? 2 : paragraphMarker == "prosemirror-placeholder" ? 1 : 0
-                documentRangeEvidence["displayFieldClassesParsed"]=classes == nil ? 0 : 1
-                documentRangeEvidence["displayFieldIsProseMirror"]=classes.map {$0.contains("ProseMirror") ? 1 : 0} ?? -1
-                documentRangeEvidence["displayFieldChildCount"]=paragraphs?.count ?? -1
-                documentRangeEvidence["displayParagraphIsPlaceholder"]=paragraphClasses.map {$0.contains("prosemirror-placeholder") ? 1 : 0} ?? -1
-                documentRangeEvidence["displayFieldHasEditableAncestor"]=fieldNames.map {$0.contains("AXEditableAncestor") ? 1 : 0} ?? -1
-                documentRangeEvidence["displayFieldHasHighestEditableAncestor"]=fieldNames.map {$0.contains("AXHighestEditableAncestor") ? 1 : 0} ?? -1
-                let failure=Self.emptyParagraphStructureFailure(classes:classes,childCount:paragraphs?.count,paragraphClasses:paragraphClasses,fieldNames:fieldNames,allowComposer:allowComposer)
-                documentRangeEvidence["displayStructureFailure"]=failure
-                guard failure == 0,let paragraphs,let paragraphMarker,!document.text.isEmpty else {return nil}
-                documentRangeEvidence["displayPrefixProbeStep"]=2
-                guard ownedRange(markerRange) else {return nil}
-                documentRangeEvidence["displayPrefixProbeStep"]=3
-                // In the audited editor the marker is a document-state
-                // declaration: one empty text block, not arbitrary readonly
-                // text. Account for its sole blank paragraph separately.
-                let tail=EditorSnapshot.DocumentText(text:document.text.hasSuffix("\n") ? "\n" : "",length:document.text.hasSuffix("\n") ? 1 : 0)
-                let prefix=EditorSnapshot.DocumentText(text:tail.length==1 ? String(document.text.dropLast()) : document.text,length:document.length-tail.length)
-                guard prefix.length>0 else {return nil}
-                documentRangeEvidence["codexEmptyParagraphContract"]=1
-                documentRangeEvidence["displayPrefixUTF16"]=prefix.length
-                var pending=[element],seen:[AXUIElement]=[],matched=false
-                while !pending.isEmpty && seen.count<16 && !matched {
-                    let node=pending.removeFirst()
-                    if seen.contains(where:{CFEqual($0,node)}) {continue};seen.append(node)
-                    guard contained(node) else {return nil}
-                    if boundedAttribute(node,kAXRoleAttribute) as? String == "AXStaticText",
-                       boundedAttribute(node,kAXValueAttribute) as? String == prefix.text,
-                       let leafNames=names(node),!leafNames.contains("AXEditableAncestor"),!leafNames.contains("AXHighestEditableAncestor"),
-                       let leafRange=query("AXTextMarkerRangeForUIElement",node),ownedRange(leafRange),let leaf=readDocument(leafRange),
-                       leaf.text==prefix.text,leaf.length==prefix.length {
-                        matched=true;break
-                    }
-                    if let children=boundedAttribute(node,kAXChildrenAttribute) as? [AXUIElement] {pending+=children}
-                }
-                guard matched else {return nil}
-                documentRangeEvidence["displayPrefixProbeStep"]=4
-                guard boundedAttribute(element,kAXValueAttribute) as? String == value,
-                      Self.emptyParagraphMarker(classes:boundedAttribute(paragraphs[0],"AXDOMClassList") as? [String],allowComposer:allowComposer)==paragraphMarker,
-                      let selectionRaw=boundedAttribute(element,kAXSelectedTextRangeAttribute),CFGetTypeID(selectionRaw)==AXValueGetTypeID() else {return nil}
-                var selection=CFRange()
-                guard AXValueGetValue(unsafeBitCast(selectionRaw,to:AXValue.self),.cfRange,&selection),selection.location==0,selection.length==0 else {return nil}
-                documentRangeEvidence["displayPrefixProbeStep"]=5
-                return EditorSnapshot.DocumentText.afterDisplayPrefix(full:document,prefix:prefix,tail:tail,selection:NSRange(location:0,length:0),owned:true,noneditableLeafMatches:matched,emptyContract:codexEmptyParagraphContract)
-            }
-            if let canonical=prefixDocument() {
-                documentRangeEvidence["displayPrefixProven"]=1
-                return canonical
-            }
-            documentRangeEvidence["displayPrefixProven"]=0
-        }
+        // Never strip a noneditable prefix from class names or subtree shape:
+        // readonly chips can expose exactly the same AX representation. Only
+        // independently owned empty editing boundaries can supersede AXValue.
         documentRangeEvidence["documentBoundaryAttempted"] = 1
         guard prepareQuery() else { return document }
         var rawBounds:CFArray?
