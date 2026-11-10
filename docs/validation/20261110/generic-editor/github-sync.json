@@ -1,0 +1,10 @@
+{
+  "verifiedAt": "2026-11-10T08:20:29.993227+00:00",
+  "repository": "https://github.com/372790111z-wq/zivoice",
+  "branch": "codex/stage-feedback-readback",
+  "codeAndEvidenceCommit": "405efaffed65f5b21de9639ca9e83e8c60054682",
+  "remoteReadbackMatches": true,
+  "mainMerged": false,
+  "dmgUpdated": false,
+  "scope": "29 reviewed source/specification/annotation/validation/handoff files; no recordings, weights or app bundles"
+}

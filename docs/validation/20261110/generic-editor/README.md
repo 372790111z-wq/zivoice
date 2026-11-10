@@ -1,3 +1,5 @@
+> GitHub同步：代码、规格、标注、710项检查及真人证据已推送到 `codex/stage-feedback-readback`，提交 `405efaf` 已经独立远端回读一致。见 [github-sync.json](github-sync.json)。main未合并、DMG未更新；以下“未推送”为此前阶段状态。
+
 ## 本轮真人验收更新
 
 用户确认自动输入、无异常提示、体验正常。新版 1b89142 的三条初始13字提示输入框记录均为 displayed：同一字段连续两次完整显示结果，未升级成严格原文保全，未触发词典学习。停止录音至完成分别1679/958/861ms；ASR740/451/364ms；完整自然整理564/143/137ms；交付135/130/129ms。成功音频均未保留。见 [human-acceptance.json](human-acceptance.json)。

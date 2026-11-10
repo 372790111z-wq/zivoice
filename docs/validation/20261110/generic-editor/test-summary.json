@@ -13,8 +13,9 @@
   "runtimeIntegrity": true,
   "localSilenceAndFullRefinement": true,
   "cloudRequests": false,
-  "githubPushed": false,
+  "githubPushed": true,
   "signedFullCandidateSelfTests": true,
   "installationGate": "authorized-after-recording-completed",
-  "humanEvidence": "human-acceptance.json"
+  "humanEvidence": "human-acceptance.json",
+  "githubSyncReceipt": "github-sync.json"
 }

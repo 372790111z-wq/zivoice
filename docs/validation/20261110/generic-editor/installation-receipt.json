@@ -15,7 +15,7 @@
   "audioDeletedByAgent": 0,
   "launched": true,
   "humanAcceptance": "initial-composer-passed-other-scenarios-pending",
-  "githubPushed": false,
+  "githubPushed": true,
   "permissions": {
     "microphone": "authorized",
     "accessibility": "authorized",
@@ -33,5 +33,6 @@
   },
   "recordCount": 433,
   "temporaryAudioAfterLaunch": 0,
-  "runtimeIntegrityAfterInstall": true
+  "runtimeIntegrityAfterInstall": true,
+  "githubSyncReceipt": "github-sync.json"
 }
