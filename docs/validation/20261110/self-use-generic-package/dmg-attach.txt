@@ -1,5 +1,5 @@
 预计CRC32 $562C6C81
-/dev/disk6          	GUID_partition_scheme          	
-/dev/disk6s1        	Apple_APFS                     	
-/dev/disk7          	EF57347C-0000-11AA-AA11-0030654	
+/dev/disk6          	GUID_partition_scheme
+/dev/disk6s1        	Apple_APFS
+/dev/disk7          	EF57347C-0000-11AA-AA11-0030654
 /dev/disk7s1        	41504653-0000-11AA-AA11-0030654	/Users/muyz/Projects/zivoice/build/self-use-generic-20261110/mounted

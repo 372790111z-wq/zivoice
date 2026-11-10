@@ -14,3 +14,7 @@
 真人输入/音乐反馈继承同一未修改应用的[本轮证据](../generic-editor/human-acceptance.json)，不能推出所有编辑器或新设备通过；严格输入/完整结果显示/学习资格仍分开。自动学习真人改词、整机重启Fn、M4/16GB和M6/32GB现场验收仍待完成。
 
 发布地址：[GitHub自用预发行](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261110-generic-input)。附件发布状态以remote-release-readback.json为准；本目录package-report记录本机打包事实。
+
+## 发布回读
+
+已发布私有自用预发行 `self-use-20261110-generic-input`，tag指向 `71af695b1099db77977a4873b679c32d70767cbd`。三个附件均uploaded，GitHub返回的大小和SHA256与本机逐一一致；校验文本和SOURCE-VERIFICATION已实际下载逐字核对。旧11月1日Release保留。见[remote-release-readback.json](remote-release-readback.json)。

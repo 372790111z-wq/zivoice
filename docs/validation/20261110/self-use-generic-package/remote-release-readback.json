@@ -1,0 +1,36 @@
+{
+  "verifiedAt": "2026-11-10T08:31:20.193746+00:00",
+  "releaseURL": "https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261110-generic-input",
+  "tag": "self-use-20261110-generic-input",
+  "tagCommit": "71af695b1099db77977a4873b679c32d70767cbd",
+  "draft": false,
+  "prerelease": true,
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 110,
+      "digest": "sha256:e73c1e84af03e6bc786a69fb33a22876eff9c3b491a1a39fa9ba0b55da444366",
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261110-generic-input/SHA256SUMS.txt"
+    },
+    {
+      "name": "SOURCE-VERIFICATION.json",
+      "size": 993,
+      "digest": "sha256:609d19119448c4d7bff77d3f9dc5d3babec02b602517b0da8a56a710cb5a80aa",
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261110-generic-input/SOURCE-VERIFICATION.json"
+    },
+    {
+      "name": "ZiVoice-self-use-20261110-arm64-macOS27.dmg",
+      "size": 181943964,
+      "digest": "sha256:f62d5a33c889e4b6838a63bbed1017fb0bf522c6c9dbb5a01958dde2f27b4740",
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261110-generic-input/ZiVoice-self-use-20261110-arm64-macOS27.dmg"
+    }
+  ],
+  "allRemoteSizesAndSHA256Match": true,
+  "smallAssetsDownloadedAndCompared": true,
+  "mainContainsFeatureCommit": "405efaffed65f5b21de9639ca9e83e8c60054682",
+  "sourceCommit": "6da991f91d29e2e95585fdecdb7b823e865ca49e",
+  "previousReleasePreserved": true
+}
