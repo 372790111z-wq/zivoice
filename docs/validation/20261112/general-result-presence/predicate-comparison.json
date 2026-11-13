@@ -1,0 +1,29 @@
+{
+  "rows" : [
+    {
+      "beforeUTF16" : 27,
+      "iterations" : 1000,
+      "maxMs" : 0.049374997615814209,
+      "p95Ms" : 0.00220834044739604,
+      "priorMaxMs" : 0.055458338465541601,
+      "priorP95Ms" : 0.0018749997252598405
+    },
+    {
+      "beforeUTF16" : 12000,
+      "iterations" : 1000,
+      "maxMs" : 0.79212499258574098,
+      "p95Ms" : 0.37170833093114197,
+      "priorMaxMs" : 0.88741666695568711,
+      "priorP95Ms" : 0.34254166530445218
+    },
+    {
+      "beforeUTF16" : 1048576,
+      "iterations" : 50,
+      "maxMs" : 63.43908334383741,
+      "p95Ms" : 30.204208334907889,
+      "priorMaxMs" : 53.035583332530223,
+      "priorP95Ms" : 28.337833340629004
+    }
+  ],
+  "scope" : "Presence predicate only; not speech, model, AX, native delivery or end-to-end latency"
+}

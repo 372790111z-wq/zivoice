@@ -1,0 +1,12 @@
+{
+  "changedSinceInstalled": [
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "allManifestSourcesMatchCheckout": true,
+  "unsignedHelperCodeMatches": true,
+  "preservedOriginalSignedFullRuntime": true,
+  "otherBasePayloadUnchanged": true,
+  "asrRefinementAudioUnchanged": true,
+  "thinkingFnAndClipboardUnchanged": true
+}

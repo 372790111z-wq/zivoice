@@ -83,6 +83,55 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     let richResult = try await TextDelivery.deliver("富文本输入",replacingSelection:false,to:rich)
     try check(richResult.status == "inserted" && richResult.method == "native_paste" && rich.axCalls == 0 && rich.pasteCalls == 1 && rich.restoreCalls == 1,"web-editor-uses-one-standard-paste-with-readback-and-cleanup")
     try check(rich.capabilityReads == 1,"delivery-queries-edit-capabilities-once-before-preparation-instead-of-repeated-ax-roundtrips")
+    // This fixture reproduces a real Chromium discrepancy: AXValue contains
+    // a paragraph separator which the native selection offset does not count.
+    // Post-edit values are independent constants, not produced by expectedValue.
+    let draft="📎公开附件\u{feff}\n原有金额123.45元，不要转账。"
+    let added="明天下午四点。"
+    func richSnapshot(_ value:String,_ location:Int,_ length:Int=0) -> EditorSnapshot {
+        EditorSnapshot(value:value,selection:NSRange(location:location,length:length),evidence:["characters":value.utf16.count])
+    }
+    let richBefore=richSnapshot(draft,draft.utf16.count-1)
+    let richAfter=richSnapshot(draft+added,draft.utf16.count-1+added.utf16.count)
+    let projected=FixtureEditor();projected.prefersPaste=true;projected.state=richBefore;projected.selectionAtCapture=richBefore.selection;projected.pasteResult=richAfter
+    let projectedResult=try await TextDelivery.deliver(added,replacingSelection:false,to:projected)
+    try check(projectedResult.status == "inserted" && projected.pasteCalls == 1 && projectedResult.reason == "readback_full_insertion_delta","rich-full-delta-confirms-one-insertion-with-independent-paragraph-coordinates")
+    try check(projectedResult.learningObservation?.text(in:draft+"明天下午五点。") == "明天下午五点。" && projectedResult.learningObservation?.text(in:draft.replacingOccurrences(of:"123.45",with:"132.45")+added) == nil,"rich-full-delta-learning-tracks-only-proven-insertion-and-preserves-earlier-facts")
+    for (name,value,caret) in [
+        ("lost-draft",added,richAfter.selection!.location),
+        ("changed-negation",draft.replacingOccurrences(of:"不要",with:"需要")+added,richAfter.selection!.location),
+        ("normalized-newline",draft.replacingOccurrences(of:"\n",with:"")+added,richAfter.selection!.location),
+        ("duplicated-result",draft+added+added,richAfter.selection!.location),
+        ("unmoved-caret",draft+added,richBefore.selection!.location),
+        ("unrelated-change",draft+"另一个结果。",richAfter.selection!.location)
+    ] {
+        let after=richSnapshot(value,caret)
+        try check(TextDelivery.uniqueInsertionRange(before:richBefore,after:after,text:added) == nil,"rich-full-delta-rejects-"+name)
+    }
+    var unknownCount=richAfter;unknownCount.evidence=[:]
+    var changedCount=richAfter;changedCount.evidence["characters"]=0
+    var unknownValue=richAfter;unknownValue.verifiable=false
+    for (name,after) in [("unknown-count",unknownCount),("inconsistent-count",changedCount),("unverifiable-snapshot",unknownValue)] {
+        try check(TextDelivery.uniqueInsertionRange(before:richBefore,after:after,text:added) == nil,"rich-full-delta-rejects-"+name)
+    }
+    let selected=richSnapshot(draft,2,1)
+    try check(TextDelivery.uniqueInsertionRange(before:selected,after:richAfter,text:added) == nil,"rich-full-delta-does-not-reinterpret-selection-replacements")
+    let duplicateBefore=richSnapshot("AAAA",1),duplicateAfter=richSnapshot("AAAAA",2)
+    try check(TextDelivery.uniqueInsertionRange(before:duplicateBefore,after:duplicateAfter,text:"A") == nil,"rich-full-delta-rejects-multiple-indistinguishable-insertion-spans")
+    let middleBefore=richSnapshot("附件\n甲|尾部",2),middleAfter=richSnapshot("附件\n甲|新增尾部",4)
+    try check(TextDelivery.uniqueInsertionRange(before:middleBefore,after:middleAfter,text:"新增") == NSRange(location:5,length:0),"rich-full-delta-proves-middle-insertion-without-assuming-end-caret")
+    let existingBefore=richSnapshot("新增|附件\n正文",5),existingAfter=richSnapshot("新增|附件\n正文新增",7)
+    try check(TextDelivery.uniqueInsertionRange(before:existingBefore,after:existingAfter,text:"新增") == NSRange(location:existingBefore.value!.utf16.count,length:0),"rich-full-delta-distinguishes-preexisting-text-from-unique-new-span")
+    let huge=String(repeating:"字",count:12001)
+    try check(TextDelivery.uniqueInsertionRange(before:richSnapshot(huge,2),after:richSnapshot(huge+"新增",4),text:"新增") == nil,"rich-full-delta-bounds-verification-work")
+    let loss=FixtureEditor();loss.prefersPaste=true;loss.state=richBefore;loss.selectionAtCapture=richBefore.selection;loss.pasteResult=richSnapshot(added,richAfter.selection!.location)
+    let lossResult=try await TextDelivery.deliver(added,replacingSelection:false,to:loss)
+    try check(lossResult.status == "unconfirmed" && lossResult.learningObservation == nil && loss.pasteCalls == 1,"rich-full-delta-lost-draft-is-never-confirmed-learned-or-repasted")
+    let encoded=String(decoding:try JSONEncoder().encode(projectedResult),as:UTF8.self)
+    try check(!encoded.contains(draft) && !encoded.contains(added),"rich-full-delta-keeps-draft-and-learning-anchor-out-of-history")
+    let rangeOnly=FixtureEditor();rangeOnly.prefersPaste=true;rangeOnly.state=EditorSnapshot(value:nil,selection:NSRange(location:0,length:0));rangeOnly.pasteResult=EditorSnapshot(value:"仅范围",selection:NSRange(location:3,length:0))
+    let rangeOnlyResult=try await TextDelivery.deliver("仅范围",replacingSelection:false,to:rangeOnly)
+    try check(rangeOnlyResult.status == "inserted" && rangeOnlyResult.reason == "readback_matched" && rangeOnlyResult.learningObservation == nil,"range-only-proof-is-not-mislabeled-as-full-insertion-delta-or-learned")
     var rangeReads = 0
     let ordinarySnapshot = EditorSnapshot.resolve(value:"正文",selection:NSRange(location:2,length:0),characters:2,placeholder:"提示",readRange:{ _ in rangeReads += 1; return nil })
     try check(ordinarySnapshot.verifiable && ordinarySnapshot.value == "正文" && rangeReads == 0,"consistent-ax-value-does-not-add-an-extra-range-query")
@@ -99,9 +148,9 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     }
     let uncountedLine = EditorSnapshot.resolve(value:"\n",selection:NSRange(location:0,length:0),characters:nil,placeholder:nil,multilineEditor:true,readRange:{ _ in "\n" })
     try check(!uncountedLine.emptyLineProven,"missing-character-count-cannot-prove-an-empty-multiline-line")
-    for selection in [NSRange(location:1,length:0),NSRange(location:0,length:1)] {
+    for selection in [NSRange(location:2,length:0),NSRange(location:0,length:1)] {
         let s = EditorSnapshot.resolve(value:"\n",selection:selection,characters:1,placeholder:nil,multilineEditor:true,readRange:{ _ in lineRangeReads += 1; return "\n" })
-        try check(!s.emptyLineProven && lineRangeReads == 1,"empty-line-proof-requires-unselected-caret-at-zero-"+String(selection.location)+"-"+String(selection.length))
+        try check(!s.emptyLineProven && lineRangeReads == 1,"empty-line-proof-requires-unselected-caret-within-paragraph-"+String(selection.location)+"-"+String(selection.length))
     }
     for (name,body) in [("space"," "),("tab","\t"),("zero-width","\u{200B}"),("object","\u{FFFC}"),("carriage-return","\r"),("double-line","\n\n"),("real-draft","\n正文")] {
         let s = EditorSnapshot.resolve(value:body,selection:NSRange(location:0,length:0),characters:body.utf16.count,placeholder:nil,multilineEditor:true,readRange:{ _ in lineRangeReads += 1; return body })
@@ -124,6 +173,41 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     let firstDirectLine = lineEditor(); firstDirectLine.canTypeDirect = true; firstDirectLine.pasteFailure = "clipboard_read_unavailable"; firstDirectLine.directSnapshot = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
     let firstDirectResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:firstDirectLine)
     try check(firstDirectResult.status == "inserted" && firstDirectResult.reason == "readback_empty_line_normalized" && firstDirectResult.readback?["before_emptyLineProven"] == 1 && firstDirectLine.directCalls == 1 && firstDirectLine.axCalls == 0 && firstDirectLine.postAttemptReads == 2,"direct-first-input-uses-same-independent-empty-line-and-exact-full-document-proof")
+    let endLine = lineEditor(); endLine.state.selection = NSRange(location:1,length:0)
+    endLine.selectionAtCapture = endLine.state.selection
+    endLine.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
+    let endLineResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:endLine)
+    try check(endLineResult.status == "inserted" && endLineResult.reason == "readback_empty_line_normalized" && endLine.pasteCalls == 1 && endLine.postAttemptReads == 1,"empty-paragraph-end-is-proven-with-one-insertion-and-full-readback")
+    try check(endLineResult.learningObservation?.prefix == "" && endLineResult.learningObservation?.suffix == "","consumed-empty-paragraph-end-learning-anchors-at-actual-zero-not-native-one")
+    let keptEnd = lineEditor(); keptEnd.state.selection = NSRange(location:1,length:0)
+    keptEnd.selectionAtCapture = keptEnd.state.selection
+    keptEnd.pasteResult = EditorSnapshot(value:"\n首次正文",selection:NSRange(location:5,length:0))
+    let keptEndResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:keptEnd)
+    try check(keptEndResult.status == "inserted" && keptEndResult.reason == "readback_matched" && keptEndResult.learningObservation?.prefix == "\n" && keptEndResult.learningObservation?.suffix == "","preserved-empty-paragraph-end-keeps-newline-and-learning-offset")
+    let endDisplay = String(repeating:"P",count:27)
+    let provedEnd = EditorSnapshot.resolve(value:endDisplay,selection:NSRange(location:1,length:0),characters:27,placeholder:nil,multilineEditor:true,documentText:.init(text:"\n",length:1),readRange:{ _ in nil })
+    try check(provedEnd.value == "\n" && provedEnd.selection == NSRange(location:1,length:0) && provedEnd.emptyLineProven && provedEnd.evidence["canonicalCharacters"] == 1,"independent-one-lf-document-overrides-display-without-rewriting-native-caret")
+    let provenEndEditor = FixtureEditor(); provenEndEditor.prefersPaste = true; provenEndEditor.state = provedEnd
+    provenEndEditor.selectionAtCapture = provedEnd.selection
+    provenEndEditor.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0),evidence:["characters":4])
+    let provenEndResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:provenEndEditor)
+    try check(provenEndResult.status == "inserted" && provenEndResult.learningObservation?.prefix == "" && provenEndResult.learningObservation?.suffix == "" && provenEndEditor.pasteCalls == 1,"display-placeholder-plus-owned-blank-paragraph-end-confirms-only-exact-full-result")
+    for (name,document) in [("unavailable",nil as EditorSnapshot.DocumentText?),("empty-out-of-bounds",.init(text:"",length:0)),("nonempty",.init(text:"x",length:1)),("incoherent",.init(text:"\n",length:2)),("two-lines",.init(text:"\n\n",length:2))] {
+        let s = EditorSnapshot.resolve(value:endDisplay,selection:NSRange(location:1,length:0),characters:27,placeholder:nil,multilineEditor:true,documentText:document,readRange:{ _ in "\n" })
+        try check(!s.emptyLineProven && s.value == endDisplay,"paragraph-end-never-infers-blank-from-"+name)
+        let e = FixtureEditor(); e.prefersPaste = true; e.state = s; e.pasteResult = provenEndEditor.pasteResult
+        e.selectionAtCapture = s.selection
+        let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
+        let expectedStatus = name == "unavailable" ? "displayed" : "unconfirmed"
+        try check(r.status == expectedStatus && r.learningObservation == nil && e.pasteCalls == 1,"unproven-paragraph-end-never-strictly-confirms-learns-or-repeats-"+name)
+    }
+    for (name,value,caret) in [("partial","首次",2),("extra","首次正文多",5),("wrong-caret","首次正文",1)] {
+        let e = lineEditor(); e.state.selection = NSRange(location:1,length:0)
+        e.selectionAtCapture = e.state.selection
+        e.pasteResult = EditorSnapshot(value:value,selection:NSRange(location:caret,length:0))
+        let r = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:e)
+        try check(r.status == "unconfirmed" && r.learningObservation == nil && e.pasteCalls == 1,"paragraph-end-rejects-"+name+"-post-edit-evidence")
+    }
     for (name,body,proof,after,caret) in [("unknown-placeholder","十三字原有内容不可丢弃",false,"首次正文",4),("unproven-line","\n",false,"首次正文",4),("partial","\n",true,"首次",2),("caret-mismatch","\n",true,"首次正文",0),("draft","\n正文",true,"首次正文",4)] {
         let e = lineEditor(body); e.canTypeDirect = true; e.pasteFailure = "clipboard_unreadable_format"; e.directSnapshot = EditorSnapshot(value:after,selection:NSRange(location:caret,length:0))
         if !proof { e.snapshotTransform = nil }
@@ -198,11 +282,14 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     }
     let visibleText="本次结果🙂"
     let visibleSnapshot=EditorSnapshot(value:visibleText,selection:NSRange(location:visibleText.utf16.count,length:0),evidence:["characters":visibleText.utf16.count])
-    for prior in ["任意提示文字\n","真实只读内容"] {
-        let e=FixtureEditor();e.prefersPaste=true;e.state=EditorSnapshot(value:prior,selection:NSRange(location:0,length:0));e.pasteResult=visibleSnapshot
+    for prior in ["任意提示文字\n","真实只读内容","🙂提示"] {
+      for position in [0,1,prior.utf16.count] where EditorSnapshot.validSelection(NSRange(location:position,length:0),in:prior) {
+        let e=FixtureEditor();e.prefersPaste=true;e.state=EditorSnapshot(value:prior,selection:NSRange(location:position,length:0));e.selectionAtCapture=e.state.selection;e.pasteResult=visibleSnapshot
         let r=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:e)
-        try check(r.status == "displayed" && r.reason == "complete_result_visible_original_change_unverified" && r.readback?["completeResultStableReads"] == 2 && e.postAttemptReads==2 && e.pasteCalls==1 && e.axCalls==0 && e.restoreConfirmed==false,"visible-result-is-presence-only-not-draft-preservation-"+String(prior.count))
-        try check(r.learningObservation == nil && r.learningEvidence == "presence_only_not_learnable","presence-only-never-learns-"+String(prior.count))
+        let label=String(prior.utf16.count)+"-caret-"+String(position)
+        try check(r.status == "displayed" && r.reason == "complete_result_visible_original_change_unverified" && r.readback?["completeResultStableReads"] == 2 && e.postAttemptReads==2 && e.pasteCalls==1 && e.axCalls==0 && e.restoreConfirmed==false,"visible-result-is-presence-only-not-draft-preservation-"+label)
+        try check(r.learningObservation == nil && r.learningEvidence == "presence_only_not_learnable","presence-only-never-learns-"+label)
+      }
     }
     let original=EditorSnapshot(value:"任意提示",selection:NSRange(location:0,length:0))
     for (name,before,after) in [
@@ -211,7 +298,10 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         ("unknown-before",EditorSnapshot(value:nil,selection:NSRange(location:0,length:0)),visibleSnapshot),
         ("unverifiable-before",EditorSnapshot(value:"提示",selection:NSRange(location:0,length:0),verifiable:false),visibleSnapshot),
         ("selection",EditorSnapshot(value:"提示",selection:NSRange(location:0,length:1)),visibleSnapshot),
-        ("nonzero-caret",EditorSnapshot(value:"提示",selection:NSRange(location:1,length:0)),visibleSnapshot),
+        ("unknown-caret",EditorSnapshot(value:"提示",selection:nil),visibleSnapshot),
+        ("negative-caret",EditorSnapshot(value:"提示",selection:NSRange(location:-1,length:0)),visibleSnapshot),
+        ("out-of-bounds-caret",EditorSnapshot(value:"提示",selection:NSRange(location:3,length:0)),visibleSnapshot),
+        ("split-surrogate-caret",EditorSnapshot(value:"🙂提示",selection:NSRange(location:1,length:0)),visibleSnapshot),
         ("unknown-count",original,EditorSnapshot(value:visibleText,selection:visibleSnapshot.selection)),
         ("wrong-count",original,EditorSnapshot(value:visibleText,selection:visibleSnapshot.selection,evidence:["characters":2])),
         ("wrong-caret",original,EditorSnapshot(value:visibleText,selection:NSRange(location:0,length:0),evidence:visibleSnapshot.evidence)),
@@ -219,6 +309,18 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         ("substring-only",original,EditorSnapshot(value:"别处"+visibleText,selection:NSRange(location:visibleText.utf16.count+2,length:0),evidence:["characters":visibleText.utf16.count+2])),
         ("unverifiable-after",original,EditorSnapshot(value:visibleText,selection:visibleSnapshot.selection,verifiable:false,evidence:visibleSnapshot.evidence))
     ] {try check(!TextDelivery.completeResultVisible(before:before,after:after,text:visibleText),"presence-proof-rejects-"+name)}
+    for position in [1,4] {
+        let start=EditorSnapshot(value:"真实草稿",selection:NSRange(location:position,length:0))
+        let transient=FixtureEditor();transient.prefersPaste=true;transient.state=start;transient.selectionAtCapture=start.selection;transient.pasteChangesValue=false;transient.intermediateSnapshots=[visibleSnapshot]
+        let transientResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:transient)
+        try check(transientResult.status == "unconfirmed" && transientResult.learningObservation == nil && transient.pasteCalls == 1,"nonzero-caret-single-transient-read-does-not-confirm-"+String(position))
+        let moved=FixtureEditor();moved.prefersPaste=true;moved.state=start;moved.selectionAtCapture=start.selection;moved.pasteResult=visibleSnapshot;moved.loseFocusAfterReads=2
+        let movedResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:moved)
+        try check(movedResult.status == "unconfirmed" && movedResult.learningObservation == nil && moved.pasteCalls == 1,"nonzero-caret-focus-loss-before-second-proof-never-confirms-"+String(position))
+    }
+    let selectedPresence=FixtureEditor();selectedPresence.prefersPaste=true;selectedPresence.state=EditorSnapshot(value:"原文",selection:NSRange(location:0,length:1));selectedPresence.selectionAtCapture=selectedPresence.state.selection;selectedPresence.selectedTextAtCapture="原";selectedPresence.pasteResult=visibleSnapshot
+    let selectedPresenceResult=try await TextDelivery.deliver(visibleText,replacingSelection:true,requireCapturedSelection:true,to:selectedPresence)
+    try check(selectedPresenceResult.status == "unconfirmed" && selectedPresenceResult.learningObservation == nil && selectedPresence.pasteCalls == 1,"selection-rewrite-cannot-use-complete-result-presence-when-original-suffix-disappears")
     let transient=FixtureEditor();transient.prefersPaste=true;transient.state=original;transient.pasteChangesValue=false;transient.intermediateSnapshots=[visibleSnapshot]
     let transientResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:transient)
     try check(transientResult.status == "unconfirmed" && transient.pasteCalls==1,"one-transient-visible-read-does-not-confirm-presence")
@@ -238,7 +340,9 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         try check(!TextDelivery.allowsDirectInput(role:role,subrole:subrole),"direct-fallback-rejects-noneditable-or-sensitive-"+role+subrole)
     }
     try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:0,length:0),value:"提示文字"),"custom-text-area-probed-without-provider-identity")
-    try check(!FocusTarget.shouldProbeDocument(role:"AXButton",selection:NSRange(location:0,length:0),value:"提示文字") && !FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:1,length:0),value:"正文"),"document-probe-keeps-role-and-caret-bounds")
+    try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:1,length:0),value:"提示文字"),"empty-paragraph-end-eligible-for-independent-probe-without-provider-identity")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXButton",selection:NSRange(location:0,length:0),value:"提示文字") && !FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:2,length:0),value:"正文"),"document-probe-keeps-role-and-caret-bounds")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:1,length:1),value:"正文") && !FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:nil,value:"正文"),"paragraph-end-probe-rejects-selected-or-unknown-caret")
     let sixteen = "0123456789ABCDEF"
     let boundaryBlank = EditorSnapshot.resolve(value:sixteen,selection:NSRange(location:0,length:0),characters:sixteen.utf16.count,placeholder:nil,multilineEditor:true,documentText:ownedBlank,readRange:{ _ in nil })
     let proved = FixtureEditor(); proved.prefersPaste = true; proved.state = boundaryBlank

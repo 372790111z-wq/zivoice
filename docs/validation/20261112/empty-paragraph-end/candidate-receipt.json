@@ -1,0 +1,14 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/empty-paragraph-end-20261112/release-self-use/ZiVoice.app",
+  "executableSHA256": "be97e47753d8d0900d37aed4d2b5aea9411ae84a4abdc3062dd8ac59cdcf44f2",
+  "signature": "deep strict passed",
+  "sourceDelta": [
+    "native/Focus.swift",
+    "native/SelfTests.swift",
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "installed": false,
+  "humanAcceptance": "pending",
+  "githubPushed": false
+}

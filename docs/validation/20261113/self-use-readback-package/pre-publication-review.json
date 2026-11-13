@@ -1,0 +1,24 @@
+{
+  "repository": "372790111z-wq/zivoice",
+  "visibility": "PRIVATE",
+  "baselineMain": "54218ee",
+  "scope": "20261112 generic readback, learning anchor, specifications and public/metadata-only validation",
+  "sourceManifestMatches": true,
+  "sourceFiles": 71,
+  "executableSHA256": "11de9201fe6adbab7e2448e16a2a2c3146b543efb74b4b7006b2340335cfac8f",
+  "priorChecks": 769,
+  "humanAcceptance": [
+    "WorkBuddy initial composer: displayed, no learning",
+    "WorkBuddy append: strict readback, original text preserved"
+  ],
+  "privacyAudit": "No rawText/finalText, credentials or user audio included; public fixture text and diagnostic metadata only. Build and model directories remain ignored.",
+  "annotationFullPrdMatches": true,
+  "adversarialReview": [
+    "Presence does not prove preservation or enable learning",
+    "Partial/transient/wrong focus/selection replacement remain rejected",
+    "Unicode positions and exact unique insertion anchor covered",
+    "No changes to models, audio routing, refinement or HUD",
+    "No new code changes during publication"
+  ],
+  "releaseStatus": "pending"
+}

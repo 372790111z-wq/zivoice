@@ -1,0 +1,8 @@
+{
+  "fullPrdSynced": true,
+  "currentIndexLabelMatches": true,
+  "singleCurrentVersion": true,
+  "existingAnnotationTargetsPresent": true,
+  "uiLayoutChanged": false,
+  "earlierCheckCorrection": "dictionary target belongs to index.html, not dynamic app.js; checked both actual sources"
+}

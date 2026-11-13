@@ -1,0 +1,13 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/rich-editor-20261112/release-self-use/ZiVoice.app",
+  "executableSHA256": "48ff98ced4434c2f3f8f3e3c6823879fa523620b066e15b1eb5ef808dc744168",
+  "signature": "deep strict passed",
+  "sourceDelta": [
+    "native/DictionaryLearning.swift",
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "installed": false,
+  "humanAcceptance": "pending",
+  "githubPushed": false
+}

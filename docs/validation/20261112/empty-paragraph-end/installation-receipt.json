@@ -1,0 +1,28 @@
+{
+  "installedExecutableSHA256": "be97e47753d8d0900d37aed4d2b5aea9411ae84a4abdc3062dd8ac59cdcf44f2",
+  "previousExecutableSHA256": "48ff98ced4434c2f3f8f3e3c6823879fa523620b066e15b1eb5ef808dc744168",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/empty-paragraph-end-20261112/previous/ZiVoice.app",
+  "timestamp": "2026-11-12T17:16:45.275667+08:00",
+  "signature": "deep strict passed",
+  "normalExitAuthorizedFailedAudioRemoved": true,
+  "temporaryAudioRemaining": 0,
+  "preferencesAndTermsUnchanged": true,
+  "recordsUnchangedExceptAuthorizedAudioPath": true,
+  "recordCount": 476,
+  "termCount": 5,
+  "launchVerified": true,
+  "humanAcceptance": "pending",
+  "githubPushed": false,
+  "uniqueMainProcess": true,
+  "bundledRuntimeVerified": true,
+  "permissions": {
+    "microphone": "authorized",
+    "accessibility": "authorized",
+    "inputMonitoring": "authorized"
+  },
+  "localASRReady": true,
+  "fullLocalRefinementReady": true,
+  "refinementLevel": "natural",
+  "stateDigestsAfterLaunchUnchanged": true
+}

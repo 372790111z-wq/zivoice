@@ -1,0 +1,8 @@
+{
+  "benchmarkIterations" : 1000,
+  "failures" : 0,
+  "fieldUTF16" : 11001,
+  "helperMaxMs" : 0.30158333538565785,
+  "helperP95Ms" : 0.14925000141374767,
+  "oracleCases" : 3355
+}

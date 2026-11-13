@@ -20,6 +20,10 @@ struct EditorSnapshot: Equatable {
     var verifiable = true
     var emptyLineProven = false
     var evidence: [String:Int] = [:]
+    static func isBlankParagraphCaret(_ selection:NSRange?) -> Bool {
+        guard let selection, selection.length == 0 else { return false }
+        return selection.location == 0 || selection.location == 1
+    }
     static func == (lhs:Self,rhs:Self) -> Bool { lhs.value == rhs.value && lhs.selection == rhs.selection && lhs.verifiable == rhs.verifiable && lhs.emptyLineProven == rhs.emptyLineProven }
     static func validSelection(_ range:NSRange,in value:String) -> Bool {
         guard range.location >= 0, range.length >= 0, range.location <= value.utf16.count,
@@ -41,8 +45,9 @@ struct EditorSnapshot: Equatable {
             result.evidence["documentRangeCoherent"] = coherent ? 1 : 0
             // Only the independently bounded empty document/blank paragraph
             // can supersede a display value. Arbitrary truncated text cannot.
-            if coherent, multilineEditor, selection == NSRange(location:0,length:0),
-               documentText.text.isEmpty || documentText.text == "\n" {
+            let emptyCaret = documentText.text.isEmpty && selection == NSRange(location:0,length:0)
+            let paragraphCaret = documentText.text == "\n" && Self.isBlankParagraphCaret(selection)
+            if coherent, multilineEditor, emptyCaret || paragraphCaret {
                 result.value = documentText.text
                 result.evidence["source"] = 5
                 result.evidence["canonicalCharacters"] = documentText.length
@@ -66,7 +71,7 @@ struct EditorSnapshot: Equatable {
             // editor consumes when its first real text arrives. Preserve that
             // raw value; prove this narrow representation with an independent
             // complete range, rather than trimming arbitrary whitespace.
-            if multilineEditor, value == "\n", count == 1, selection == NSRange(location:0,length:0) {
+            if multilineEditor, value == "\n", count == 1, Self.isBlankParagraphCaret(selection) {
                 let full = readRange(NSRange(location:0,length:1))
                 result.evidence["emptyLineRangeStatus"] = full == nil ? 2 : full == "\n" ? 1 : 3
                 if full == "\n" { result.emptyLineProven = true; result.evidence["emptyLineProven"] = 1 }
@@ -191,10 +196,46 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         guard let value = before.value, let range = before.selection, EditorSnapshot.validSelection(range,in:value) else { return nil }
         return (value as NSString).replacingCharacters(in: range, with: text)
     }
+    // Rich AX providers may count paragraph separators differently in their
+    // native caret and displayed value. Prove the *entire* net insertion from
+    // both snapshots instead of guessing a coordinate offset or stripping text.
+    // Multiple valid insertion sites cannot supply an exact learning anchor.
+    static func uniqueInsertionRange(before:EditorSnapshot,after:EditorSnapshot,text:String) -> NSRange? {
+        guard before.verifiable,after.verifiable,!text.isEmpty,
+              let prior=before.value,let actual=after.value,!prior.isEmpty,
+              let start=before.selection,let end=after.selection,
+              start.length == 0,end.length == 0,start.location >= 0,
+              start.location <= prior.utf16.count,
+              end.location == start.location+text.utf16.count,
+              prior.utf16.count <= 12000,actual.utf16.count <= 12000,
+              before.evidence["characters"] == prior.utf16.count,
+              after.evidence["characters"] == actual.utf16.count else {return nil}
+        let old=Array(prior.utf16),new=Array(actual.utf16),added=text.utf16.count
+        guard new.count == old.count+added else {return nil}
+        var prefix=0,suffix=0
+        while prefix<old.count && old[prefix] == new[prefix] {prefix+=1}
+        while suffix<old.count && old[old.count-1-suffix] == new[new.count-1-suffix] {suffix+=1}
+        let lower=old.count-suffix,upper=min(prefix,old.count)
+        guard lower<=upper else {return nil}
+        let full=actual as NSString
+        var cursor=lower,found:NSRange?
+        while cursor<=upper {
+            let hit=full.range(of:text,options:.literal,range:NSRange(location:cursor,length:upper+added-cursor))
+            guard hit.location != NSNotFound,hit.location<=upper else {break}
+            let site=NSRange(location:hit.location,length:0)
+            if EditorSnapshot.validSelection(site,in:prior),EditorSnapshot.validSelection(hit,in:actual) {
+                guard found == nil else {return nil}
+                found=site
+            }
+            cursor=hit.location+1
+        }
+        guard let found,(prior as NSString).replacingCharacters(in:found,with:text) == actual else {return nil}
+        return found
+    }
     static func verified(before: EditorSnapshot, after: EditorSnapshot, text: String, endpoint: any EditorDeliveryEndpoint) -> Bool {
         guard before.verifiable, after.verifiable else { return false }
         if let expected = expectedValue(before: before, text: text), let actual = after.value {
-            guard actual == expected else { return false }
+            guard actual == expected else { return uniqueInsertionRange(before:before,after:after,text:text) != nil }
             if expected == before.value, let range = before.selection { return after.selection == NSRange(location:range.location+text.utf16.count,length:0) && after.selection != before.selection }
             return true
         }
@@ -209,7 +250,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         // match: the entire post-edit document must be this insertion, with its
         // declared count and caret both matching. Never discard real draft text.
         !text.isEmpty && before.verifiable && after.verifiable && before.emptyLineProven &&
-        before.value == "\n" && before.selection == NSRange(location:0,length:0) &&
+        before.value == "\n" && EditorSnapshot.isBlankParagraphCaret(before.selection) &&
         (before.evidence["canonicalCharacters"] ?? before.evidence["characters"]) == 1 && before.evidence["multilineEditor"] == 1 &&
         after.value == text && after.value != before.value &&
         after.evidence["characters"] == text.utf16.count &&
@@ -217,14 +258,16 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     }
     // Presence is deliberately weaker than a verified edit. It never erases
     // prior content from the model, confirms its preservation, or enables learning.
-    // Restrict to a changed full field after a single insertion at its start;
+    // Restrict to a changed full field after a single unselected insertion;
+    // the original caret need not be zero: that cannot prove preservation.
     // a pre-existing occurrence, substring, selection replacement or unknown
     // count/caret cannot qualify. The caller also requires two stable reads
     // and the original focused element before returning this separate status.
     static func completeResultVisible(before:EditorSnapshot,after:EditorSnapshot,text:String) -> Bool {
         guard !text.isEmpty, before.verifiable, after.verifiable,
               let prior=before.value, !prior.isEmpty, !prior.contains(text),
-              before.selection == NSRange(location:0,length:0),
+              let caret = before.selection, caret.length == 0,
+              EditorSnapshot.validSelection(caret,in:prior),
               after.value == text, after.value != before.value,
               after.evidence["characters"] == text.utf16.count,
               after.selection == NSRange(location:text.utf16.count,length:0) else {return false}
@@ -324,7 +367,9 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             }
             if exact || normalized {
                 readbackConfirmed = true
-                return result("inserted",exact ? "readback_matched" : "readback_empty_line_normalized")
+                let expected=expectedValue(before:before,text:text)
+                let exactReason=expected != nil && expected != after.value ? "readback_full_insertion_delta" : "readback_matched"
+                return result("inserted",exact ? exactReason : "readback_empty_line_normalized")
             }
             if visible,previousVisible == after {
                 // Keep the unconfirmed-event clipboard drain: visible text is

@@ -86,7 +86,7 @@ final class FixtureProtocol: URLProtocol {
     try check(![AXError.success,.apiDisabled,.invalidUIElement,.attributeUnsupported,.illegalArgument].contains(where:FocusTarget.retryableFocusError),"permission-invalid-element-and-unsupported-focus-errors-never-become-retryable-or-confirmed")
     try check(FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:0,length:0),value:"可疑的原始显示值"), "native-textarea-without-webarea-ancestor-still-probes-independent-document")
     try check(!FocusTarget.shouldProbeDocument(role:"AXGroup",selection:NSRange(location:0,length:0),value:"聊天选择"), "document-probe-does-not-expand-to-chat-groups")
-    try check(!FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:1,length:0),value:"真实草稿"), "document-probe-requires-original-empty-caret-position")
+    try check(!FocusTarget.shouldProbeDocument(role:"AXTextArea",selection:NSRange(location:2,length:0),value:"真实草稿"), "document-probe-requires-caret-within-possible-empty-paragraph")
     let metricStart = Date(timeIntervalSince1970: 100)
     try check(ServiceRequestObserver.milliseconds(metricStart, metricStart.addingTimeInterval(0.125)) == 125 && ServiceRequestObserver.milliseconds(nil,metricStart) == nil && ServiceRequestObserver.milliseconds(metricStart,metricStart.addingTimeInterval(-1)) == nil, "network-metrics-keep-missing-and-invalid-timestamps-unknown")
     let moneyCases = [("¥123四角五分", "¥123.45"),("¥3002一角", "¥3002.10"),("804元零六分", "804.06元"),("7块8角9分", "7.89块"),("¥-12三角", "¥-12.30"),("¥0零五分", "¥0.05"),("总额21元1角，退款8元2分", "总额21.10元，退款8.02元")]

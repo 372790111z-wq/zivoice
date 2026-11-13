@@ -119,7 +119,9 @@ import ApplicationServices
         // Custom editors may expose their text area outside an AXWebArea.
         // Probe the exact editable field, never app identity or ancestors.
         guard role == "AXTextArea",
-              selection == NSRange(location: 0, length: 0), let value else { return false }
+              EditorSnapshot.isBlankParagraphCaret(selection), let value else { return false }
+        // A one-LF empty paragraph has two valid caret boundaries. Eligibility
+        // only permits an independent read; it is never proof of emptiness.
         return value.utf16.count > 1 && value.utf16.count <= 1_048_576
     }
     func snapshot() -> EditorSnapshot {

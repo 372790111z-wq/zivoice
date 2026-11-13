@@ -1,0 +1,12 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/general-result-presence-20261112/release-self-use/ZiVoice.app",
+  "executableSHA256": "11de9201fe6adbab7e2448e16a2a2c3146b543efb74b4b7006b2340335cfac8f",
+  "signature": "deep strict passed",
+  "sourceDelta": [
+    "native/TextDelivery.swift",
+    "native/TextDeliveryTests.swift"
+  ],
+  "installed": false,
+  "humanAcceptance": "pending",
+  "githubPushed": false
+}

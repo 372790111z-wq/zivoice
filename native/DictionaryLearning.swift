@@ -120,8 +120,9 @@ struct DictionaryObservation {
         guard before.verifiable,after.verifiable,let baseline=after.value,let selection=before.selection else {return nil}
         let exact=TextDelivery.expectedValue(before:before,text:inserted) == baseline
         let normalized=TextDelivery.verifiedEmptyLine(before:before,after:after,text:inserted)
-        guard exact || normalized else {return nil}
-        return Self(baseline:baseline,inserted:inserted,range:NSRange(location:normalized ? 0 : selection.location,length:inserted.utf16.count))
+        let insertion=exact || normalized ? nil : TextDelivery.uniqueInsertionRange(before:before,after:after,text:inserted)
+        guard exact || normalized || insertion != nil else {return nil}
+        return Self(baseline:baseline,inserted:inserted,range:NSRange(location:normalized ? 0 : (insertion?.location ?? selection.location),length:inserted.utf16.count))
     }
     func text(in value:String) -> String? {
         guard value.count <= 6000,value.hasPrefix(prefix),value.hasSuffix(suffix),value.count >= prefix.count+suffix.count else { return nil }

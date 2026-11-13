@@ -1,0 +1,32 @@
+{
+  "installedExecutableSHA256": "11de9201fe6adbab7e2448e16a2a2c3146b543efb74b4b7006b2340335cfac8f",
+  "previousExecutableSHA256": "be97e47753d8d0900d37aed4d2b5aea9411ae84a4abdc3062dd8ac59cdcf44f2",
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/general-result-presence-20261112/previous/ZiVoice.app",
+  "timestamp": "2026-11-12T17:43:27.259087+08:00",
+  "signature": "deep strict passed",
+  "audioFilesDeleted": 0,
+  "temporaryAudioRemaining": 0,
+  "preferencesAndTermsUnchanged": true,
+  "recordsUnchanged": true,
+  "recordCount": 482,
+  "termCount": 5,
+  "launchVerified": true,
+  "humanAcceptance": "WorkBuddy append and initial-composer result-presence flow passed; prescribed sentence accuracy not asserted",
+  "githubPushed": false,
+  "mainProcessCount": 1,
+  "postLaunchStateDigestsUnchanged": true,
+  "permissions": {
+    "microphone": "authorized",
+    "accessibility": "authorized",
+    "inputMonitoring": "authorized"
+  },
+  "localASR": "Qwen3-ASR-0.6B 8bit (MLX): ready",
+  "localRefinement": "Qwen2.5-1.5B-Instruct Q4_K_M: ready",
+  "refinementLevel": "natural",
+  "installedRuntimeCheck": "passed",
+  "humanAcceptanceEvidence": [
+    "human-append-acceptance.json",
+    "human-empty-composer-acceptance.json"
+  ]
+}
