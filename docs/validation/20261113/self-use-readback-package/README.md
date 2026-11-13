@@ -21,4 +21,4 @@ WorkBuddy初始空框两次稳定完整结果显示，用户自动输入、无�
 
 ## 发布
 
-新自用预发行计划为`self-use-20261113-generic-readback`；发布完成以remote-release-readback.json为准。此前11月10日/11月1日包保留。安装步骤见[安装说明](../../../INSTALL-SELF-USE.md)。
+已发布[自用预发行](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261113-generic-readback) `self-use-20261113-generic-readback`，tag指向`38ffb62c071e767684942292d838f4400e5e1c14`。三个附件的远端大小/SHA256与本机匹配，两个校验/来源小附件下载逐字一致。见remote-release-readback.json。此前11月10日/11月1日包保留。安装步骤见[安装说明](../../../INSTALL-SELF-USE.md)。
