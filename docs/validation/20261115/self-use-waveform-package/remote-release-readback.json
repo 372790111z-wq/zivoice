@@ -1,0 +1,36 @@
+{
+  "verifiedAt": "2026-11-15T06:51:36.356422+00:00",
+  "releaseURL": "https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261115-waveform-retry",
+  "tag": "self-use-20261115-waveform-retry",
+  "tagCommit": "bd05836da1b0d38615d7a93d00afe05140534bc4",
+  "draft": false,
+  "prerelease": true,
+  "assets": [
+    {
+      "name": "SHA256SUMS.txt",
+      "size": 110,
+      "digest": "sha256:96042858aa770d06458885b461c4e3fa4b92104cc84ab2ab2a65a745d8776f20",
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261115-waveform-retry/SHA256SUMS.txt"
+    },
+    {
+      "name": "SOURCE-VERIFICATION.json",
+      "size": 744,
+      "digest": "sha256:1639dd2da131d31622b4a45096c1779a505861b2de04ec5724a5193bbc82d549",
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261115-waveform-retry/SOURCE-VERIFICATION.json"
+    },
+    {
+      "name": "ZiVoice-self-use-20261115-arm64-macOS27.dmg",
+      "size": 182306218,
+      "digest": "sha256:297d0c884dde856674ad42bdf439ba5f250e17c9937ed9e31e332e0e334d1ced",
+      "state": "uploaded",
+      "browser_download_url": "https://github.com/372790111z-wq/zivoice/releases/download/self-use-20261115-waveform-retry/ZiVoice-self-use-20261115-arm64-macOS27.dmg"
+    }
+  ],
+  "allRemoteSizesAndSHA256Match": true,
+  "smallAssetsDownloadedAndCompared": true,
+  "mainContainsFeatureCommit": "262f282be63a5520f34cdbca3de7940304666d62",
+  "sourceCommit": "262f282be63a5520f34cdbca3de7940304666d62",
+  "previousReleasesPreserved": true
+}

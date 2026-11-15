@@ -21,6 +21,6 @@
 
 ## 发布
 
-包已核验，拟发布新的私有自用预发行self-use-20261115-waveform-retry。远端发布和附件回读结果随后记录；不能将本地DMG完成当远端可下载。
+已发布[自用预发行](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261115-waveform-retry)，tag `self-use-20261115-waveform-retry` 指向 `bd05836da1b0d38615d7a93d00afe05140534bc4`。DMG、SHA256SUMS.txt与SOURCE-VERIFICATION.json三个远端附件大小及SHA256匹配；两个小附件已下载逐字核对。旧11月13日、11月10日和11月1日Release保留。见remote-release-readback.json。
 
 复现入口：本机build/self-use-waveform-20261115/package_frozen.py与verify_package.py；封装冻结candidate-v1、核对build_mac.sources，再用hdiutil ULMO；搬移验证使用 --self-use-runtime-check、--self-test、--first-run-setup-check 及独立 --validation-data-root。不调用用户数据或凭据。

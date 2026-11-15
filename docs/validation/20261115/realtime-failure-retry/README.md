@@ -1,5 +1,7 @@
 # 录音中断恢复与浮层直接重试 · 2026-11-15
 
+> 后续发布：本轮最终be546d39已合入main并发布[11月15日自用包](../self-use-waveform-package/README.md)。下方未推送/待切换等文字是各阶段原始状态，最终安装及验收以该包记录和waveform-continuity/human-acceptance.json为准。
+
 `8d4c268` 已获授权安装并启动；旧 `11de920` 已保留。GitHub 和安装包未更新。
 
 ## 目标与范围
