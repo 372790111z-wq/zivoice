@@ -2,9 +2,9 @@
 
 2026-11-13 当前自用测试版：**11de920**，已合入 main。通用输入/回读不依赖目标应用版本名单，保留完整本机整理、Fn、词典和 Thinking 动效。769项检查及WorkBuddy初始空框/追加输入真人体验通过；未完成的设备、准确率与自动学习验收见[交接说明](docs/HANDOFF.md)。
 
-[下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261113-generic-readback) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
+[下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261115-waveform-retry) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
 
-macOS 本机语音输入客户端。下载链接提供 **2026-11-13 自用测试版**，安装包约 **166.0 MiB**。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
+macOS 本机语音输入客户端。下载链接提供 **2026-11-15 自用测试版**，安装包约 **173.9 MiB**。安装包内置固定 Python 和推理运行库；新 Mac 无需终端、Homebrew、Python、Xcode 或普通口述 API Key，首次自动下载并校验约 2.13 GB 模型。
 
 ## 使用
 

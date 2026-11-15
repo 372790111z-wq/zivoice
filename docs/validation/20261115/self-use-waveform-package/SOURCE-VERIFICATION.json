@@ -1,0 +1,17 @@
+{
+  "sourceCommit": "262f282be63a5520f34cdbca3de7940304666d62",
+  "executableSHA256": "be546d39fb89ae3fc07fe93ff27e84515c7f2d85867df343920e1ab60289b9e3",
+  "sourceManifestMatches": true,
+  "bundleFilesAndSymlinks": 9767,
+  "frozenBundleIdentical": true,
+  "dmg": "ZiVoice-self-use-20261115-arm64-macOS27.dmg",
+  "dmgBytes": 182306218,
+  "dmgSHA256": "297d0c884dde856674ad42bdf439ba5f250e17c9937ed9e31e332e0e334d1ced",
+  "modelsBundled": false,
+  "modelsDownloadBytes": 2128977068,
+  "modelsLockSHA256": "1c0d8de548fb56e03748c0aeac6b6110775287178cd353806d8ef7e36b871fae",
+  "signing": "existing local development signature; not notarized",
+  "repository": "https://github.com/372790111z-wq/zivoice",
+  "recompiled": false,
+  "resigned": false
+}
