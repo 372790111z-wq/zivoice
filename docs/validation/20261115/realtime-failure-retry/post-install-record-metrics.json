@@ -1,0 +1,73 @@
+[
+  {
+    "id": "8E58AEC7-8311-446B-8AFC-1F43978E0863",
+    "status": "completed",
+    "duration": 7.381333333333333,
+    "audioFinalizeMs": 24,
+    "postStopElapsedMs": 1223,
+    "deliveryMs": 135,
+    "delivery": "displayed",
+    "deliveryRun": {
+      "status": "displayed",
+      "method": "native_paste",
+      "reason": "complete_result_visible_original_change_unverified"
+    },
+    "audioCapture": {
+      "bluetoothInput": false,
+      "channels": 1,
+      "conversionIntegrity": {
+        "expectedOutputFrames": 118101.33333333333,
+        "outputFrames": 118101,
+        "sourceFrames": 354304
+      },
+      "frameIntegrity": {
+        "buffers": 692,
+        "checkedBoundaries": 691,
+        "continuity": "continuous_within_one_frame",
+        "discontinuities": 0,
+        "gapFrames": 0,
+        "maxBoundaryErrorFrames": 0,
+        "overlapFrames": 0,
+        "renderedFrames": 354304,
+        "timestampedBuffers": 692,
+        "unavailableTimestamps": 0
+      },
+      "inputDeviceID": 115,
+      "inputName": "MacBook Pro麦克风",
+      "outputAfter": {
+        "deviceID": 108,
+        "muted": false,
+        "name": "MacBook Pro扬声器",
+        "sampleRate": 48000,
+        "volume": 0.12500001
+      },
+      "outputBefore": {
+        "deviceID": 108,
+        "muted": false,
+        "name": "MacBook Pro扬声器",
+        "sampleRate": 48000,
+        "volume": 0.12500001
+      },
+      "outputDuring": {
+        "deviceID": 108,
+        "muted": false,
+        "name": "MacBook Pro扬声器",
+        "sampleRate": 48000,
+        "volume": 0.12500001
+      },
+      "sampleRate": 48000,
+      "temporaryMute": {
+        "message": "未请求临时静音；采集不主动修改输出音量",
+        "status": "not_requested"
+      }
+    },
+    "refinement": {
+      "level": "natural",
+      "status": "success",
+      "reason": "source_edit_lattice_matched",
+      "validationMs": 0
+    },
+    "asrMs": 475,
+    "refinementMs": 345
+  }
+]

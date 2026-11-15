@@ -1,0 +1,15 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/waveform-continuity-20261115/candidate-v1/ZiVoice.app",
+  "executableSHA256": "be546d39fb89ae3fc07fe93ff27e84515c7f2d85867df343920e1ab60289b9e3",
+  "sourceDelta": [
+    "native/RecordingHUD.swift",
+    "native/SelfTests.swift",
+    "native/WaveformMotion.swift"
+  ],
+  "sourceFrozen": true,
+  "preservedAllOtherBundleFiles": true,
+  "unchangedFileCount": 9764,
+  "runtimeReusedFromVerifiedInstalledApp": true,
+  "signature": "deep strict passed",
+  "installed": false
+}

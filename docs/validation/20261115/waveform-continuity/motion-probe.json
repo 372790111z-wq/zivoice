@@ -1,0 +1,8 @@
+{
+  "finalBarChecksum" : 1.4641006936637344,
+  "newMaximumFrameHeightStepPt" : 6.1625993339196334,
+  "oldMaximumFrameHeightStepPt" : 8.7584918574133432,
+  "scope" : "Simulated trajectory metrics from actual motion code; does not measure live compositor frame pacing or replace human smoothness acceptance",
+  "sixtySecondsTenBarsComputationMs" : 0.14204165199771523,
+  "velocityDiscontinuityAtOneMicrosecond" : 0.001191372295767934
+}

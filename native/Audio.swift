@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import CoreAudio
 import AudioToolbox
+import Synchronization
 
 struct AudioDevice: Codable {
     var id: UInt32; var name: String; var input: Bool; var output: Bool; var builtIn: Bool; var bluetooth: Bool; var isDefaultInput: Bool; var isDefaultOutput: Bool
@@ -61,10 +62,10 @@ final class Recorder {
     var onReady: (() -> Void)?
     private var readySent = false
     private var startupWatchdog: DispatchWorkItem?
-    private var lastLevel = Date.distantPast
     var outputMute = OutputMuteLease()
     private let writeLock = NSLock()
     private var writeFailed = false
+    private let hasWrittenFrames = Atomic<Bool>(false)
     var frames: AVAudioFramePosition = 0
     var sampleRate: Double = 0
     var diagnostics: AudioCaptureInfo?
@@ -86,26 +87,27 @@ final class Recorder {
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
         self.file = file; self.sourceURL = url; self.frames = 0; self.sampleRate = format.sampleRate; writeFailed = false; readySent = false
+        hasWrittenFrames.store(false,ordering:.releasing)
+        var waveformMeter = WaveformMeter()
+        let waveformRelay = WaveformLevelRelay()
         capture.onBuffer = { [weak self, weak capture] buffer in
             guard let self, let capture, self.capture === capture else { return }
             self.writeLock.lock(); defer { self.writeLock.unlock() }
             guard let file = self.file, !self.writeFailed else { return }
-            do { try file.write(from: buffer); self.frames += AVAudioFramePosition(buffer.frameLength) }
+            do { try file.write(from: buffer); self.frames += AVAudioFramePosition(buffer.frameLength); if buffer.frameLength > 0 { self.hasWrittenFrames.store(true,ordering:.releasing) } }
             catch { self.writeFailed = true; DispatchQueue.main.async { [weak self, weak capture] in guard let self, let capture, self.capture === capture else { return }; self.onFailure?("音频写入失败，请检查磁盘空间。") }; return }
             self.onSpeechBuffer?(buffer)
             if !self.readySent, buffer.frameLength > 0 {
                 self.readySent = true
                 DispatchQueue.main.async { [weak self, weak capture] in guard let self, let capture, self.capture === capture else { return }; self.startupWatchdog?.cancel(); self.startupWatchdog = nil; self.onReady?() }
             }
-            let now = Date(); if now.timeIntervalSince(self.lastLevel) < 1.0 / 30 { return }; self.lastLevel = now
             guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return }
-            var sum: Float = 0; for i in 0..<Int(buffer.frameLength) { sum += samples[i] * samples[i] }
-            let rms = Double(sqrt(sum / Float(buffer.frameLength)))
-            DispatchQueue.main.async { [weak self, weak capture] in guard let self, let capture, self.capture === capture else { return }; self.onLevel?(min(1, rms * 8)) }
+            guard let level = waveformMeter.consume(samples, count: Int(buffer.frameLength), now: ProcessInfo.processInfo.systemUptime) else { return }
+            waveformRelay.submit(level) { [weak self, weak capture] value in guard let self, let capture, self.capture === capture else { return }; self.onLevel?(value) }
         }
         capture.onFailure = { [weak self, weak capture] status in DispatchQueue.main.async {
             guard let self, let capture, self.capture === capture else { return }
-            self.onFailure?("麦克风采集失败（CoreAudio \(status)）。")
+            self.onFailure?(status == InputOnlyCapture.bufferOverflow ? "录音缓冲已满，录音未完整保存；可重试已保存部分。" : "麦克风采集失败（CoreAudio \(status)）；可重试已保存部分。")
         } }
         self.capture = capture
         do { try capture.start(); startedAt = Date() }
@@ -113,7 +115,7 @@ final class Recorder {
         diagnostics = AudioCaptureInfo(inputDeviceID: device.id, inputName: device.name, bluetoothInput: device.bluetooth, sampleRate: format.sampleRate, channels: format.channelCount, outputBefore: outputBefore, outputDuring: Hardware.outputState(), outputAfter: nil)
         let watchdog = DispatchWorkItem { [weak self, weak capture] in
             guard let self, let capture, self.capture === capture else { return }
-            self.writeLock.lock(); let stalled = self.frames == 0; self.writeLock.unlock()
+            let stalled = !self.hasWrittenFrames.load(ordering:.acquiring)
             if stalled { self.onFailure?("麦克风未返回音频帧，请检查设备后重试。") }
         }
         startupWatchdog = watchdog; DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: watchdog)
@@ -126,9 +128,11 @@ final class Recorder {
         capture.close(); self.capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
         diagnostics?.frameIntegrity = capture.frameIntegrity
         writeLock.lock(); self.file = nil; let failed = writeFailed; writeLock.unlock()
+        diagnostics?.incompleteReason = failed ? "file_write_failed" : capture.captureError != noErr ? "capture_failed" : capture.frameIntegrity.discontinuities > 0 ? "timeline_gap" : nil
         onInputEnded()
         restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0)
         guard !failed else { throw ZiError("录音未完整写入。") }
+        guard capture.captureError == noErr else { throw ZiError("麦克风采集已中断，可重试已保存部分。") }
         guard capture.frameIntegrity.discontinuities == 0 else { throw ZiError("录音时间线出现中断，本次未交付；请重试。") }
         let duration = sampleRate > 0 ? Double(frames) / sampleRate : 0
         guard duration >= 0.25 else { throw ZiError("录音过短，没有足够音频可供识别。") }
@@ -136,7 +140,14 @@ final class Recorder {
         diagnostics?.conversionIntegrity = try Self.convert(source: source, output: output, expectedSourceFrames: frames)
         return (output, duration)
     }
-    func cancel() { if let capture { capture.close(); diagnostics?.frameIntegrity = capture.frameIntegrity }; capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil; writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0) }
+    func cancel() {
+        if let capture {
+            capture.close(); diagnostics?.frameIntegrity = capture.frameIntegrity
+            diagnostics?.incompleteReason = writeFailed ? "file_write_failed" : capture.captureError != noErr ? "capture_failed" : capture.frameIntegrity.discontinuities > 0 ? "timeline_gap" : nil
+        }
+        capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
+        writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0)
+    }
     func restoreMute() { outputMute.end(); diagnostics?.temporaryMute = outputMute.result }
     @discardableResult static func convert(source: URL, output: URL, expectedSourceFrames: AVAudioFramePosition? = nil) throws -> AudioConversionIntegrity {
         let input = try AVAudioFile(forReading: source)

@@ -55,10 +55,10 @@ private final class CompactPanel: NSPanel {
         content.setAccessibilityIdentifier("zv-no-input-result")
     }
     required init?(coder:NSCoder) { fatalError("init(coder:) has not been implemented") }
-    func configure(title:String,body:String,button:String="复制",success:String="已复制",closeOnSuccess:Bool=false,action:@escaping () throws -> Void) {
+    func configure(title:String,body:String,button:String="复制",success:String="已复制",closeOnSuccess:Bool=false,note:String?=nil,action:@escaping () throws -> Void) {
         cancelPendingClose()
         heading.stringValue=title;text.string=body;actionButton.title=button;actionButton.isEnabled=true
-        self.action=action;successTitle=success;closesOnSuccess=closeOnSuccess;feedback.stringValue="";feedback.isHidden=true
+        self.action=action;successTitle=success;closesOnSuccess=closeOnSuccess;feedback.stringValue=note ?? "";feedback.isHidden=note == nil
         resizeToContent(width:360)
         text.scrollToBeginningOfDocument(nil)
     }

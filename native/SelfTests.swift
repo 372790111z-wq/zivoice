@@ -81,6 +81,7 @@ final class FixtureProtocol: URLProtocol {
     passed += try await runTextDeliveryChecks()
     passed += try runPublicASRCorpusChecks()
     passed += try audioIntegrityChecks()
+    passed += try captureBufferQueueChecks()
     func check(_ condition: @autoclosure () -> Bool, _ name: String) throws { guard condition() else { throw ZiError("断言失败：" + name) }; passed.append(name); if ProcessInfo.processInfo.environment["ZIVOICE_TEST_TRACE"] == "1" { fputs("PASS \(name)\n", stderr) } }
     try check(FocusTarget.retryableFocusError(.noValue) && FocusTarget.retryableFocusError(.cannotComplete),"original-target-temporary-no-value-uses-existing-bounded-focus-retry")
     try check(![AXError.success,.apiDisabled,.invalidUIElement,.attributeUnsupported,.illegalArgument].contains(where:FocusTarget.retryableFocusError),"permission-invalid-element-and-unsupported-focus-errors-never-become-retryable-or-confirmed")
@@ -682,6 +683,63 @@ final class FixtureProtocol: URLProtocol {
     try check(rising > 0 && rising < 1 && hud.displayLevels[0] == 0, "hud-waveform-interpolates-real-energy-with-delayed-outer-bars")
     for _ in 0..<90 { hud.advanceWaveform(deltaTime: 1.0 / 60, now: 102) }
     try check(hud.displayLevels.allSatisfy { $0 < 0.001 }, "hud-waveform-decays-to-silence-without-fabricated-motion")
+    do {
+    let quietLevel = WaveformMeter.displayLevel(rms: pow(10, -45.0 / 20))
+    try check(2 + quietLevel * 18 > 8, "waveform-quiet-minus45db-speech-visible-above-eight-points")
+    try check(WaveformMeter.displayLevel(rms: pow(10, -55.0 / 20)) < 0.1 && WaveformMeter.displayLevel(rms: pow(10, -60.0 / 20)) == 0, "waveform-low-noise-stays-near-dots-without-auto-normalization")
+    try check([0, -1, Double.nan, Double.infinity].allSatisfy { WaveformMeter.displayLevel(rms: $0) == 0 }, "waveform-invalid-energy-never-fills-bars")
+    try check(WaveformMeter.displayLevel(rms: 1) == 1 && WaveformMeter.displayLevel(rms: 0.01) < WaveformMeter.displayLevel(rms: 0.05), "waveform-monotonic-and-clamped")
+    var meter = WaveformMeter()
+    let silence = [Float](repeating: 0, count: 480)
+    let quiet = [Float](repeating: Float(pow(10, -45.0 / 20)), count: 480)
+    func feed(_ values: [Float], _ time: Double) -> Double? { values.withUnsafeBufferPointer { meter.consume($0.baseAddress!, count: $0.count, now: time) } }
+    try check(feed(silence, 0) == 0 && feed(quiet, 0.010) == nil && (feed(silence, 0.020) ?? 0) > 0.3, "waveform-ten-ms-syllable-between-refreshes-is-retained")
+    try check(feed(silence, 0.040) == 0, "waveform-aggregator-clears-peak-after-delivery")
+    var samples = quiet
+    let originalSamples = samples
+    _ = samples.withUnsafeMutableBufferPointer { meter.consume(UnsafePointer($0.baseAddress!), count:$0.count, now:0.060) }
+    try check(samples == originalSamples, "waveform-analysis-never-mutates-recorded-pcm")
+    var newMeter = WaveformMeter()
+    try check(silence.withUnsafeBufferPointer { newMeter.consume($0.baseAddress!, count:$0.count, now:0.001) } == 0, "waveform-new-recording-does-not-inherit-meter-or-throttle")
+    hud.update(phase:"idle",mode:"dictation");hud.update(phase:"recording",mode:"dictation")
+    hud.updateLevel(quietLevel,now:200)
+    hud.updateLevel(0,now:200.02)
+    for i in 1...3 { hud.advanceWaveform(deltaTime:1.0/60,now:200+Double(i)/60) }
+    try check(2+hud.displayLevels[4]*18 > 7, "waveform-brief-quiet-syllable-remains-visible-through-three-frames")
+    let quickRise=hud.displayLevels[4]
+    hud.updateLevel(0,now:200.08);hud.advanceWaveform(deltaTime:1.0/60,now:200.08)
+    try check(hud.displayLevels[4] > quickRise*0.7 && hud.displayLevels[4] <= quietLevel, "waveform-release-preserves-motion-without-instant-collapse")
+    for _ in 0..<6 { hud.advanceWaveform(deltaTime:1.0/60,now:200.10) }
+    try check(hud.displayLevels[4] < quickRise*0.7, "waveform-release-settles-promptly-after-inertial-turn")
+    var motion=WaveformMotion();motion.advance(target:1,deltaTime:1.0/60)
+    try check(motion.value > 0.25 && motion.value < 0.33, "waveform-first-frame-softened-without-delaying-audible-response")
+    let beforeVelocity=motion.velocity
+    motion.advance(target:0,deltaTime:0.000001)
+    try check(abs(motion.velocity-beforeVelocity) < 0.01, "waveform-target-reversal-does-not-snap-velocity")
+    for fps in [30,60,120] {
+        var rising=WaveformMotion()
+        for _ in 0..<(fps/10) { rising.advance(target:quietLevel,deltaTime:1/Double(fps)) }
+        try check(abs(rising.value-quietLevel*(1-(1+6.5)*exp(-6.5))) < 0.00001,"waveform-constant-target-independent-of-frame-rate-\(fps)")
+    }
+    var bounded=WaveformMotion()
+    var allReversalsBounded=true
+    for i in 0..<1000 {
+        bounded.advance(target:i%2 == 0 ? 1 : 0,deltaTime:1.0/60)
+        allReversalsBounded = allReversalsBounded && bounded.value.isFinite && (0...1).contains(bounded.value)
+    }
+    try check(allReversalsBounded,"waveform-thousand-reversals-remain-bounded")
+    let unchanged=bounded.value
+    bounded.advance(target:1,deltaTime:.nan);bounded.advance(target:1,deltaTime:-1)
+    try check(bounded.value == unchanged,"waveform-invalid-frame-time-cannot-corrupt-motion")
+    for i in 1...60 { hud.advanceWaveform(deltaTime:1.0/60,now:201+Double(i)/60) }
+    try check(hud.displayLevels.allSatisfy { $0 < 0.001 }, "waveform-stalled-level-feed-decays-to-silence")
+    hud.update(phase:"idle",mode:"dictation");hud.update(phase:"recording",mode:"dictation")
+    try check(hud.displayLevels.allSatisfy { $0 == 0 } && hud.levels.allSatisfy { $0 == 0 }, "waveform-restart-clears-held-peak-and-history")
+    let relay=WaveformLevelRelay();var deliveries=[Double]()
+    for value in [0.0,quietLevel,0.0,0.0] { relay.submit(value) { deliveries.append($0) } }
+    try await Task.sleep(nanoseconds:20_000_000)
+    try check(deliveries.count == 1 && deliveries.first == quietLevel, "waveform-ui-backlog-coalesces-without-losing-short-peak")
+    }
     if #available(macOS 27.0, *) {
         let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 1, interleaved: false)!
         let reused = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 128)!
@@ -754,12 +812,12 @@ final class FixtureProtocol: URLProtocol {
     ui.phase = "idle"; ui.finishHUDNotice(secondNotice)
     try check(!ui.floating.isVisible && ui.hudNoticeID == nil, "current-empty-speech-notice-dismisses-without-showing-main-window")
     ui.failRun(ZiError("fixture actionable model failure"))
-    try check(!ui.window.isVisible && ui.floating.isVisible && ui.lastMessage.contains("model failure"), "actionable-model-error-shows-short-notice-without-opening-home")
+    try check(!ui.window.isVisible && ui.failureRecovery?.window?.isVisible == true && ui.lastMessage.contains("model failure"), "actionable-model-error-shows-persistent-recovery-without-opening-home")
     ui.window.orderOut(nil)
     var external = VoiceRecord(); external.mode = "dictation"; external.startSource = "shortcut"; external.finalText = "公开结果"; external.status = "completed"
     try ui.store.upsert(external)
     ui.presentDelivery(TextDeliveryResult(status:"card",method:"none",reason:"clipboard_unavailable"),record:external)
-    try check(!ui.window.isVisible && ui.floating.isVisible && ui.store.state.records.contains(where:{$0.id==external.id && $0.finalText=="公开结果"}),"external-paste-failure-preserves-result-without-opening-the-home-window")
+    try check(!ui.window.isVisible && ui.compactResult?.window?.isVisible == true && ui.store.state.records.contains(where:{$0.id==external.id && $0.finalText=="公开结果"}),"external-paste-failure-preserves-result-without-opening-the-home-window")
     ui.current = external; ui.failRun(ZiError("fixture external failure"))
     try check(!ui.window.isVisible && ui.current?.error.contains("external failure") == true,"external-processing-error-keeps-target-app-and-recovery-history")
     external.mode = "ask"
@@ -789,6 +847,7 @@ final class FixtureProtocol: URLProtocol {
     let retryResult = ui.store.state.records.first(where:{$0.id==retryFixture.id})
     try check(ui.generation==retryGeneration && retryResult?.status=="completed" && retryResult?.finalText==retryFixture.rawText && retryResult?.deliveryRun?.method=="none" && retryResult?.delivery=="card","retry-duplicates-refresh-one-recovered-result-without-automatic-paste")
     ui.store.state.preferences = retryPreferences
+    passed += try await failureRecoveryChecks(owner:ui)
     ui.current = nil
     let originalASR = restored.state.preferences.asr
     restored.state.preferences.asr = ServiceConfig(provider:"apple",model:"Apple Speech")
@@ -830,6 +889,7 @@ final class FixtureProtocol: URLProtocol {
     try check(ui.current?.cancelSource == "menu_cancel", "menu-cancellation-is-distinct-from-shortcut-or-hud-finish")
     let unconfirmedUI = try await ui.web.evaluateJavaScript("(()=>{state.records.unshift({id:'delivery-ui-fixture',mode:'dictation',createdAt:new Date().toISOString(),duration:1,status:'completed',delivery:'unconfirmed',rawText:'fixture',finalText:'fixture'});renderResult('delivery-ui-fixture');const pending=document.querySelector('#resultBody').textContent.includes('未能核验')&&!document.querySelector('#resultBody').textContent.includes('已输入目标应用');state.records[0].delivery='inserted';renderResult('delivery-ui-fixture');return pending&&document.querySelector('#resultBody').textContent.includes('旧版的输入标记')})()") as? Bool ?? false
     try check(unconfirmedUI,"delivery-ui-distinguishes-unconfirmed-attempts-and-legacy-unverified-marks")
+    passed += try await recordingEscapeChecks(owner:ui)
     passed += try await settingsPageChecks(ui.web)
     ui.floating.close(); ui.web.stopLoading(); ui.window.close(); if let item = ui.statusItem { NSStatusBar.system.removeStatusItem(item) }
     let setupRoot = root.appendingPathComponent("bootstrap-profile")

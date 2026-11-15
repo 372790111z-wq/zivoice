@@ -1,0 +1,20 @@
+{
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/waveform-continuity-20261115/previous/ZiVoice.app",
+  "executableSHA256": "be546d39fb89ae3fc07fe93ff27e84515c7f2d85867df343920e1ab60289b9e3",
+  "previousSHA256": "26459458a23709a89119f43a58a5f0ccbedff6aa5aa6344c805a65bae520b441",
+  "normalizedStateUnchanged": true,
+  "recordCount": 522,
+  "termCount": 5,
+  "onlyApprovedAudioCleaned": "7399D8F1-3AB3-47A8-B106-4F53318CF987.caf",
+  "remainingTemporaryAudioFiles": 0,
+  "signature": "deep strict passed",
+  "launch": "verified: native UI and running installed executable",
+  "humanAcceptance": "User confirmed smoother waveform, automatic input and other experience normal; exact spoken-content accuracy not separately confirmed",
+  "permissions": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "models": "Native UI observed local ASR ready and full local natural refinement ready; saved natural mode"
+}

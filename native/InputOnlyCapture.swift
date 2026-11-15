@@ -1,5 +1,6 @@
 import AVFoundation
 import AudioToolbox
+import Synchronization
 
 // AUHAL input bus 1 only. No output graph, voice processing, global route,
 // sample-rate or gain writes. See Apple TN2091.
@@ -9,11 +10,20 @@ final class InputOnlyCapture {
     private var buffer: AVAudioPCMBuffer?
     private var running = false
     private var failed = false
+    private var pending: CaptureBufferQueue?
+    private let consumer = DispatchQueue(label: "com.zivoice.capture-writer", qos: .userInitiated)
+    private let consumerKey = DispatchSpecificKey<Bool>()
+    private var timer: DispatchSourceTimer?
+    private let failureStatus = Atomic<Int32>(0)
+    private var failureReported = false // consumer queue only
+    static let bufferOverflow: OSStatus = -77901
+    var captureError: OSStatus { failureStatus.load(ordering: .acquiring) }
     private(set) var frameIntegrity = AudioFrameIntegrity()
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onFailure: ((OSStatus) -> Void)?
 
     init(deviceID: UInt32) throws {
+        consumer.setSpecific(key:consumerKey,value:true)
         var description = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
         guard let component = AudioComponentFindNext(nil, &description) else { throw ZiError("系统不支持纯输入采集。") }
         var instance: AudioUnit?
@@ -37,6 +47,7 @@ final class InputOnlyCapture {
             try Self.check(AudioUnitGetProperty(instance, kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, 0, &capacity, &size), "读取输入缓冲容量")
             guard capacity > 0, let allocated = AVAudioPCMBuffer(pcmFormat: client, frameCapacity: capacity) else { throw ZiError("无法分配输入缓冲。") }
             buffer = allocated
+            pending = try CaptureBufferQueue(format: client, frameCapacity: capacity)
             var callback = AURenderCallbackStruct(inputProc: { reference, flags, time, _, frames, _ in
                 let capture = Unmanaged<InputOnlyCapture>.fromOpaque(reference).takeUnretainedValue()
                 return capture.receive(flags: flags, time: time, frames: frames)
@@ -48,8 +59,12 @@ final class InputOnlyCapture {
     func start() throws {
         guard let unit, !running else { throw ZiError("采集单元状态无效。") }
         try Self.check(AudioUnitInitialize(unit), "初始化麦克风")
+        let timer = DispatchSource.makeTimerSource(queue: consumer)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(2), leeway: .milliseconds(1))
+        timer.setEventHandler { [weak self] in self?.drain() }
+        self.timer = timer; timer.resume()
         do { try Self.check(AudioOutputUnitStart(unit), "开始采集"); running = true }
-        catch { AudioUnitUninitialize(unit); throw error }
+        catch { AudioUnitUninitialize(unit); timer.cancel(); self.timer = nil; consumer.sync {}; throw error }
     }
     func stop() {
         guard let unit, running else { return }
@@ -61,6 +76,11 @@ final class InputOnlyCapture {
     func close() {
         stop()
         if let unit { AudioComponentInstanceDispose(unit); self.unit = nil }
+        // Hardware is quiescent before the final drain. Finish every queued file
+        // write / Apple Speech append before the caller closes or converts CAF.
+        timer?.cancel(); timer = nil
+        if DispatchQueue.getSpecific(key:consumerKey) == true { drain() }
+        else { consumer.sync { drain() } }
     }
     func ioEnabled(input: Bool) -> Bool {
         guard let unit else { return false }
@@ -79,11 +99,16 @@ final class InputOnlyCapture {
         let status = AudioUnitRender(unit, flags, time, 1, frames, buffer.mutableAudioBufferList)
         guard status == noErr else { return fail(status) }
         frameIntegrity.observe(sampleTime: time.pointee.mFlags.contains(.sampleTimeValid) ? time.pointee.mSampleTime : nil, frames: frames)
-        onBuffer?(buffer)
+        guard pending?.enqueue(buffer) == true else { return fail(Self.bufferOverflow) }
         return noErr
     }
+    private func drain() {
+        pending?.drain { onBuffer?($0) }
+        let status = captureError
+        if status != noErr, !failureReported { failureReported = true; onFailure?(status) }
+    }
     private func fail(_ status: OSStatus) -> OSStatus {
-        if !failed { failed = true; onFailure?(status) }
+        if !failed { failed = true; failureStatus.store(status, ordering: .releasing) }
         return status
     }
     private static func check(_ status: OSStatus, _ operation: String) throws {

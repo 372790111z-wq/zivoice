@@ -27,6 +27,7 @@ import ServiceManagement
     var resultCard: ResultCard?
     var compactResult: CompactResultPanel?
     var deliveryRecovery: DeliveryRecoveryPanel?
+    var failureRecovery: FailureRecoveryPanel?
     var dictionaryNotice: CompactResultPanel?
     let dictionaryObserver=DictionaryEditObserver()
     var appleSession: (any AppleRecognitionSession)?
@@ -80,6 +81,10 @@ import ServiceManagement
         }
         shortcuts.bindings = store.state.preferences.shortcuts
         shortcuts.onTrigger = { [weak self] mode in Task { @MainActor in guard self?.shortcutCapture.isActive == false else { return }; await self?.toggle(mode: mode, source:"shortcut") } }
+        shortcuts.onRecordingEscape = { [weak self] in
+            // ShortcutMonitor's tap is installed on the main run loop.
+            MainActor.assumeIsolated { self?.requestRecordingEscape() ?? false }
+        }
         shortcutsEnabled = shortcuts.start()
         let pairFlags = ["--public-asr-pair-test","--public-asr-source-pair-test"].filter { CommandLine.arguments.contains($0) }
         if let flag = pairFlags.first, let index = CommandLine.arguments.firstIndex(of:flag), index+1 < CommandLine.arguments.count {
@@ -102,7 +107,7 @@ import ServiceManagement
             self.setPhase("recording")
             do { if let current = self.current { try self.store.upsert(current) } } catch { self.failRun(error) }
         }
-        recorder.onFailure = { [weak self] message in self?.cancelRun(message: message, source:"capture_failure") }
+        recorder.onFailure = { [weak self] message in self?.captureFailed(message) }
         loginItemState = loginItem.snapshot
         if !background { showWindow() }
     }
@@ -220,11 +225,13 @@ import ServiceManagement
         record.mode == "dictation" && !record.rawText.isEmpty && record.asrRun?.status == "success"
     }
     private func canRetry(_ record: VoiceRecord) -> Bool {
-        guard !record.deleted, ["failed", "interrupted"].contains(record.status) else { return false }
+        guard !record.deleted, record.mode != "command", ["failed", "interrupted"].contains(record.status) else { return false }
         if hasRetryText(record) { return true }
         guard let path = record.audioPath else { return false }
         var directory = ObjCBool(false)
-        return FileManager.default.fileExists(atPath:path,isDirectory:&directory) && !directory.boolValue
+        guard FileManager.default.fileExists(atPath:path,isDirectory:&directory), !directory.boolValue,
+              let audio = try? AVAudioFile(forReading:URL(fileURLWithPath:path)), audio.processingFormat.sampleRate > 0 else { return false }
+        return Double(audio.length) / audio.processingFormat.sampleRate >= 0.25
     }
     func snapshot() -> [String: Any] {
         ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "devices": jsonObject(Hardware.devices()), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": false, "automaticGain": false, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
@@ -262,7 +269,7 @@ import ServiceManagement
         return record.mode != "ask" && (record.startSource == "shortcut" || record.targetMetadata != nil)
     }
     func presentDelivery(_ outcome: TextDeliveryResult, record: VoiceRecord) {
-        deliveryRecovery?.close()
+        deliveryRecovery?.close(); failureRecovery?.close()
         if ["inserted","displayed"].contains(outcome.status) { return }
         if outcome.status == "unconfirmed",record.mode != "ask",!record.finalText.isEmpty {
             let recovery=deliveryRecovery ?? DeliveryRecoveryPanel();deliveryRecovery=recovery
@@ -276,9 +283,9 @@ import ServiceManagement
             }
             return
         }
-        if record.mode == "dictation",outcome.status == "card",keepsExternalFocus(record),!record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+        if outcome.status == "card", (outcome.reason == "retry_preview" || (record.mode == "dictation" && keepsExternalFocus(record))), !record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
             let panel=compactResult ?? CompactResultPanel();compactResult=panel
-            panel.configure(title:"复制最后的转录",body:record.finalText,closeOnSuccess:true) { [weak self] in
+            panel.configure(title:"复制最后的转录",body:record.finalText,closeOnSuccess:true,note:Self.recoveryWarning(record)) { [weak self] in
                 guard let self,let saved=self.store.state.records.first(where:{$0.id == record.id}) else { throw ZiError("记录不存在。") }
                 try HistoryCopy.write(saved)
             };panel.present();return
@@ -331,7 +338,7 @@ import ServiceManagement
         if mode != "dictation", ["none", "off"].contains(preferences.text.provider) { lastMessage = "翻译、问答和改写需要先配置文本模型。"; broadcast(); return }
         target = FocusTarget.capture(readSelection: mode == "command")
         if mode == "command", target?.selectedText.isEmpty != false { lastMessage = "请在目标应用选中文字，并使用改写快捷键。"; broadcast(); return }
-        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); deliveryRecovery?.close();dictionaryNotice?.window?.orderOut(nil); dictionaryObserver.stop()
+        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); deliveryRecovery?.close();failureRecovery?.close();dictionaryNotice?.window?.orderOut(nil); dictionaryObserver.stop()
         generation += 1; let ticket = generation
         var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences; setPhase("starting")
         record.refinementLevel = mode == "dictation" ? preferences.refinementLevel : nil; record.startSource = source; record.targetMetadata = target?.metadata; current = record
@@ -390,7 +397,7 @@ import ServiceManagement
             activeTask = Task { await self.process(record: record, url: url, preferences: preferences, ticket: ticket, liveApple: live, stoppedAt: stoppedAt, stoppedUptime: stoppedUptime) }
         } catch { if var record = current { record.audioPath = recorder.sourceURL?.path; current = record }; failRun(error) }
     }
-    func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil) async {
+    func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil, recoveryPreview: Bool = false) async {
         var record = record
         let activeTerms=preferences.useDictionary ? store.state.terms.filter { !$0.deleted } : []
         let terms=DictionaryPolicy.hotwords(activeTerms)
@@ -451,17 +458,18 @@ import ServiceManagement
             } else { throw ZiError("此模式需要文本模型，请配置后重试。") }
             guard ticket == generation else { return }; try Task.checkCancellation()
             if let diagnosticNote { record.processingNote = [record.processingNote, diagnosticNote].compactMap { $0 }.joined(separator:" ") }
+            if recoveryPreview, let warning = Self.recoveryWarning(record) { record.processingNote = [record.processingNote,warning].compactMap { $0 }.joined(separator:" ") }
             record.finalText = final; current = record; setPhase("delivering")
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
             let deliveryStarted = Date()
             let outcome: TextDeliveryResult
-            if record.mode != "ask", let target {
+            if !recoveryPreview, record.mode != "ask", let target {
                 let dictation = record.mode == "dictation"
                 let replacing = record.mode == "command" || (dictation && (target.selectionAtCapture?.length ?? 0) > 0)
                 outcome = try await target.deliver(final,replacingSelection:replacing,requireCapturedSelection:dictation)
             }
-            else { outcome = TextDeliveryResult(status:"card",method:"none",reason:record.mode == "ask" ? "answer_card" : "no_target") }
+            else { outcome = TextDeliveryResult(status:"card",method:"none",reason:recoveryPreview ? "retry_preview" : record.mode == "ask" ? "answer_card" : "no_target") }
             guard ticket == generation else { return }; try Task.checkCancellation()
             let delivered = outcome.status == "inserted"
             record.deliveryRun = outcome
@@ -488,10 +496,87 @@ import ServiceManagement
         asrDiagnosticRecordID = nil
         recorder.cancel(); appleSession?.cancel(); appleSession = nil; let noSpeech = error is NoSpeechDetected
         let message = noSpeech ? error.localizedDescription : (error as? ZiError)?.message ?? (error is CancellationError ? "任务已取消。" : "请求失败，请检查服务与网络后重试。")
-        if var record = current { if record.audioPath == nil { record.audioPath = recorder.sourceURL?.path }; record.audioCapture = recorder.diagnostics ?? record.audioCapture; record.status = "failed"; record.error = message; current = record; try? store.upsert(record) }
+        if var record = current {
+            if recorder.sourceURL?.deletingPathExtension().lastPathComponent == record.id {
+                if record.audioPath == nil { record.audioPath = recorder.sourceURL?.path }
+                record.audioCapture = recorder.diagnostics ?? record.audioCapture
+                if record.duration == 0, recorder.sampleRate > 0 { record.duration = Double(recorder.frames) / recorder.sampleRate }
+            }
+            record.status = "failed"; record.error = message; current = record; try? store.upsert(record)
+        }
         phase = "idle"; activeTask = nil; hideRecordingHUD(); lastMessage = message; broadcast()
         if noSpeech { showNoSpeechNotice() }
-        else { showTransientNotice("录入失败，结果保存在历史中") }
+        else if let record = current { showFailureRecovery(record) }
+        else { showTransientNotice("录入失败，请重新录音") }
+    }
+    static func recoveryWarning(_ record: VoiceRecord) -> String? {
+        guard record.audioCapture?.incompleteReason != nil || (record.audioCapture?.frameIntegrity?.discontinuities ?? 0) > 0 else { return nil }
+        return "录音有中断，重试结果可能不完整，请核对后复制。"
+    }
+    func captureFailed(_ message: String) {
+        guard ["starting","recording"].contains(phase) else { return }
+        generation += 1; activeTask?.cancel(); activeTask = nil
+        failRun(ZiError(message))
+    }
+    func showFailureRecovery(_ record: VoiceRecord) {
+        let panel = failureRecovery ?? FailureRecoveryPanel(); failureRecovery = panel
+        let retryable = canRetry(record)
+        let instruction = retryable ? "重试后展示文字供复制，不会自动输入。" : record.mode == "command" ? "请重新选择需要改写的文字并录音。" : "没有可恢复的文字或有效录音。"
+        let detail = Self.recoveryWarning(record) ?? [record.error,instruction].filter { !$0.isEmpty }.joined(separator:"\n")
+        var action: (() -> Void)?
+        if retryable {
+            action = { [weak self] in
+                guard let self else { return }
+                do { try self.retryRecord(id:record.id) }
+                catch {
+                    self.report(error)
+                    if self.phase == "idle", let latest=self.store.state.records.first(where:{$0.id == record.id && !$0.deleted}) { self.showFailureRecovery(latest) }
+                }
+            }
+        }
+        panel.present(detail:detail,action:action)
+    }
+    func retryRecord(id: String) throws {
+        guard var record = store.state.records.first(where: { $0.id == id && !$0.deleted }) else { throw ZiError("记录不存在或已删除。") }
+        if record.status == "completed" || (phase != "idle" && current?.id == id) { return }
+        guard phase == "idle" else { throw ZiError("请等当前任务结束后再重试。") }
+        guard canRetry(record) else { throw ZiError("这条记录没有可重试的文字或录音。") }
+        let hasText = hasRetryText(record)
+        let source = record.audioPath.map { URL(fileURLWithPath:$0) } ?? recordings.appendingPathComponent("unused-text-retry.wav")
+        failureRecovery?.close(); compactResult?.close(); deliveryRecovery?.close(); dictionaryObserver.stop()
+        target = nil; generation += 1; let ticket = generation; current = record
+        var preferences = store.state.preferences
+        if let level=record.refinementLevel { preferences.refinementLevel=level }
+        setPhase("processing_asr")
+        activeTask = Task {
+            await Task.yield()
+            guard ticket == self.generation, !Task.isCancelled else { return }
+            do {
+                var url=source
+                if !hasText, source.pathExtension.lowercased() == "caf" {
+                    url=source.deletingPathExtension().appendingPathExtension("wav")
+                    let integrity=try Recorder.convert(source:source,output:url)
+                    if record.duration == 0 { record.duration=integrity.expectedOutputFrames / 16000 }
+                }
+                await self.process(record:record,url:url,preferences:preferences,ticket:ticket,recoveryPreview:true)
+            } catch {
+                guard ticket == self.generation, !Task.isCancelled else { return }
+                self.current=record; self.failRun(error)
+            }
+        }
+    }
+    @discardableResult func requestRecordingEscape() -> Bool {
+        guard !shortcutCapture.isActive, ["starting","recording"].contains(phase), let record = current else { return false }
+        let ticket = generation, recordID = record.id
+        // Return from the event tap immediately; don't drain capture or write
+        // history inside a system keyboard callback. Bind to this exact task.
+        Task { @MainActor [weak self] in
+            guard let self, self.generation == ticket, self.current?.id == recordID,
+                  ["starting","recording"].contains(self.phase), !self.shortcutCapture.isActive else { return }
+            self.cancelRun(source:"escape_key")
+            self.showTransientNotice("已取消录音")
+        }
+        return true
     }
     func cancelRun(message: String = "任务已取消，未自动交付。", source: String = "unspecified") {
         asrDiagnosticRecordID = nil
@@ -609,24 +694,7 @@ import ServiceManagement
         case "recordState": guard var record = store.state.records.first(where: { $0.id == args["id"] as? String }) else { throw ZiError("记录不存在。") }; record.deleted = args["deleted"] as? Bool ?? true; try store.upsert(record); broadcast(); return snapshot()
         case "checkUpdates": checkUpdates(); return snapshot()
         case "retry":
-            guard var record = store.state.records.first(where: { $0.id == args["id"] as? String && !$0.deleted }) else { throw ZiError("记录不存在或已删除。") }
-            // A queued click can arrive while the same retry is running or after
-            // its result has been persisted. Return the current result once.
-            if record.status == "completed" || (phase != "idle" && current?.id == record.id) { return snapshot() }
-            guard phase == "idle" else { throw ZiError("请等当前任务结束后再重试。") }
-            guard canRetry(record) else { throw ZiError("这条记录没有可重试的文字或录音。") }
-            let hasText = hasRetryText(record)
-            var url = record.audioPath.map { URL(fileURLWithPath:$0) } ?? recordings.appendingPathComponent("unused-text-retry.wav")
-            if !hasText, url.pathExtension == "caf" {
-                let converted = url.deletingPathExtension().appendingPathExtension("wav")
-                let integrity = try Recorder.convert(source:url,output:converted)
-                if record.duration == 0 { record.duration = integrity.expectedOutputFrames / 16000 }
-                url = converted
-            }
-            // A retry is always a preview; no original or newly focused target.
-            target = nil; generation += 1; let ticket = generation; current = record
-            var preferences = store.state.preferences; preferences.refinementLevel = record.refinementLevel
-            setPhase("processing_asr"); activeTask = Task { await self.process(record: record, url: url, preferences: preferences, ticket: ticket) }; return snapshot()
+            try retryRecord(id:args["id"] as? String ?? ""); return snapshot()
         case "copy":
             guard let record = store.state.records.first(where: { $0.id == args["id"] as? String }) else { throw ZiError("记录不存在。") }
             let source = try HistoryCopy.write(record); return ["success":true,"source":source]

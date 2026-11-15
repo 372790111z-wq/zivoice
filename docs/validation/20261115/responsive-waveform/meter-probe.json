@@ -1,0 +1,10 @@
+{
+  "analysisMs" : 3.2495000050403178,
+  "audioSeconds" : 60,
+  "displayUpdates" : 2813,
+  "minimumPeak" : 0.34210526307443739,
+  "pcmUnchanged" : true,
+  "quietSteadyHeightPt" : 8.1578947353398732,
+  "scope" : "Display-only meter CPU, not ASR latency or human audio acceptance",
+  "tenMsPulseOffsetsPassed" : 10
+}

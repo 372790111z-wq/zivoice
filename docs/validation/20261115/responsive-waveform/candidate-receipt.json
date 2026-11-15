@@ -1,0 +1,19 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/responsive-waveform-20261115/candidate-v3/ZiVoice.app",
+  "executableSHA256": "26459458a23709a89119f43a58a5f0ccbedff6aa5aa6344c805a65bae520b441",
+  "sourceDelta": [
+    "native/App.swift",
+    "native/Audio.swift",
+    "native/Focus.swift",
+    "native/RecordingEscapeTests.swift",
+    "native/RecordingHUD.swift",
+    "native/SelfTests.swift",
+    "native/WaveformMeter.swift"
+  ],
+  "sourceFrozen": true,
+  "preservedAllOtherBundleFiles": true,
+  "unchangedFileCount": 9764,
+  "runtimeReusedFromVerifiedInstalledApp": true,
+  "signature": "deep strict passed",
+  "installed": false
+}

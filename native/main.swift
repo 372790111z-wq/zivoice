@@ -128,6 +128,11 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-h
         catch { fputs("Public ASR replay failed: \(error.localizedDescription)\n",stderr); exit(1) }
     }
     RunLoop.main.run()
+} else if CommandLine.arguments.contains("--public-retry-check") {
+    Task { @MainActor in
+        do { try await runPublicRetryCheck(); exit(0) } catch { fputs("Public retry check failed: \(error.localizedDescription)\n",stderr); exit(1) }
+    }
+    RunLoop.main.run()
 } else if CommandLine.arguments.contains("--self-test") {
     Task { @MainActor in
         do { try await runSelfTests(); exit(0) } catch { fputs("Self-test failed: \(error.localizedDescription)\n", stderr); exit(1) }

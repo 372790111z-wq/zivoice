@@ -1,0 +1,42 @@
+{
+  "candidate": "be546d39",
+  "userReported": {
+    "waveformSmoother": true,
+    "automaticInput": true,
+    "otherExperienceNormal": true
+  },
+  "scope": "User acceptance of waveform and input/music experience. Latest two records independently confirm local full refinement and readback; not assumed to be verbatim readings of scripted sentence.",
+  "accuracyBoundary": "Latest longer record text differs from test script; actual spoken words not separately confirmed, so no new amount/time accuracy claim.",
+  "recentRecords": [
+    {
+      "id": "78BBE170-FDE0-45FF-956F-A775DB4AC4D8",
+      "durationSeconds": 14.677333333333333,
+      "postStopElapsedMs": 2287,
+      "asrMs": 1016,
+      "fullNaturalRefinementMs": 861,
+      "deliveryMs": 129,
+      "deliveryStatus": "inserted",
+      "readbackReason": "readback_empty_line_normalized",
+      "audioPathPresent": false,
+      "audioRetention": "discard",
+      "frameContinuity": "continuous_within_one_frame",
+      "outputUnchanged": true
+    },
+    {
+      "id": "F7A4C46E-109B-40CE-A0CD-27CE546A8985",
+      "durationSeconds": 3.8826666666666667,
+      "postStopElapsedMs": 922,
+      "asrMs": 448,
+      "fullNaturalRefinementMs": 140,
+      "deliveryMs": 44,
+      "deliveryStatus": "inserted",
+      "readbackReason": "readback_matched",
+      "audioPathPresent": false,
+      "audioRetention": "discard",
+      "frameContinuity": "continuous_within_one_frame",
+      "outputUnchanged": true
+    }
+  ],
+  "esc": "Previously user accepted on 26459458; implementation unchanged; not retested.",
+  "publication": "Not pushed; DMG not updated."
+}

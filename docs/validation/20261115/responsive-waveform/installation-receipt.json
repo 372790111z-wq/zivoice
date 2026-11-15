@@ -1,0 +1,25 @@
+{
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/responsive-waveform-20261115/previous/ZiVoice.app",
+  "executableSHA256": "26459458a23709a89119f43a58a5f0ccbedff6aa5aa6344c805a65bae520b441",
+  "previousSHA256": "8d4c2685e4f68bc92d5a4e7e05d01dbce18b87ccca742253e327c42dafcaa3b5",
+  "normalizedStateUnchanged": true,
+  "recordCount": 519,
+  "termCount": 5,
+  "onlyApprovedAudioCleaned": "D753BB6C-9A53-475C-A012-BA42A7BE98BE.caf",
+  "remainingTemporaryAudioFiles": 0,
+  "signature": "deep strict passed",
+  "launch": "verified via native UI and installed process path",
+  "humanAcceptance": "pending",
+  "permissions": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "models": "local ASR and full natural refinement ready",
+  "normalizedStateUnchangedAfterLaunch": true,
+  "processes": [
+    "86867 /Users/muyz/Applications/ZiVoice.app/Contents/MacOS/ZiVoice",
+    "86948 /Users/muyz/Applications/ZiVoice.app/Contents/MacOS/ZiVoice --local-text-host 86867 53543"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "asrRun" : {
+    "audioSignal" : {
+      "clippedFraction" : 0,
+      "peak" : 0.620635986328125,
+      "rms" : 0.11049701273702571,
+      "samples" : 67887
+    },
+    "configuredModel" : "Qwen3-ASR-0.6B 8bit (MLX)",
+    "elapsedMs" : 388,
+    "endpoint" : "\/Users\/muyz\/Projects\/zivoice\/build\/realtime-failure-retry-20261115\/ZiVoice-test-public-v2\/Models\/Qwen3-ASR-0.6B-8bit",
+    "inferenceMs" : 386,
+    "provider" : "qwen3",
+    "recognitionProfile" : "qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3",
+    "reportedModel" : "MLX-Audio 0.6.3 \/ Qwen3ASRModel",
+    "requestedModel" : "mlx-community\/Qwen3-ASR-0.6B-8bit@89e96d92ba34aca20b3e29fb10cc284097d1219f",
+    "status" : "success",
+    "transport" : "owned-private-pipe\/MLX"
+  },
+  "automaticPaste" : false,
+  "baselineFinal" : "今天下午四点开会，请不要转账。",
+  "baselineRaw" : "嗯，今天下午四点开会，请不要转账。",
+  "clipboardUnchanged" : true,
+  "mainWindowHidden" : true,
+  "refinement" : {
+    "attemptID" : "2CA17F6A-2CE8-4921-8A90-AEB004AD5C03",
+    "corrections" : [
+
+    ],
+    "level" : "natural",
+    "reason" : "source_edit_lattice_matched",
+    "ruleVersion" : "refinement-v0.3-10",
+    "status" : "success",
+    "validationMs" : 0
+  },
+  "retryElapsedMs" : 790,
+  "retryFinal" : "今天下午四点开会，请不要转账。",
+  "retryRaw" : "嗯，今天下午四点开会，请不要转账。",
+  "scope" : "Actual local ASR and full natural refinement, public synthetic audio, injected failure metadata, native retry button; no live microphone interruption or music-listening claim",
+  "successfulAudioCleanup" : true,
+  "textRun" : {
+    "configuredModel" : "zivoice-qwen2.5-1.5b-q4km",
+    "elapsedMs" : 188,
+    "endpoint" : "http:\/\/127.0.0.1:60609\/v1\/chat\/completions",
+    "inputTokens" : 131,
+    "outputTokens" : 10,
+    "provider" : "local",
+    "reportedModel" : "zivoice-qwen2.5-1.5b-q4km",
+    "requestedModel" : "zivoice-qwen2.5-1.5b-q4km",
+    "status" : "success"
+  },
+  "warningPreserved" : true
+}

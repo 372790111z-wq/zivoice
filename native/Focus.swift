@@ -401,6 +401,9 @@ final class ShortcutMonitor {
     var tap: CFMachPort?
     var source: CFRunLoopSource?
     var onTrigger: ((String) -> Void)?
+    // Return true only when the app accepted cancellation for an active
+    // recording. The existing listen-only tap never swallows another app's Esc.
+    var onRecordingEscape: (() -> Bool)?
     var bindings: [String: [String]] = [:]
     private var fnInput = FnInputRouter()
     private let hardwareFn = HardwareFnMonitor()
@@ -449,6 +452,10 @@ final class ShortcutMonitor {
         case .passThrough: break
         }
         guard type == .keyDown else { return }
+        if code == 53, flags.intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift,.maskSecondaryFn]).isEmpty {
+            guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0, !held.contains(code) else { return }
+            if onRecordingEscape?() == true { held.insert(code); return }
+        }
         guard let key = Self.codes[code] else { return }
         var parts: [String] = []; if flags.contains(.maskCommand) { parts.append("Cmd") }; if flags.contains(.maskControl) { parts.append("Ctrl") }; if flags.contains(.maskAlternate) { parts.append("Alt") }; if flags.contains(.maskShift) { parts.append("Shift") }; parts.append(key)
         let combination = parts.joined(separator: " + ")

@@ -1,0 +1,28 @@
+{
+  "candidateExecutableSHA256": "8d4c2685e4f68bc92d5a4e7e05d01dbce18b87ccca742253e327c42dafcaa3b5",
+  "baseCommit": "6531e429b6324cde9019574c8e71c5a5006e9fac",
+  "branch": "codex/realtime-failure-retry",
+  "uniqueNativeChecks": 791,
+  "threadSanitizer": {
+    "repetitions": 20,
+    "publishedBuffers": 40000,
+    "reportedRaces": 0,
+    "queueSourceSHA256": "0ad5c515a1889df2f3e541a210ab45b49356a71f0bff6a53b8feaf62feb026c8"
+  },
+  "actualLocalRetryMs": 790,
+  "actualLocalASRMs": 388,
+  "actualFullNaturalRefinementMs": 188,
+  "fullNaturalRefinementStatus": "success",
+  "publicSyntheticSourceSHA256": "bd0ac3749d82460fd0d6e9cec4ef31530c4f21014aa544a9aef91cb615553b63",
+  "publicSyntheticText": "嗯，今天下午四点开会，请不要转账。",
+  "failureInjection": "timeline gap metadata on a public synthetic CAF, not a physical microphone interruption",
+  "sourceManifestMatches": true,
+  "installedAppUnchanged": false,
+  "liveMicrophoneMusicAcceptance": "pending",
+  "github": "not pushed",
+  "installer": "not updated",
+  "installedCandidate": "8d4c268",
+  "previousAppBackedUp": true,
+  "postInstallLiveCapture": "one completed recording with continuous frames; user observations pending",
+  "postInstallElapsedMs": 1223
+}

@@ -1,0 +1,24 @@
+{
+  "candidate": "/Users/muyz/Projects/zivoice/build/realtime-failure-retry-20261115/candidate-final/ZiVoice.app",
+  "executableSHA256": "8d4c2685e4f68bc92d5a4e7e05d01dbce18b87ccca742253e327c42dafcaa3b5",
+  "signature": "deep strict passed",
+  "sourceDelta": [
+    "native/App.swift",
+    "native/Audio.swift",
+    "native/CaptureBufferQueue.swift",
+    "native/CaptureBufferQueueTests.swift",
+    "native/CompactResultPanel.swift",
+    "native/FailureRecoveryPanel.swift",
+    "native/FailureRecoveryTests.swift",
+    "native/InputOnlyCapture.swift",
+    "native/Models.swift",
+    "native/SelfTests.swift",
+    "native/main.swift"
+  ],
+  "allManifestSourcesMatchCheckout": true,
+  "preservedOriginalSignedFullRuntime": true,
+  "asrRefinementMusicRouteHUDAndDeliveryCodeUnchanged": true,
+  "installed": false,
+  "humanAcceptance": "pending",
+  "githubPushed": false
+}

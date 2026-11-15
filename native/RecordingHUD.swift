@@ -38,7 +38,10 @@ final class RecordingHUD: NSView {
     private(set) var processingFraction: CGFloat = 0
     private(set) var levels = [Double](repeating: 0, count: 20)
     private(set) var displayLevels = [Double](repeating: 0, count: 10)
+    private var waveMotion = [WaveformMotion](repeating: WaveformMotion(), count: 10)
     private var lastLevelUpdate: TimeInterval = 0
+    private var heldLevel = 0.0
+    private var peakUntil: TimeInterval = 0
     private var lastAnimationFrame: TimeInterval = 0
     private var animation: Timer?
     private var phaseStart = Date()
@@ -124,7 +127,7 @@ final class RecordingHUD: NSView {
         label.textColor=NSColor(white:processing ? 0.65 : 0.95,alpha:1)
         label.stringValue = Self.processingLabel(for:phase,mode:mode) ?? ""
         setAccessibilityValue(["recording": "正在录音", "starting": "正在启动", "processing_asr": "正在识别", "processing_text": "正在处理文字", "delivering": "正在输入"][phase] ?? "就绪")
-        if !recording { levels = Array(repeating: 0, count: 20); displayLevels = Array(repeating: 0, count: 10); lastLevelUpdate = 0 }
+        if !recording { levels = Array(repeating: 0, count: 20); displayLevels = Array(repeating: 0, count: 10); waveMotion = Array(repeating: WaveformMotion(), count: 10); lastLevelUpdate = 0; heldLevel = 0; peakUntil = 0 }
         if phase == "recording" || phase == "starting" {
             lastAnimationFrame = ProcessInfo.processInfo.systemUptime
             let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in
@@ -146,16 +149,20 @@ final class RecordingHUD: NSView {
     }
     func updateLevel(_ level: Double, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         guard phase == "recording" else { return }
-        levels.removeFirst(); levels.append(level.isFinite ? min(1, max(0, level)) : 0); lastLevelUpdate = now; needsDisplay = true
+        let valid = level.isFinite ? min(1, max(0, level)) : 0
+        if valid >= heldLevel || now >= peakUntil {
+            heldLevel = valid; peakUntil = now + 0.06
+        }
+        levels.removeFirst(); levels.append(heldLevel); lastLevelUpdate = now; needsDisplay = true
     }
     func advanceWaveform(deltaTime: TimeInterval, now: TimeInterval) {
         let dt = min(0.05, max(0, deltaTime))
         for index in displayLevels.indices {
             let distance = max(0, abs(Double(index) - 4.5) - 0.5)
-            let sample = levels[levels.count - 1 - Int(distance)]
-            let target = phase == "recording" && now - lastLevelUpdate <= 0.2 ? pow(sample, 0.7) * (1 - distance * 0.16) : 0
-            let seconds = target > displayLevels[index] ? 0.055 : 0.14
-            displayLevels[index] += (target - displayLevels[index]) * (1 - exp(-dt / seconds))
+            let sample = levels[levels.count - 1 - Int(distance / 2)]
+            let target = phase == "recording" && now - lastLevelUpdate <= 0.2 ? sample * (1 - distance * 0.10) : 0
+            waveMotion[index].advance(target: target, deltaTime: dt)
+            displayLevels[index] = waveMotion[index].value
         }
     }
     override func layout() {

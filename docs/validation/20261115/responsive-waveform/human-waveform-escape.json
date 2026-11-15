@@ -1,0 +1,36 @@
+{
+  "candidate": "26459458",
+  "userConfirmed": {
+    "amplitudeIncreased": true,
+    "waveformSmoothness": false,
+    "escapeCancels": true,
+    "noticeDisappears": true,
+    "noInputOnCancel": true,
+    "noMainWindowOnCancel": true
+  },
+  "records": [
+    {
+      "id": "7399D8F1-3AB3-47A8-B106-4F53318CF987",
+      "status": "cancelled",
+      "duration": 1.664,
+      "cancelSource": "escape_key",
+      "postStopElapsedMs": null,
+      "delivery": "pending",
+      "asrMs": null,
+      "refinementMs": null,
+      "refinementStatus": null
+    },
+    {
+      "id": "EC746925-9A63-41AD-9FD7-37147C22D41E",
+      "status": "completed",
+      "duration": 6.133333333333334,
+      "cancelSource": null,
+      "postStopElapsedMs": 1517,
+      "delivery": "displayed",
+      "asrMs": 628,
+      "refinementMs": 444,
+      "refinementStatus": "success"
+    }
+  ],
+  "scope": "Esc human acceptance passed. Waveform smoothness failed; no claim of unchanged recognition accuracy or music based only on this feedback."
+}

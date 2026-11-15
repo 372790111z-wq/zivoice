@@ -1,0 +1,35 @@
+{
+  "installedPath": "/Users/muyz/Applications/ZiVoice.app",
+  "backupPath": "/Users/muyz/Projects/zivoice/build/realtime-failure-retry-20261115/previous/ZiVoice.app",
+  "executableSHA256": "8d4c2685e4f68bc92d5a4e7e05d01dbce18b87ccca742253e327c42dafcaa3b5",
+  "previousSHA256": "11de9201fe6adbab7e2448e16a2a2c3146b543efb74b4b7006b2340335cfac8f",
+  "signature": "deep strict passed",
+  "recordCount": 513,
+  "termCount": 5,
+  "normalizedStateUnchanged": true,
+  "onlyApprovedAudioCleaned": true,
+  "remainingTemporaryAudioFiles": 0,
+  "launch": "verified",
+  "liveAcceptance": "awaiting user observations",
+  "processes": [
+    {
+      "pid": 62112,
+      "executable": "/Users/muyz/Applications/ZiVoice.app/Contents/MacOS/ZiVoice",
+      "role": "application"
+    },
+    {
+      "pid": 62221,
+      "executable": "/Users/muyz/Applications/ZiVoice.app/Contents/MacOS/ZiVoice",
+      "role": "local-text-host"
+    }
+  ],
+  "permissions": {
+    "microphone": true,
+    "accessibility": true,
+    "inputMonitoring": true
+  },
+  "models": "ASR and full natural refinement ready in native UI",
+  "audioPreferences": "auto prefer built-in; mute while recording disabled",
+  "priorStatePreservedAfterNewUserRecording": true,
+  "newRecordCount": 1
+}

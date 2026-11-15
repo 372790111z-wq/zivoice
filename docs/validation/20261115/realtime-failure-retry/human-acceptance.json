@@ -1,0 +1,13 @@
+{
+  "candidate": "8d4c268",
+  "recordID": "8E58AEC7-8311-446B-8AFC-1F43978E0863",
+  "userConfirmed": {
+    "textCorrect": true,
+    "automaticallyInserted": true,
+    "musicNormal": true,
+    "thinkingNormal": true
+  },
+  "machineEvidence": "post-install-record-metrics.json",
+  "manualFailureRetry": "passed; see manual-retry-acceptance.json; public synthetic fixture with actual local models and human button clicks",
+  "scope": "User confirms normal post-restart dictation; does not claim hardware interruption recovery or broad accuracy"
+}

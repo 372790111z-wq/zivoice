@@ -56,6 +56,7 @@ struct AudioCaptureInfo: Codable {
     var temporaryMute: OutputMuteResult?
     var frameIntegrity: AudioFrameIntegrity?
     var conversionIntegrity: AudioConversionIntegrity?
+    var incompleteReason: String?
 }
 struct VoiceRecord: Codable, Identifiable {
     var id = UUID().uuidString
