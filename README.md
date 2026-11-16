@@ -1,6 +1,6 @@
 # ZiVoice
 
-2026-11-13 当前自用测试版：**11de920**，已合入 main。通用输入/回读不依赖目标应用版本名单，保留完整本机整理、Fn、词典和 Thinking 动效。769项检查及WorkBuddy初始空框/追加输入真人体验通过；未完成的设备、准确率与自动学习验收见[交接说明](docs/HANDOFF.md)。
+2026-11-15 当前自用测试版：**be546d39**，源码已合入 main。失败提示直接重试、平滑波形和 Esc 取消已验收，保留完整本机整理、Fn、词典、通用回读和 Thinking。831 项检查及相应真人流程通过；设备、准确率与自动学习的未完成范围见[交接说明](docs/HANDOFF.md)。
 
 [下载自用测试包](https://github.com/372790111z-wq/zivoice/releases/tag/self-use-20261115-waveform-retry) · [新机安装](docs/INSTALL-SELF-USE.md) · [当前交接](docs/HANDOFF.md) · [P0验收范围](docs/validation/20261101/p0-completion/README.md)
 
@@ -47,3 +47,7 @@ GitHub 源码不包含模型、运行环境、录音、私有历史或密钥；�
 从源码准备固定依赖、构建与签名见[开发安装说明](docs/INSTALL-MAC.md)。普通新机用户使用上方 DMG 流程。需求真源：[基础v0.1](docs/requirements/zivoice-prd-v0.1.md)、[首次准备v0.2](docs/requirements/zivoice-first-run-prd-v0.2.md)、[四档整理v0.3](docs/requirements/zivoice-refinement-prd-v0.3.md)、[设置P0/P1/P2 v0.4](docs/requirements/zivoice-settings-completion-prd-v0.4.md)。
 
 历史证据保留：[2026-10-30](docs/validation/20261030/README.md)、[2026-10-31自用包](docs/validation/20261031/self-use-installer/README.md)。当前状态以交接说明顶部及本轮验收记录为准。
+
+## 录音豆与设备Bridge（开发中）
+
+本轮独立实验保存在`codex/soundcore-ble-probe`，配套[Bridge仓库](https://github.com/372790111z-wq/zivoice-device-bridge/tree/codex/system-microphone-pilot)。现用应用和上述DMG没有新增设备入口。Bridge实时首尾完整性/延迟与微信取音仍未验收；换电脑先读[双仓库交接](docs/validation/20261116/device-bridge/README.md)，不要把旧停录补音当实时系统麦克风。
