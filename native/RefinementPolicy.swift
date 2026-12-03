@@ -10,7 +10,7 @@ struct RefinementEvidence: Codable {
     var ruleVersion: String
     init(level: String, status: String, reason: String, validationMs: Int?, corrections: [RefinementCorrection]) {
         self.level = level
-        self.ruleVersion = level == "natural" ? "natural-evidence-v10" : "refinement-v0.3-10"
+        self.ruleVersion = level == "natural" ? "natural-admission-v1" : "refinement-v0.3-10"
         self.status = status
         self.reason = reason
         self.validationMs = validationMs
@@ -40,6 +40,7 @@ struct RefinementPlan {
     let allowsContextualEditing: Bool
     let questions: NaturalQuestions?
     let protectedSpeechRanges: [NSRange]
+    let requiresVerbatim: Bool
     let onsetDeletions: [NSRange]
     let parts: [Part]
     let corrections: [RefinementCorrection]
@@ -117,7 +118,10 @@ struct RefinementPlan {
         protectedSpeechRanges = protectedRanges
         // An explicit verbatim request is data, never an editing instruction.
         let responseOnly = source.unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0) }.map(String.init).joined()
-        if source.contains("逐字") || source.contains("原样记录") || (!responseOnly.isEmpty && responseOnly.allSatisfy { $0 == "嗯" }) {
+        requiresVerbatim = source.contains("逐字") || source.contains("原样记录") ||
+            (level == .natural && source.range(of: #"照录|按原文(?:记录|抄写)|保留[^。！？]{0,20}每一?个字|一字(?:不改|不漏)|一个字都(?:别改|不能改|不要改)|原封不动地?(?:记|抄|写)"#, options: .regularExpression) != nil) ||
+            (!responseOnly.isEmpty && responseOnly.allSatisfy { $0 == "嗯" })
+        if requiresVerbatim {
             questions = nil
             allowsContextualEditing = false
             parts = [Part(variants: [source], literal: true)]; corrections = []; onsetDeletions = []; return
@@ -334,6 +338,7 @@ struct RefinementPlan {
     }
     func accepts(_ result: String) throws -> Bool {
         if !keepsResponse(result) { return false }
+        if naturalDeliveryVeto(result) != nil { return false }
         if level == .natural, NaturalVerifiedEdits.losesSpeechFrame(source, result) { return false }
         if level == .natural, !result.isEmpty, !NaturalDictation.preservesPolarityBreaks(editingText, result) { return false }
         if level == .natural, !NaturalDictation.preservesReferencedRepetition(source, result) { return false }

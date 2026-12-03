@@ -23,9 +23,57 @@ extension RefinementPlan {
         return separators.contains(boundary)
     }
 
+    /// This witness checks the complete before/after assignment, including the
+    /// operand that the speaker withdrew. It applies only outside literal speech.
+    func certifiedCorrection(_ candidate: String) -> Bool {
+        permitsSpokenComposition && ambiguityNote == nil && keepsResponse(candidate) &&
+            NaturalDictation.preservesReferencedRepetition(source, candidate) &&
+            NaturalCorrectionCertificate.permits(source: source, candidate: candidate)
+    }
+
+    func sourceRepairAfterRejection() -> String? {
+        guard level == .natural, !parts.allSatisfy(\.literal), ambiguityNote == nil else { return nil }
+        if permitsSpokenComposition,
+           let draft = NaturalCorrectionCertificate.correctedDraft(source: source),
+           certifiedCorrection(draft) { return draft }
+        guard let draft = NaturalRestatement.draft(source: source), keepsResponse(draft),
+              NaturalRestatement.permits(source: source, candidate: draft) else { return nil }
+        return draft
+    }
+
+    /// Apply the same source-level veto to the model response, recovered
+    /// fragments and source-generated repairs before any can be delivered.
+    func naturalDeliveryVeto(_ proposal: String) -> (reason: String, note: String)? {
+        guard level == .natural, source != proposal else { return nil }
+        if requiresVerbatim {
+            return ("verbatim_requested", "已按要求保留逐字原话。")
+        }
+        if NaturalNamedData.changed(in: source, proposal: proposal) {
+            return ("recorded_value_changed", "整理稿改变了名称或记录值，已保留原话。")
+        }
+        if !NaturalCorrectionCertificate.preservesReferencedCorrection(source: source, candidate: proposal) {
+            return ("referenced_correction_changed", "后文仍需引用改口前的内容，已保留原话。")
+        }
+        if NaturalEditCertificate.changesScope(source: source, candidate: proposal) {
+            return ("scope_boundary_changed", "整理稿改变了条件或转述的范围，已保留原话。")
+        }
+        return nil
+    }
+
     func newMeaningDecision(_ candidate: String) -> (accepted: Bool, reason: String)? {
+        guard level == .natural, !candidate.isEmpty, source != candidate,
+              source.utf16.count <= 1800, candidate.utf16.count <= 2200 else { return nil }
+        if let veto = naturalDeliveryVeto(candidate) { return (false, veto.reason) }
+        if !parts.allSatisfy(\.literal), ambiguityNote == nil, keepsResponse(candidate),
+           NaturalRestatement.permits(source: source, candidate: candidate) {
+            return (true, "source_restatement_checked")
+        }
+        if admitsEditsOutsideProtectedSentences(candidate) {
+            return (true, "protected_sentence_preserved")
+        }
         guard permitsSpokenComposition, !candidate.isEmpty, candidate.utf16.count <= 2200,
               source != candidate else { return nil }
+        if certifiedCorrection(candidate) { return (true, "explicit_correction_checked") }
         guard keepsResponse(candidate), Self.identifiers(in: source) == Self.identifiers(in: candidate), !NaturalVerifiedEdits.losesSpeechFrame(source, candidate),
               NaturalDictation.preservesPolarityBreaks(source, candidate),
               NaturalDictation.preservesReferencedRepetition(source, candidate),
@@ -33,6 +81,15 @@ extension RefinementPlan {
               questions?.collapsesQuestions(candidate) != true,
               !NaturalQuestions.requiresBoundaryProof(source, candidate) else {
             return (false, "protected_speech_relation")
+        }
+        if NaturalEditCertificate.permits(source: source, candidate: candidate) {
+            return (true, "ordered_edits_checked")
+        }
+        // The source may need two edits: resolve the speaker's explicit
+        // correction first, then check the proposal against that full reading.
+        if let repair = sourceRepairAfterRejection(), repair != source,
+           NaturalEditCertificate.permits(source: repair, candidate: candidate) {
+            return (true, "repaired_source_edit_checked")
         }
         if NaturalLexicalProof.accepts(source: source, candidate: candidate) {
             return (true, "source_token_edits_checked")

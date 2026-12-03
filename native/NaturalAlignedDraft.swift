@@ -253,7 +253,11 @@ enum NaturalAlignedDraft {
             guard text != source && text != base && text != candidate else { continue }
             // Relations, qualifiers, and source order must hold for the final
             // merged string, not merely for a detached clause.
-            if NaturalMeaningEvidence.assess(source: base, candidate: text).accepted { return text }
+            if NaturalMeaningEvidence.assess(source: base, candidate: text).accepted ||
+               NaturalEditCertificate.permits(source: source, candidate: text) ||
+               NaturalCorrectionCertificate.permits(source: source, candidate: text) {
+                return text
+            }
         }
         return nil
     }

@@ -403,5 +403,36 @@ func refinementPolicyTests() throws -> [String] {
         throw ZiError("讨论保密范围时不能把说话的对象移到下一句")
     }
     passed.append("preserve-topic-of-confidential-report")
+    let swappedCups = "把清茶那杯放在我这边，等等，我刚才说反了，是果汁放我这边，清茶给我爸。"
+    let assignmentPlan = try RefinementPlan(source: swappedCups, level: .natural)
+    guard assignmentPlan.newMeaningDecision("果汁放我这边，清茶给我爸。")?.accepted == true,
+          assignmentPlan.sourceRepairAfterRejection() != nil,
+          assignmentPlan.newMeaningDecision("清茶放我这边，果汁给我爸。")?.accepted != true else {
+        throw ZiError("自然整理未按改口绑定物品与收件人。")
+    }
+    passed.append("spoken-correction-preserves-both-final-assignments")
+    let scope = "如果门开着，就把椅子搬出去，桌子也搬出去。"
+    let detached = "如果门开着，就把椅子搬出去。桌子也搬出去。"
+    try check(scope, .natural, detached, false, "punctuation-cannot-detach-second-conditional-operation")
+    let quote = try RefinementPlan(source: "标签上印着“慢行”。要是下雨的话，就把推车放到屋里。", level: .natural)
+    guard quote.admitsEditsOutsideProtectedSentences("标签上印着“慢行”。如果下雨，就把推车放到屋里。"),
+          !quote.admitsEditsOutsideProtectedSentences("标签上印着“快行”。如果下雨，就把推车放到屋里。") else {
+        throw ZiError("自然整理未分别保护引文和后续独立陈述。")
+    }
+    passed.append("literal-sentence-locked-while-independent-sentence-edits")
+    guard NaturalNamedData.changed(in: "先搜账号有空时，再把链接给我。",
+                                   proposal: "先搜账号有空，再把链接给我。"),
+          !NaturalNamedData.changed(in: "先搜账号有空时，然后再把链接给我。",
+                                    proposal: "先搜账号有空时，再把链接给我。") else {
+        throw ZiError("自然整理未保护账号原文，或误锁了账号之后的独立分句。")
+    }
+    passed.append("preserve-recorded-value-while-allowing-neighboring-edit")
+    let referenced = "领取日期是周二，我说错了，是周四。把这两个日期都写下来。"
+    let liveDate = try RefinementPlan(source: referenced, level: .natural)
+    guard liveDate.naturalDeliveryVeto("领取日期是周四。把这两个日期都写下来。")?.reason == "referenced_correction_changed",
+          liveDate.naturalDeliveryVeto(referenced) == nil else {
+        throw ZiError("自然整理丢失了后续指令引用的原日期。")
+    }
+    passed.append("keep-retracted-value-used-by-later-instruction")
     return passed
 }

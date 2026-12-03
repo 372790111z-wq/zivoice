@@ -192,13 +192,28 @@ final class ModelServices {
                 }
             }
         }
-        let delivered = revision ?? composed
+        // Keep the actual first and retry responses intact. If neither improves
+        // the transcript, a source-proven correction or restatement can still stand alone.
+        let modelChoice = revision ?? composed
+        let stillUsingInput = modelChoice == text || modelChoice == checkedDraft ||
+            (RefinementPlan.wordCost(modelChoice) * 10 >= RefinementPlan.wordCost(text) * 9 &&
+             modelChoice.range(of: #"不对|我(?:刚才)?(?:说|讲|记)(?:错|反)了|我怎么又说"#,
+                               options: .regularExpression) != nil)
+        let sourceRepair = stillUsingInput && !loopFallback ? plan?.sourceRepairAfterRejection() : nil
+        let proposedDelivery = sourceRepair ?? modelChoice
+        let veto = plan?.naturalDeliveryVeto(proposedDelivery)
+        let delivered = veto == nil ? proposedDelivery : text
         let partial = recovery != nil && delivered != result
         let duration = validationStart.duration(to: .now)
         let checkMs = Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
         let evidence = plan.map { plan in
+            if let veto {
+                return RefinementEvidence(level: plan.level.rawValue, status: "rejected_raw",
+                                          reason: veto.reason, validationMs: checkMs, corrections: [])
+            }
             let reason: String
             if loopFallback { reason = "repeated_generation_after_retry" }
+            else if sourceRepair != nil { reason = "source_repair_checked" }
             else if revision != nil { reason = "local_revision_checked" }
             else if composition != nil { reason = "source_composition_checked" }
             else if verifiedFromDraft { reason = "checked_working_text_edit" }
@@ -208,11 +223,13 @@ final class ModelServices {
             else if preferDraft { reason = "checked_source_draft_retained" }
             else if plan.level == .natural && result == text { reason = "source_unchanged" }
             else { reason = plan.allowsContextualEditing ? "context_edit_checked" : "source_edit_lattice_matched" }
-            return RefinementEvidence(level: plan.level.rawValue, status: revision != nil ? "success" : partial || safeOrganized || (composition != nil && !accepted) ? "partial" : (accepted || recovery != nil ? "success" : "rejected_raw"), reason: reason,
+            return RefinementEvidence(level: plan.level.rawValue, status: revision != nil || sourceRepair != nil ? "success" : partial || safeOrganized || (composition != nil && !accepted) ? "partial" : (accepted || recovery != nil ? "success" : "rejected_raw"), reason: reason,
                                       validationMs: checkMs, corrections: accepted || recovery != nil || revision != nil ? plan.appliedCorrections(in: delivered) : [])
         }
         var note = plan?.ambiguityNote
-        if partial && composition == nil && revision == nil { note = "已整理可核对的内容，部分保留原文。" }
+        if let veto { note = veto.note }
+        else if sourceRepair != nil { note = nil }
+        else if partial && composition == nil && revision == nil { note = "已整理可核对的内容，部分保留原文。" }
         else if !accepted && recovery == nil && composition == nil && revision == nil { note = plan == nil ? "整理结果改变了原文字词，已保留原始转写。" : safeOrganized ? "整理未通过，已按原话做安全清理。" : "整理未通过，已使用原文" }
         else if note == nil && evidence?.reason == "source_unchanged" { note = "本次自然整理输出与原文相同。" }
         if loopFallback { note = "整理模型重试后仍然重复，已保留原始转写。" }

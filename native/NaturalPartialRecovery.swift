@@ -59,7 +59,9 @@ extension RefinementPlan {
     func keepsCheckedDraft(over candidate: String, draft: String) throws -> Bool {
         guard level == .natural, draft != source, draft != candidate else { return false }
         if candidate == source { return true }
-        return try !RefinementPlan(source: draft, level: .natural).accepts(candidate)
+        let checkedPlan = try RefinementPlan(source: draft, level: .natural)
+        if try checkedPlan.accepts(candidate) { return false }
+        return checkedPlan.newMeaningDecision(candidate)?.accepted != true
     }
 
     /// Called only after whole-text validation fails. Source boundaries govern
@@ -133,7 +135,14 @@ extension RefinementPlan {
             let onsetsMatch = local.onsetDeletions.allSatisfy {
                 onsetDeletions.contains(NSRange(location: sourceOffset + $0.location, length: $0.length))
             }
-            if correctionsMatch, onsetsMatch, !rhs.body.isEmpty, try local.accepts(piece) {
+            // Only context-independent surface edits may be certified within a
+            // slice. A cut cannot grant permission to retract a previous event.
+            let outsideProtectedSpeech = !protectedSpeechRanges.contains {
+                NSIntersectionRange(range, $0).length > 0
+            }
+            let surfaceEdit = outsideProtectedSpeech && corrections.isEmpty &&
+                NaturalEditCertificate.permits(source: original, candidate: piece)
+            if correctionsMatch, onsetsMatch, !rhs.body.isEmpty, try (local.accepts(piece) || surfaceEdit) {
                 output += piece
                 edited = true
             } else {
