@@ -1,6 +1,6 @@
 """ZiVoice-owned local ASR child. Anonymous pipes only; no microphone/network."""
 from pathlib import Path
-import os,sys,struct,json,time,threading,subprocess,hashlib,contextlib,importlib.metadata,re
+import os,sys,struct,json,time,threading,subprocess,hashlib,contextlib,importlib.metadata,re,unicodedata
 PROTOCOL='qwen3-asr-mlx-0.6.3-v4'
 MODEL_HASHES = {'chat_template.json': '75a8cfca24f00de72d796fbfed6858fc9614ef3dabd8696684cc3bc03a9c58ff', 'config.json': '5d104a945fed08728ab010f12bf3ce5ab4d0794bba276d81bff5bd83ae9d2be0', 'generation_config.json': '1da527824d81e07118facff437e03f2e24a23311e3bdeb2368973fe77e5f275c', 'merges.txt': '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5', 'model.safetensors': 'b5bfe4abc1b4c6e58b633096682ec2b6297298add1527119936107d211adf0e8', 'model.safetensors.index.json': 'caa32ece76c395ba241533eb4aceb0efbc72488ef3d8d2fd3c677ce068dad57d', 'preprocessor_config.json': '45e120a4eda2c20c5d7f2ea9354e63536bf35e27aa573fb7cdf78017b378770d', 'tokenizer_config.json': '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c', 'vocab.json': 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910'}
 
@@ -83,6 +83,123 @@ def output_complete(tokens,segments,duration,limit=8192):
         previous=end
     return previous>=duration-.05
 
+def glossary_echo_spans(text,hotwords,all_lists=False):
+    """A list-shaped hint run is evidence for replay, never permission to delete."""
+    normalize=lambda value:unicodedata.normalize('NFKC',value).casefold()
+    words=set(normalize(w.strip()) for w in hotwords if w.strip())
+    if len(words)<2 or not isinstance(text,str):return []
+    text=normalize(text)
+    pattern=re.compile('|'.join(re.escape(w) for w in sorted(words,key=lambda w:(-len(w),w))))
+    separators=set(',;、|/ \t\r\n')
+    terminal=separators|set('.。!?！？:：')
+    def ascii_word(c):return c.isascii() and (c.isalnum() or c=='_')
+    groups=[];group=[]
+    for match in pattern.finditer(text):
+        word=match.group()
+        if (ascii_word(word[0]) and match.start()>0 and ascii_word(text[match.start()-1]) or
+            ascii_word(word[-1]) and match.end()<len(text) and ascii_word(text[match.end()])):continue
+        gap=text[group[-1].end():match.start()] if group else ''
+        if group and not (gap and all(c in separators for c in gap)):
+            groups.append(group);group=[]
+        group.append(match)
+    if group:groups.append(group)
+    spans=[]
+    for group in groups:
+        distinct={m.group() for m in group}
+        if len(distinct)<2:continue
+        tail=text[group[-1].end():]
+        # A silent chunk may put an isolated hesitation after a partial hint
+        # list. It is still evidence for an independent replay, not deletion.
+        tail_is_terminal=all(c in terminal for c in tail) or bool(re.fullmatch(
+            r'[\s,;、|/.。!?！？:：]+(?:嗯|呃|啊|um|uh)[\s,;、|/.。!?！？:：]*',tail))
+        if all_lists or distinct==words or tail_is_terminal:
+            spans.append((group[0].start(),group[-1].end()))
+    return spans
+
+def glossary_echo(text,hotwords):
+    return bool(glossary_echo_spans(text,hotwords))
+
+def recovery_preserves_source(source,recovered,hotwords):
+    # Mask suspected hint lists only for comparison. Never return this masked
+    # text as a transcript: the result still comes entirely from fresh audio.
+    def unhinted(text):
+        text=unicodedata.normalize('NFKC',text).casefold()
+        for lo,hi in reversed(glossary_echo_spans(text,hotwords,all_lists=True)):
+            text=text[:lo]+' '+text[hi:]
+        return text
+    def anchor(text):
+        text=''.join(text.split())
+        chars=[]
+        for i,c in enumerate(text):
+            if c.isalnum() or unicodedata.category(c).startswith('S') or c in '+-−*/=%¥$@#_':chars.append(c)
+            elif unicodedata.category(c).startswith('P') and i>0 and i+1<len(text) and text[i-1].isnumeric() and text[i+1].isnumeric():chars.append(c)
+        return ''.join(chars)
+    before=anchor(unhinted(source))
+    if not before:return True  # An entire list needs independent audio evidence.
+    after=unhinted(recovered)
+    if anchor(after)==before:return True
+    # A silent final chunk can add an isolated hesitation. Permit that existing
+    # ASR behavior, but never accept changed words, values, signs or negations.
+    filler=re.search(r'[\s,。.!！？?]+(?:嗯|呃|啊|um|uh)[\s,。.!！？?]*$',after)
+    return filler is not None and anchor(after[:filler.start()])==before
+
+def recognize_pcm(model,pcm,language,numeric_context,hotwords,np):
+    """Bounded inference shared by the pipe entry point and fake-backend tests."""
+    prefix,profile=input_profile(language,numeric_context)
+    aligned=aligned_audio(pcm,prefix,np)
+    lang={0:None,1:'Chinese',2:'Japanese',3:'English'}[language]
+    attempts=0
+    def generate(audio,hints):
+        nonlocal attempts
+        attempts+=1
+        with contextlib.redirect_stdout(sys.stderr):
+            result=model.generate(audio,language=lang,max_tokens=8192,temperature=0,verbose=False,
+                                  chunk_duration=30,hotwords=list(hints),system_prompt=None)
+        if not output_complete(result.generation_tokens,result.segments,len(audio)/16000):
+            return None,{'status':'error','code':'truncated'}
+        if not isinstance(result.text,str):return None,{'status':'error','code':'runtime_error'}
+        return result,None
+    def echoed(result,hints):
+        return bool(hints) and (glossary_echo(result.text,hints) or
+            any(glossary_echo(s.get('text',''),hints) for s in result.segments))
+    def round_once(hints):
+        result,error=generate(aligned,hints)
+        if error:return error
+        if echoed(result,hints):return {'echo':True,'anchors':[result.text]}
+        text=result.text.strip()
+        if not text:return {'status':'no_speech'}
+        selected=prefix;round_attempts=1
+        if prefix and split_quantity_boundary(text):
+            replay,error=generate(pcm,hints)
+            if error:return error
+            if echoed(replay,hints):return {'echo':True,'anchors':[text,replay.text]}
+            original=replay.text.strip()
+            if not original:return {'status':'error','code':'boundary_disagreement'}
+            choice=boundary_replay_choice(text,original);round_attempts=2
+            if choice=='unconfirmed':return {'status':'error','code':'boundary_disagreement'}
+            if choice=='original':text=original;selected=0
+        return {'status':'ok','text':text,'selectedAudioPrefixSamples':selected,
+                'selectedRoundAttempts':round_attempts}
+    try:
+        reply=round_once(hotwords)
+    except Exception:
+        return {'status':'error','code':'runtime_error'}
+    recovered=bool(reply.get('echo'))
+    if recovered:
+        anchors=reply['anchors']
+        # Fresh decoder inputs, identical audio. Even a genuine spoken list is
+        # allowed when the independent no-hints inference hears it again.
+        try:reply=round_once(())
+        except Exception:return {'status':'error','code':'glossary_recovery_failed','recoveryFailure':'runtime_error'}
+        if reply.get('status')=='error':
+            return {'status':'error','code':'glossary_recovery_failed','recoveryFailure':reply['code']}
+        if reply.get('status')=='ok' and any(not recovery_preserves_source(a,reply['text'],hotwords) for a in anchors):
+            return {'status':'error','code':'glossary_recovery_failed','recoveryFailure':'source_changed'}
+    if reply.get('status')=='ok':
+        reply.update(audioPrefixSamples=prefix,asrAttempts=attempts,
+                     glossaryRecovery=recovered,recognitionProfile=profile)
+    return reply
+
 def main():
     if len(sys.argv)!=5:return 2
     try:parent=int(sys.argv[1])
@@ -148,26 +265,14 @@ def main():
             started=time.monotonic();gate.stdin.write(gate_header+data);gate.stdin.flush();decision=read_frame(gate.stdout)
             if decision.get('status')=='no_speech':frame({'status':'no_speech'});continue
             if decision.get('status')!='speech':frame({'status':'error','code':'vad_runtime'});continue
-            lang={0:None,1:'Chinese',2:'Japanese',3:'English'}[language]
-            prefix_samples,profile=input_profile(language,numeric_context)
-            asr_pcm=aligned_audio(pcm,prefix_samples,np)
-            with contextlib.redirect_stdout(sys.stderr):
-                result=model.generate(asr_pcm,language=lang,max_tokens=8192,temperature=0,verbose=False,chunk_duration=30,**({'hotwords':hotwords} if hotwords else {}))
-            if not output_complete(result.generation_tokens,result.segments,len(asr_pcm)/16000):frame({'status':'error','code':'truncated'});continue
-            text=result.text.strip()
-            if not text:frame({'status':'no_speech'});continue
-            attempts=1;selected_prefix=prefix_samples
-            if prefix_samples and split_quantity_boundary(text):
-                # Only the rare malformed quantity/operator boundary is replayed.
-                # Keep baseline commas solely when every other character agrees;
-                # conflicting numbers/negations never get a guessed winner.
-                with contextlib.redirect_stdout(sys.stderr):
-                    replay=model.generate(pcm,language=lang,max_tokens=8192,temperature=0,verbose=False,chunk_duration=30,**({'hotwords':hotwords} if hotwords else {}))
-                if not output_complete(replay.generation_tokens,replay.segments,count/16000):frame({'status':'error','code':'truncated'});continue
-                original=replay.text.strip();choice=boundary_replay_choice(text,original);attempts=2
-                if choice=='unconfirmed':frame({'status':'error','code':'boundary_disagreement'});continue
-                if choice=='original':text=original;selected_prefix=0
-            frame({'status':'ok','text':text,'modelType':loaded,'inferenceMs':round((time.monotonic()-started)*1000),'vadMs':decision.get('vadMs'),'speechSegments':decision.get('speechSegments'),'audioPrefixSamples':prefix_samples,'selectedAudioPrefixSamples':selected_prefix,'asrAttempts':attempts,'recognitionProfile':profile})
+            reply=recognize_pcm(model,pcm,language,numeric_context,hotwords,np)
+            if reply.get('status')=='ok':
+                reply.update(modelType=loaded,inferenceMs=round((time.monotonic()-started)*1000),
+                             vadMs=decision.get('vadMs'),speechSegments=decision.get('speechSegments'))
+            frame(reply)
+            # A content disagreement or token limit is not a broken runtime.
+            # Keep it ready for the next user action; retire only real faults.
+            if reply.get('code')=='runtime_error' or reply.get('recoveryFailure')=='runtime_error':return 3
         return 0
     except (EOFError,BrokenPipeError):return 0
     except Exception:

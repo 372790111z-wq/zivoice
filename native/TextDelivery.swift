@@ -91,7 +91,7 @@ struct EditorSnapshot: Equatable {
 
 }
 struct TextDeliveryResult: Codable {
-    var status: String // inserted (strict), displayed (presence only), unconfirmed, card
+    var status: String // dispatched (paste event posted, not read), inserted (strict readback), displayed (presence only), unconfirmed, card
     var method: String
     var reason: String
     var axStatus: Int32?
@@ -149,6 +149,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     var canPaste: Bool { get }
     var prefersPaste: Bool { get }
     var canTypeDirect: Bool { get }
+    var hasUnselectedNativeCaret: Bool { get }
     func capabilities() -> EditorCapabilities
     func isCurrent() -> Bool
     func focusState() -> EditorFocusState
@@ -159,11 +160,18 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt
     func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt
     func finishPaste(confirmed: Bool)
+    // Plain dictation. Only permission, secure input and foreground focus may
+    // gate the paste; readable AX value/selection never does.
+    func allowsDispatch() -> Bool
+    func beginDispatch(_ text: String) -> PasteAttempt
 }
 
 @MainActor extension EditorDeliveryEndpoint {
     var canTypeDirect: Bool { false }
+    var hasUnselectedNativeCaret: Bool { false }
     func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt { .notPosted("direct_input_unsupported") }
+    func allowsDispatch() -> Bool { capabilities().canPaste }
+    func beginDispatch(_ text: String) -> PasteAttempt { .notPosted("dispatch_unsupported") }
     func capabilities() -> EditorCapabilities { EditorCapabilities(canReplaceAX:canReplaceAX,canPaste:canPaste) }
     func focusState() -> EditorFocusState { isCurrent() ? .same : .changed }
     func didRetryFocus() {}
@@ -188,6 +196,10 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         return "focus_unavailable"
     }
     static func allowsEditing(role: String, subrole: String) -> Bool { role != "AXSecureTextField" && subrole != "AXSecureTextField" }
+    static func allowsDispatch(role:String,subrole:String) -> Bool {
+        let widgets:Set<String>=["AXButton","AXMenuItem","AXMenuBarItem","AXMenu","AXMenuBar","AXCheckBox","AXRadioButton","AXSlider","AXScrollBar","AXSplitter","AXToolbar"]
+        return allowsEditing(role:role,subrole:subrole) && !widgets.contains(role)
+    }
     static func allowsDirectInput(role:String,subrole:String) -> Bool {
         allowsEditing(role:role,subrole:subrole) && ["AXTextArea","AXTextField","AXComboBox"].contains(role)
     }
@@ -273,6 +285,40 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
               after.selection == NSRange(location:text.utf16.count,length:0) else {return false}
         return true
     }
+    // Some editors update their caret before AXValue and character count.
+    // An exact independent range proves presence only, never preservation.
+    static func insertedRangeVisible(before: EditorSnapshot, after: EditorSnapshot, text: String, endpoint: any EditorDeliveryEndpoint) -> Bool {
+        guard before.verifiable, !after.verifiable, !text.isEmpty, text.utf16.count <= 12000,
+              let prior = before.value, !prior.contains(text), after.value == prior,
+              let start = before.selection, let end = after.selection,
+              start.length == 0, end.length == 0, EditorSnapshot.validSelection(start, in: prior),
+              before.evidence["characters"] == prior.utf16.count,
+              after.evidence["characters"] == prior.utf16.count,
+              end.location == start.location + text.utf16.count,
+              end.location > prior.utf16.count else { return false }
+        return endpoint.text(in: NSRange(location: start.location, length: text.utf16.count)) == text
+    }
+
+    // Plain dictation ends when one standard paste has been posted. The result
+    // is only "dispatched": no readback decides completion, no second
+    // insertion or Return is ever sent, and no field text is read here.
+    static func dispatch(_ text: String, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
+        try Task.checkCancellation()
+        guard !text.isEmpty else { return TextDeliveryResult(status:"card",method:"none",reason:"empty_text") }
+        if let reason = try await focusFailure(endpoint) { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
+        if TemporaryPasteboard.hasPendingRestores {
+            try await TemporaryPasteboard.waitForPendingRestores()
+            if let reason = try await focusFailure(endpoint) { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
+        }
+        guard endpoint.allowsDispatch() else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
+        // An unconfirmed queued event keeps the short clipboard-restore drain.
+        defer { endpoint.finishPaste(confirmed:false) }
+        switch endpoint.beginDispatch(text) {
+        case .posted: return TextDeliveryResult(status:"dispatched",method:"native_paste",reason:"paste_event_posted")
+        case .notPosted(let reason): return TextDeliveryResult(status:"card",method:"none",reason:reason)
+        }
+    }
+
     static func deliver(_ text: String, replacingSelection: Bool, requireCapturedSelection: Bool = false, to endpoint: any EditorDeliveryEndpoint) async throws -> TextDeliveryResult {
         try Task.checkCancellation()
         guard !text.isEmpty else { return TextDeliveryResult(status:"card",method:"none",reason:"empty_text") }
@@ -284,7 +330,15 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         let capabilities = endpoint.capabilities()
         guard capabilities.canReplaceAX || capabilities.canPaste else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
         let before = endpoint.snapshot()
-        if requireCapturedSelection, endpoint.selectionAtCapture == nil || before.selection == nil {
+        if requireCapturedSelection {
+            guard !replacingSelection, endpoint.selectedTextAtCapture.isEmpty,
+                  (endpoint.selectionAtCapture?.length ?? 0) == 0, (before.selection?.length ?? 0) == 0 else {
+                return TextDeliveryResult(status:"card",method:"none",reason:"selection_present")
+            }
+            guard capabilities.canPaste else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
+        }
+        if requireCapturedSelection, endpoint.selectionAtCapture == nil || before.selection == nil,
+           replacingSelection || !endpoint.hasUnselectedNativeCaret {
             return TextDeliveryResult(status:"card",method:"none",reason:"selection_unavailable")
         }
         if before.value != nil, before.selection != nil, expectedValue(before:before,text:text) == nil { return TextDeliveryResult(status:"card",method:"none",reason:"invalid_selection_range") }
@@ -293,7 +347,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             guard !endpoint.selectedTextAtCapture.isEmpty, let range = before.selection,
                   endpoint.text(in:range) == endpoint.selectedTextAtCapture else { return TextDeliveryResult(status:"card",method:"none",reason:"replacement_selection_changed") }
         }
-        let usePaste = capabilities.canPaste && (endpoint.prefersPaste || !capabilities.canReplaceAX || before.value == nil || before.selection == nil)
+        let usePaste = capabilities.canPaste && (requireCapturedSelection || endpoint.prefersPaste || !capabilities.canReplaceAX || before.value == nil || before.selection == nil)
         let method: String, axStatus: Int32?
         var readbackConfirmed = false
         defer { endpoint.finishPaste(confirmed:readbackConfirmed) }
@@ -304,7 +358,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             case .notPosted(let reason):
                 // Only a preparation failure proves that no editing event was
                 // sent. Never fall back after an attempted paste or changed text.
-                guard ["clipboard_unavailable","clipboard_unreadable_format","clipboard_read_unavailable","diagnostic_direct_input"].contains(reason), before.value != nil, before.selection != nil,
+                guard !requireCapturedSelection, ["clipboard_unavailable","clipboard_unreadable_format","clipboard_read_unavailable","diagnostic_direct_input"].contains(reason), before.value != nil, before.selection != nil,
                       endpoint.isCurrent(), endpoint.snapshot() == before else {
                     return TextDeliveryResult(status:"card",method:"none",reason:reason)
                 }
@@ -346,7 +400,8 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             evidence["insertedUTF16"] = text.utf16.count
             evidence["expectedUTF16"] = expectedValue(before:before,text:text)?.utf16.count ?? -1
             evidence["afterEqualsInserted"] = lastAfter.value == text ? 1 : 0
-            evidence["completeResultStableReads"] = status == "displayed" ? 2 : 0
+            evidence["completeResultStableReads"] = status == "displayed" && reason == "complete_result_visible_original_change_unverified" ? 2 : 0
+            evidence["insertedRangeStableReads"] = reason == "inserted_range_visible_stale_value" ? 2 : 0
             var result=TextDeliveryResult(status:status,method:method,reason:reason,axStatus:axStatus,readback:evidence)
             if status == "inserted" {
                 result.learningObservation=DictionaryObservation.verifiedDelivery(before:before,after:lastAfter,inserted:text)
@@ -362,7 +417,8 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             let exact=verified(before:before,after:after,text:text,endpoint:endpoint)
             let normalized=["native_paste","unicode_after_unposted_paste"].contains(method) && !replacingSelection && verifiedEmptyLine(before:before,after:after,text:text)
             let visible=["native_paste","unicode_after_unposted_paste"].contains(method) && !replacingSelection && completeResultVisible(before:before,after:after,text:text)
-            if exact || normalized || visible {
+            let rangeVisible = method == "native_paste" && !replacingSelection && insertedRangeVisible(before: before, after: after, text: text, endpoint: endpoint)
+            if exact || normalized || visible || rangeVisible {
                 guard endpoint.isCurrent() else {return result("unconfirmed","focus_changed_during_readback")}
             }
             if exact || normalized {
@@ -371,12 +427,12 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
                 let exactReason=expected != nil && expected != after.value ? "readback_full_insertion_delta" : "readback_matched"
                 return result("inserted",exact ? exactReason : "readback_empty_line_normalized")
             }
-            if visible,previousVisible == after {
+            if visible || rangeVisible, previousVisible == after {
                 // Keep the unconfirmed-event clipboard drain: visible text is
                 // not proof that every queued native event has been consumed.
-                return result("displayed","complete_result_visible_original_change_unverified")
+                return result("displayed", rangeVisible ? "inserted_range_visible_stale_value" : "complete_result_visible_original_change_unverified")
             }
-            previousVisible=visible ? after : nil
+            previousVisible = visible || rangeVisible ? after : nil
             // Rich editors can expose an intermediate accessibility value while
             // consuming a posted paste. Observe within the existing readback
             // window, without another edit, and require the same exact match.

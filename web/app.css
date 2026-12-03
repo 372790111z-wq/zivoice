@@ -10,3 +10,29 @@ body.dark{--ink:#ededed;--muted:#aaa;--line:#383838;--panel:#2e2c2c;--surface:#2
 /* Keep setting labels readable when the value contains several choices. */
 .row>label{min-width:125px}.row>div:not(.shortcut-editor){min-width:0;flex:1}.formgrid{grid-template-columns:132px minmax(0,1fr)}#microphone{width:248px;max-width:52%}
 @media(max-width:620px){.formgrid{grid-template-columns:1fr}.row>label{min-width:0}#microphone{width:100%;max-width:100%}.heat{grid-template-rows:repeat(7,8px);gap:3px}.heat i{height:8px}}
+
+.heat-key{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted)}
+.heat-key span{display:flex;align-items:center;gap:4px;font-size:12px}
+.heat-key i{width:10px;height:10px;border-radius:3px}
+.activity{--freq0:#eef0f3;--freq1:#cedcfe;--freq2:#a0bafa;--freq3:#6389ef;--freq4:#315cdf}
+.dark .activity{--freq0:#46484e;--freq1:#455477;--freq2:#506bac;--freq3:#7191dd;--freq4:#9db9ff}
+.freq-0{background:var(--freq0)}.freq-1{background:var(--freq1)}.freq-2{background:var(--freq2)}.freq-3{background:var(--freq3)}.freq-4{background:var(--freq4)}
+.stat small,#sessionSummary{display:block;color:var(--muted);font-size:11px;line-height:1.5;margin-top:5px}
+
+/* Daily detail uses the same week columns and frequency palette as the grid. */
+.heatmap{--heat-size:14px;--heat-column-gap:5px;--heat-row-gap:8px;margin:26px 0 14px}
+.heatmap .heat,.heat-months{display:grid;grid-template-columns:repeat(26,minmax(0,var(--heat-size)));justify-content:space-between;column-gap:var(--heat-column-gap)}
+.heatmap .heat{grid-template-rows:repeat(7,var(--heat-size));row-gap:var(--heat-row-gap);margin:0}
+.heat-months{color:var(--muted);font-size:12px;line-height:18px;margin-bottom:10px}
+.heat-months span{white-space:nowrap}.heat-months span:last-child{text-align:right}
+.heat-cell,.heat-future{width:100%;height:var(--heat-size);min-width:0;border:0;border-radius:3px;display:block;padding:0;position:relative;box-shadow:none}
+.heat-cell{--cell-color:var(--freq0);background:var(--cell-color)}
+.heat-cell.freq-1{--cell-color:var(--freq1)}.heat-cell.freq-2{--cell-color:var(--freq2)}.heat-cell.freq-3{--cell-color:var(--freq3)}.heat-cell.freq-4{--cell-color:var(--freq4)}
+.heat-cell:hover,.heat-cell:focus-visible,.heat-cell.showing{background:var(--cell-color);outline:2px solid var(--ink);outline-offset:2px;z-index:1}
+.heat-cell[aria-current="date"]:after{content:"";position:absolute;inset:3px;border-radius:1px;box-shadow:0 0 0 1px var(--ink)}
+.heat-hint{font-size:11px;color:var(--muted);margin:0 0 12px}
+.heat-tooltip{position:fixed;z-index:19;width:238px;max-width:calc(100vw - 16px);padding:17px 19px;border:1px solid var(--line);border-radius:15px;background:var(--surface);color:var(--ink);box-shadow:0 10px 34px #00000017;pointer-events:none}
+.heat-tip-date{font-size:12px;color:var(--muted);margin-bottom:9px}
+.heat-tip-value{display:flex;align-items:baseline;gap:5px;line-height:1.3}.heat-tip-number{font-size:26px;font-weight:650;letter-spacing:-.5px;font-variant-numeric:tabular-nums}.heat-tip-value small{font-size:13px;font-weight:500}
+.heat-tip-meta{font-size:12px;color:var(--muted);margin-top:8px}
+@media(max-width:620px){.heatmap{--heat-size:8px;--heat-column-gap:3px;--heat-row-gap:3px}.heat-cell,.heat-future{border-radius:2px}.heat-cell[aria-current="date"]:after{inset:2px}.heat-months{font-size:11px}}

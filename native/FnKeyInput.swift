@@ -80,6 +80,7 @@ struct HardwareFnKeyState {
 final class HardwareFnMonitor {
     var onChange: ((Bool, UInt64) -> Void)?
     var onCancel: (() -> Void)?
+    var isRunning: Bool { manager != nil }
     private var manager: IOHIDManager?
     private var keys = HardwareFnKeyState()
     private var timebase: mach_timebase_info_data_t = {

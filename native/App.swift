@@ -18,18 +18,23 @@ import ServiceManagement
     var publicPairProbe: PublicASRPairProbe?
     let shortcutCapture = ShortcutCapture()
     var shortcutCaptureID: String?
+    private var mainWindowOpen = false
     var window: NSWindow!
     var web: WKWebView!
     var statusItem: NSStatusItem!
     var microphoneMenu: NSMenu?
     var floating: NSPanel!
     var recordingHUD: RecordingHUD!
+    var blockedNoticePanel: BlockedNoticePanel?
+    var shortcutRecoveryTask: Task<Void, Never>?
     var resultCard: ResultCard?
     var compactResult: CompactResultPanel?
     var deliveryRecovery: DeliveryRecoveryPanel?
     var failureRecovery: FailureRecoveryPanel?
     var dictionaryNotice: CompactResultPanel?
     let dictionaryObserver=DictionaryEditObserver()
+    let dictionaryLearner=DictionaryLearningCoordinator()
+    var dictionaryNoticeTask:Task<Void,Never>?
     var appleSession: (any AppleRecognitionSession)?
     var current: VoiceRecord?
     var target: FocusTarget?
@@ -67,14 +72,14 @@ import ServiceManagement
     func applicationDidFinishLaunching(_ notification: Notification) {
         let background = LoginItemController.backgroundLaunch(event:NSAppleEventManager.shared().currentAppleEvent)
         ZiVoiceBrand.installApplicationIcon()
-        NSApp.setActivationPolicy(store.state.preferences.showDock ? .regular : .accessory)
+        updateActivationPolicy()
         NSApp.appearance = NSAppearance(named: store.state.preferences.theme == "dark" ? .darkAqua : .aqua)
         buildMainMenu(); buildWindow(); buildStatusMenu(); buildFloating()
         localText.onChange = { [weak self] in self?.broadcast() }
         services.onASRStateChange = { [weak self] in self?.broadcast() }
         if ZiVoicePaths.isSelfUsePackage {
             firstRun = FirstRunSetup(owner:self); firstRun?.onChange = { [weak self] in self?.broadcast() }
-            if firstRun?.automaticallyRequired == true { if background { firstRun?.startExistingOnly() } else { firstRun?.start() } }
+            if firstRun?.automaticallyRequired == true { if background || store.state.needsAutomaticLocalSetup != true { firstRun?.startExistingOnly() } else { firstRun?.start() } }
         } else {
             if store.state.preferences.localDictation == true { localText.warm() }
             services.warmASR(store.state.preferences.asr)
@@ -86,6 +91,7 @@ import ServiceManagement
             MainActor.assumeIsolated { self?.requestRecordingEscape() ?? false }
         }
         shortcutsEnabled = shortcuts.start()
+        scheduleShortcutRecoveryIfNeeded()
         let pairFlags = ["--public-asr-pair-test","--public-asr-source-pair-test"].filter { CommandLine.arguments.contains($0) }
         if let flag = pairFlags.first, let index = CommandLine.arguments.firstIndex(of:flag), index+1 < CommandLine.arguments.count {
             do {
@@ -111,9 +117,14 @@ import ServiceManagement
         loginItemState = loginItem.snapshot
         if !background { showWindow() }
     }
-    func applicationDidBecomeActive(_ notification: Notification) { firstRun?.refreshPermissions(); loginItemState = loginItem.snapshot; broadcast() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if mainWindowOpen, window?.isMiniaturized == true {
+            window.deminiaturize(nil)
+            window.makeKeyAndOrderFront(nil)
+        }
+        firstRun?.refreshPermissions(); loginItemState = loginItem.snapshot; recheckListeningAfterActivation(); broadcast() }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { showWindow() }
+        if !mainWindowOpen || window.isMiniaturized || !flag { showWindow() }
         return false
     }
     func buildMainMenu() {
@@ -152,11 +163,12 @@ import ServiceManagement
         statusItem.button?.setAccessibilityLabel("ZiVoice"); statusItem.button?.toolTip = "ZiVoice"
         let menu = NSMenu()
         func item(_ title: String, _ action: Selector, _ key: String = "") { let row = NSMenuItem(title: title, action: action, keyEquivalent: key); row.target = self; menu.addItem(row) }
-        item("打开 ZiVoice 主页", #selector(openHome)); item("显示历史记录", #selector(openHistory)); item("将词汇添加到词典", #selector(addDictionaryTerm)); menu.addItem(.separator())
+        item("打开 ZiVoice 主页", #selector(openHome)); item("显示历史记录", #selector(openHistory)); item("复制最近转写", #selector(copyLatestTranscription)); item("将词汇添加到词典", #selector(addDictionaryTerm)); menu.addItem(.separator())
+        let recheck = NSMenuItem(title: "重新检查录音准备", action: #selector(recheckReadinessPressed), keyEquivalent: ""); recheck.target = self; recheck.tag = 9001; menu.addItem(recheck)
         item("开始 / 结束口述", #selector(dictationPressed)); item("开始 / 结束翻译", #selector(translationPressed)); item("开始 / 结束问答", #selector(askPressed)); item("取消当前任务", #selector(cancelPressed(_:))); item("设置…", #selector(openSettings), ",")
         let mic = NSMenuItem(title: "选择麦克风", action: nil, keyEquivalent: ""), sub = NSMenu()
         microphoneMenu = sub; sub.delegate = self; populateMicrophoneMenu(sub, devices: Hardware.devices())
-        mic.submenu = sub; menu.addItem(mic); menu.addItem(.separator()); let version = NSMenuItem(title: "ZiVoice \(appVersion)", action: nil, keyEquivalent: ""); version.isEnabled = false; menu.addItem(version); item("检查更新…", #selector(checkUpdates)); item("退出 ZiVoice", #selector(quit), "q"); statusItem.menu = menu
+        mic.submenu = sub; menu.addItem(mic); menu.addItem(.separator()); let version = NSMenuItem(title: "ZiVoice \(appVersion)", action: nil, keyEquivalent: ""); version.isEnabled = false; menu.addItem(version); item("检查更新…", #selector(checkUpdates)); item("退出 ZiVoice", #selector(quit), "q"); menu.delegate = self; statusItem.menu = menu
     }
     func populateMicrophoneMenu(_ sub: NSMenu, devices: [AudioDevice]) {
         sub.removeAllItems()
@@ -169,8 +181,10 @@ import ServiceManagement
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === microphoneMenu { populateMicrophoneMenu(menu, devices: Hardware.devices()) }
+        if menu === statusItem?.menu { rebuildReadinessMenuItems(menu) }
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(copyLatestTranscription) { return phase == "idle" && latestTranscription != nil }
         if menuItem.action == #selector(cancelPressed(_:)) { return phase != "idle" }
         if menuItem.action == #selector(selectMic(_:)) { return phase == "idle" }
         if [#selector(dictationPressed), #selector(translationPressed), #selector(askPressed)].contains(menuItem.action) { return phase == "idle" || phase == "recording" }
@@ -180,6 +194,25 @@ import ServiceManagement
     @objc func openHistory() { navigate("history") }
     @objc func openDictionary() { navigate("dictionary") }
     @objc func addDictionaryTerm() { navigate("dictionary"); emit(["type": "addTerm"]) }
+    var latestTranscription: VoiceRecord? {
+        store.state.records.filter { !$0.deleted && $0.mode == "dictation" && $0.status == "completed" && !$0.finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .max { $0.createdAt < $1.createdAt }
+    }
+    @objc func copyLatestTranscription() {
+        guard phase == "idle", let record = latestTranscription else { return }
+        do {
+            try HistoryCopy.write(record)
+            showTransientNotice("已复制最近转写")
+        } catch {
+            showTransientNotice("复制失败")
+            report(error)
+        }
+    }
+    static func usesQuietDeliveryFeedback(_ outcome: TextDeliveryResult, record: VoiceRecord) -> Bool {
+        outcome.status == "unconfirmed" && outcome.method == "native_paste" &&
+        ["readback_not_confirmed", "unexpected_value_change"].contains(outcome.reason) &&
+        record.mode == "dictation" && !record.finalText.isEmpty
+    }
     @objc func openSettings() { showWindow(); emit(["type": "settings", "tab": "设置"]) }
     @objc func about() { showWindow(); emit(["type": "settings", "tab": "关于"]) }
     @objc func checkUpdates() { lastMessage = "尚未配置更新源。当前版本为本地开发构建 \(appVersion)。"; showWindow(); broadcast() }
@@ -199,7 +232,22 @@ import ServiceManagement
         guard let id = sender.representedObject as? String else { return }
         do { try saveMicrophoneSelection(id); buildStatusMenu(); broadcast() } catch { report(error) }
     }
-    func showWindow() { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true) }
+    private func updateActivationPolicy() {
+        let policy: NSApplication.ActivationPolicy = mainWindowOpen || store.state.preferences.showDock ? .regular : .accessory
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+    func showWindow() {
+        mainWindowOpen = true
+        updateActivationPolicy()
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        mainWindowOpen = false
+        updateActivationPolicy()
+    }
     func navigate(_ page: String) { showWindow(); emit(["type": "navigate", "page": page]) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func windowDidResignKey(_ notification: Notification) { endShortcutCapture(notify: true) }
@@ -211,6 +259,7 @@ import ServiceManagement
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if phase != "idle" { let alert = NSAlert(); alert.messageText = "当前任务尚未完成"; alert.informativeText = "退出将取消当前任务。按已选择策略，本次失败临时录音在退出时清理；文字历史仍保留。"; alert.addButton(withTitle: "继续任务"); alert.addButton(withTitle: "退出并取消"); if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel } }
+        shortcutRecoveryTask?.cancel(); shortcutRecoveryTask = nil
         firstRun?.stop(); shortcutCapture.stop(); cancelRun(source:"application_exit"); shortcuts.stop(); publicPairShortcuts.stop(); recorder.cancel(); localText.stop()
         target?.finishPaste(confirmed:false)
         for i in store.state.records.indices where (store.state.records[i].audioRetention ?? store.state.preferences.audioRetention) == "discard" { removeAudio(store.state.records[i]); store.state.records[i].audioPath = nil }
@@ -270,7 +319,11 @@ import ServiceManagement
     }
     func presentDelivery(_ outcome: TextDeliveryResult, record: VoiceRecord) {
         deliveryRecovery?.close(); failureRecovery?.close()
-        if ["inserted","displayed"].contains(outcome.status) { return }
+        if ["inserted","displayed","dispatched"].contains(outcome.status) { return }
+        if Self.usesQuietDeliveryFeedback(outcome, record: record) {
+            showTransientNotice("已尝试输入")
+            return
+        }
         if outcome.status == "unconfirmed",record.mode != "ask",!record.finalText.isEmpty {
             let recovery=deliveryRecovery ?? DeliveryRecoveryPanel();deliveryRecovery=recovery
             recovery.present { [weak self] in
@@ -302,28 +355,41 @@ import ServiceManagement
         else if keepsExternalFocus(record) { showTransientNotice("结果已保存") }
         else { showWindow(); emit(["type":"result","id":record.id]) }
     }
-    func receiveDictionaryEdit(_ edit:DictionaryCorrection) {
-        guard phase == "idle",store.state.preferences.learnDictionary == true,store.state.preferences.useDictionary else { return }
-        let panel=dictionaryNotice ?? CompactResultPanel();dictionaryNotice=panel
-        func learn(_ automatic:Bool) throws -> String { try store.learnTerm(edit,automatic:automatic) }
-        if DictionaryPolicy.automaticallyLearnable(edit) {
-            // Existing vocabulary receives no silent alias mutations; require review.
-            let exists=store.state.terms.contains { $0.text == edit.replacement }
-            if !exists {
-                do {
-                    let id=try learn(true);broadcast()
-                    panel.configure(title:"已自动添加到词典",body:edit.original+" → "+edit.replacement,button:"撤销添加",success:"已撤销") { [weak self] in
-                        guard let self,let term=self.store.state.terms.first(where:{$0.id == id}),!term.deleted else { return }
-                        guard term.text == edit.replacement,term.aliases == [edit.original] else { throw ZiError("词条已修改，请到词典中处理。") }
-                        try self.store.setTermDeleted(id:id,deleted:true);self.broadcast()
-                    };panel.present();return
-                } catch { lastMessage="自动添加未完成，请在词典中检查。";broadcast();return }
+    func stopDictionaryLearning() {
+        dictionaryObserver.stop(); dictionaryLearner.stop()
+        dictionaryNoticeTask?.cancel();dictionaryNoticeTask=nil
+        dictionaryNotice?.window?.orderOut(nil)
+    }
+    func receiveDictionaryEdit(before:String,after:String,fieldIsCurrent:@escaping @MainActor () -> Bool) {
+        dictionaryLearner.start(before:before,after:after,valid:{ [weak self] in
+            guard let self else {return false}
+            return self.phase == "idle" && self.store.state.preferences.learnDictionary == true &&
+                self.store.state.preferences.useDictionary && fieldIsCurrent()
+        },judge:{ [weak self] sample in
+            guard let self else {return nil}
+            return try await DictionaryLearningJudge.evaluate(sample,runtime:self.localText)
+        },commit:{ [weak self] edit in self?.commitDictionaryEdit(edit) })
+    }
+    func commitDictionaryEdit(_ edit:DictionaryCorrection) {
+        guard phase == "idle",store.state.preferences.learnDictionary == true,store.state.preferences.useDictionary else {return}
+        do {
+            guard let id=try store.learnAutomaticTerm(edit) else {return}
+            broadcast()
+            let panel=dictionaryNotice ?? CompactResultPanel();dictionaryNotice=panel
+            panel.configure(title:"已自动添加到词典",body:edit.original+" → "+edit.replacement,button:"撤销添加",success:"已撤销") { [weak self] in
+                guard let self,let term=self.store.state.terms.first(where:{$0.id == id}),!term.deleted else {return}
+                guard term.source == "auto",term.text == edit.replacement,term.aliases == [edit.original] else {throw ZiError("词条已修改，请到词典中处理。")}
+                self.dictionaryObserver.stop();self.dictionaryLearner.stop()
+                try self.store.setTermDeleted(id:id,deleted:true);self.broadcast()
             }
-        }
-        panel.configure(title:"将纠正写法加入词典？",body:edit.original+" → "+edit.replacement,button:"确认添加",success:"已添加") { [weak self] in
-            guard let self,self.store.state.preferences.learnDictionary == true,self.store.state.preferences.useDictionary else { throw ZiError("自动学习已关闭。") }
-            _ = try self.store.learnTerm(edit,automatic:false);self.broadcast()
-        };panel.present()
+            panel.present()
+            dictionaryNoticeTask?.cancel()
+            dictionaryNoticeTask=Task { @MainActor [weak self,weak panel] in
+                do {try await Task.sleep(nanoseconds:6_000_000_000)} catch {return}
+                guard !Task.isCancelled else {return}
+                panel?.window?.orderOut(nil);self?.dictionaryNoticeTask=nil
+            }
+        } catch { /* Keep dictation complete even when optional learning cannot save. */ }
     }
     func consumeASRDiagnostic(mode:String,provider:String,recordID:String) {
         guard asrDiagnosticArmed, mode == "dictation", ["apple","whisper","qwen3"].contains(provider) else { return }
@@ -332,13 +398,17 @@ import ServiceManagement
     func toggle(mode: String, source: String = "unspecified") async {
         if phase == "recording" { await stopRun(source:source); return }
         guard phase == "idle" else { return }
-        if let firstRun, !firstRun.canRecord { showTransientNotice("ZiVoice 尚未准备好，请检查资源与授权"); return }
+        if let blockage = fnGateBlockage {
+            presentFnBlockedFeedback(blockage)
+            return
+        }
+        blockedNoticePanel?.orderOut(nil)
         let preferences = store.state.preferences
         guard preferences.asr.provider != "none" else { lastMessage = "请先在模型与服务中选择语音识别服务。"; showWindow(); emit(["type": "settings", "tab": "模型与服务"]); broadcast(); return }
         if mode != "dictation", ["none", "off"].contains(preferences.text.provider) { lastMessage = "翻译、问答和改写需要先配置文本模型。"; broadcast(); return }
         target = FocusTarget.capture(readSelection: mode == "command")
         if mode == "command", target?.selectedText.isEmpty != false { lastMessage = "请在目标应用选中文字，并使用改写快捷键。"; broadcast(); return }
-        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); deliveryRecovery?.close();failureRecovery?.close();dictionaryNotice?.window?.orderOut(nil); dictionaryObserver.stop()
+        resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); deliveryRecovery?.close();failureRecovery?.close();dictionaryNotice?.window?.orderOut(nil); stopDictionaryLearning()
         generation += 1; let ticket = generation
         var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences; setPhase("starting")
         record.refinementLevel = mode == "dictation" ? preferences.refinementLevel : nil; record.startSource = source; record.targetMetadata = target?.metadata; current = record
@@ -379,12 +449,6 @@ import ServiceManagement
             if recorder.outputMute.result.status == "restore_failed" { lastMessage = recorder.outputMute.result.message }
             guard var record = current else { return }
             record.audioFinalizeMs = Int(Date().timeIntervalSince(stoppedAt) * 1000)
-            if record.mode == "dictation" {
-                // The stop action chooses the destination before recognition can yield.
-                target = FocusTarget.capture(readSelection:true)
-                record.targetApplication = target?.application ?? "结果卡片"
-                record.targetMetadata = target?.metadata
-            }
             record.endSource = source; record.duration = duration; record.audioPath = url.path; record.audioCapture = recorder.diagnostics; current = record; try store.upsert(record)
             if record.startSource == PublicASRPairProbe.originalSource {
                 let copyStarted = ProcessInfo.processInfo.systemUptime
@@ -397,7 +461,7 @@ import ServiceManagement
             activeTask = Task { await self.process(record: record, url: url, preferences: preferences, ticket: ticket, liveApple: live, stoppedAt: stoppedAt, stoppedUptime: stoppedUptime) }
         } catch { if var record = current { record.audioPath = recorder.sourceURL?.path; current = record }; failRun(error) }
     }
-    func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil, recoveryPreview: Bool = false) async {
+    func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil, recoveryPreview: Bool = false, captureDeliveryTarget: @MainActor () -> FocusTarget? = { FocusTarget.capture() }) async {
         var record = record
         let activeTerms=preferences.useDictionary ? store.state.terms.filter { !$0.deleted } : []
         let terms=DictionaryPolicy.hotwords(activeTerms)
@@ -435,6 +499,7 @@ import ServiceManagement
             let spelling=DictionaryPolicy.corrected(recognized.text,terms:activeTerms)
             let processingText=record.mode == "dictation" ? spelling.text : recognized.text
             record.dictionaryCorrections=record.mode == "dictation" ? spelling.edits : []
+            let modelTerms = record.mode == "dictation" && preferences.refinementLevel == "natural" ? activeTerms.map(\.text) : terms
             var final = processingText
             if let previous = record.refinement { record.refinementAttempts = (record.refinementAttempts ?? []) + [previous] }; record.processingNote = nil; record.refinement = nil; record.refinementLevel = record.mode == "dictation" ? preferences.refinementLevel : nil
             if LocalTextModel.usesLocal(preferences, mode: record.mode) {
@@ -443,7 +508,7 @@ import ServiceManagement
                 let waiting = Date(); let connection = try await localText.ready()
                 record.localModelWaitMs = Int(Date().timeIntervalSince(waiting) * 1000); record.credentialWaitMs = 0
                 guard ticket == generation else { return }; try Task.checkCancellation()
-                let processed = try await localText.services.process(text: processingText, selected: "", mode: "dictation", language: preferences.translationTarget, config: connection.config, key: connection.key, terms: terms, refinementLevel: preferences.refinementLevel)
+                let processed = try await localText.services.process(text: processingText, selected: "", mode: "dictation", language: preferences.translationTarget, config: connection.config, key: connection.key, terms: modelTerms, refinementLevel: preferences.refinementLevel)
                 guard ticket == generation else { return }; final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
             } else if !["none", "off"].contains(preferences.text.provider) {
                 setPhase("processing_text")
@@ -451,7 +516,7 @@ import ServiceManagement
                 record.credentialWaitMs = Int(Date().timeIntervalSince(credentialStarted) * 1000)
                 guard ticket == generation else { return }; try Task.checkCancellation()
                 let selected = record.mode == "command" ? target?.selectedText ?? "" : ""
-                let processed = try await services.process(text: processingText, selected: selected, mode: record.mode, language: preferences.translationTarget, config: preferences.text, key: key, terms: terms, refinementLevel: record.mode == "dictation" ? preferences.refinementLevel : nil)
+                let processed = try await services.process(text: processingText, selected: selected, mode: record.mode, language: preferences.translationTarget, config: preferences.text, key: key, terms: modelTerms, refinementLevel: record.mode == "dictation" ? preferences.refinementLevel : nil)
                 guard ticket == generation else { return }; final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
             } else if record.mode == "dictation" {
                 record.textRun = nil; record.processingNote = "未启用文本模型。"
@@ -462,12 +527,21 @@ import ServiceManagement
             record.finalText = final; current = record; setPhase("delivering")
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
+            if !recoveryPreview, record.mode == "dictation" {
+                // Choose once after recognition/refinement and the final yield.
+                // A missing current field must never fall back to an old target.
+                // Existing delivery guards still reject subsequent focus changes.
+                target = captureDeliveryTarget()
+                record.targetApplication = target?.application ?? "结果卡片"
+                record.targetMetadata = target?.metadata
+                current = record
+            }
             let deliveryStarted = Date()
             let outcome: TextDeliveryResult
             if !recoveryPreview, record.mode != "ask", let target {
                 let dictation = record.mode == "dictation"
-                let replacing = record.mode == "command" || (dictation && (target.selectionAtCapture?.length ?? 0) > 0)
-                outcome = try await target.deliver(final,replacingSelection:replacing,requireCapturedSelection:dictation)
+                let replacing = record.mode == "command"
+                outcome = dictation ? try await target.dispatch(final) : try await target.deliver(final,replacingSelection:replacing)
             }
             else { outcome = TextDeliveryResult(status:"card",method:"none",reason:recoveryPreview ? "retry_preview" : record.mode == "ask" ? "answer_card" : "no_target") }
             guard ticket == generation else { return }; try Task.checkCancellation()
@@ -477,12 +551,13 @@ import ServiceManagement
             record.delivery = outcome.status; record.status = "completed"; record.error = ""
             record.postStopElapsedMs = stoppedUptime.map { Int((ProcessInfo.processInfo.systemUptime-$0)*1000) } ?? stoppedAt.map { Int(Date().timeIntervalSince($0) * 1000) }
             if (record.audioRetention ?? preferences.audioRetention) == "discard" { removeAudio(record); record.audioPath = nil }
-            current = record; try store.upsert(record); lastMessage = delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "displayed" ? "文字已显示；原内容变化未核验。" : outcome.status == "unconfirmed" ? "已尝试输入，未能核验；可查看或复制结果，请先检查原输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
+            current = record; try store.upsert(record); lastMessage = outcome.status == "dispatched" ? "已发送到 \(record.targetApplication)" : delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "displayed" ? "文字已显示；原内容变化未核验。" : outcome.status == "unconfirmed" ? "已尝试输入，未能核验；可查看或复制结果，请先检查原输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
             presentDelivery(outcome,record:record)
-            if delivered,record.mode == "dictation",preferences.useDictionary,preferences.learnDictionary == true,let target,let observation=outcome.learningObservation {
-                dictionaryObserver.start(target:target,inserted:final,observation:observation) { [weak self] edit in self?.receiveDictionaryEdit(edit) }
+            if outcome.status == "dispatched",record.mode == "dictation",store.state.preferences.useDictionary,store.state.preferences.learnDictionary == true,let target {
+                dictionaryObserver.startBackground(target:target,inserted:final) { [weak self] before,after,valid in
+                    self?.receiveDictionaryEdit(before:before,after:after,fieldIsCurrent:valid)
+                }
             }
-            if record.refinement?.status == "rejected_raw" { lastMessage = "整理未通过，已使用原文"; showTransientNotice(lastMessage); broadcast() }
         } catch {
             guard ticket == generation else { return }
             let stage = phase
@@ -543,7 +618,7 @@ import ServiceManagement
         guard canRetry(record) else { throw ZiError("这条记录没有可重试的文字或录音。") }
         let hasText = hasRetryText(record)
         let source = record.audioPath.map { URL(fileURLWithPath:$0) } ?? recordings.appendingPathComponent("unused-text-retry.wav")
-        failureRecovery?.close(); compactResult?.close(); deliveryRecovery?.close(); dictionaryObserver.stop()
+        failureRecovery?.close(); compactResult?.close(); deliveryRecovery?.close(); stopDictionaryLearning()
         target = nil; generation += 1; let ticket = generation; current = record
         var preferences = store.state.preferences
         if let level=record.refinementLevel { preferences.refinementLevel=level }
@@ -579,6 +654,7 @@ import ServiceManagement
         return true
     }
     func cancelRun(message: String = "任务已取消，未自动交付。", source: String = "unspecified") {
+        stopDictionaryLearning()
         asrDiagnosticRecordID = nil
         generation += 1; activeTask?.cancel(); activeTask = nil; recorder.cancel(); appleSession?.cancel(); appleSession = nil; services.cancel()
         if var record = current, !["completed", "cancelled", "failed"].contains(record.status) { record.audioCapture = recorder.diagnostics ?? record.audioCapture; record.status = "cancelled"; record.cancelSource = source; record.error = message; if record.duration == 0, recorder.sampleRate > 0 { record.duration = Double(recorder.frames)/recorder.sampleRate }; if record.audioPath == nil { record.audioPath = recorder.sourceURL?.path }; current = record; try? store.upsert(record) }
@@ -605,7 +681,15 @@ import ServiceManagement
         case "loginSettings": SMAppService.openSystemSettingsLoginItems(); return ["success":true]
         case "setupStart":
             guard phase == "idle" else { throw ZiError("请在当前录入结束后检查资源。") }
-            firstRun?.visible = true; firstRun?.start(); return snapshot()
+            if let firstRun {
+                firstRun.visible = true
+                if firstRun.checkingExisting && store.state.needsAutomaticLocalSetup != true {
+                    firstRun.startExistingOnly()
+                } else {
+                    firstRun.start()
+                }
+            }
+            return snapshot()
         case "setupPause": firstRun?.pause(); return snapshot()
         case "setupRefresh": firstRun?.refreshPermissions(); return snapshot()
         case "setupComplete": try firstRun?.complete(); return snapshot()
@@ -639,7 +723,7 @@ import ServiceManagement
             guard preferences.microphone == "auto" || preferences.microphone == store.state.preferences.microphone || Hardware.devices().contains(where: { $0.input && String($0.id) == preferences.microphone }) else { throw ZiError("选择的麦克风已不可用。") }
             let updates = args["_credentialUpdates"] as? [String:String] ?? [:]
             let previous = store.state.preferences
-            dictionaryObserver.stop(); dictionaryNotice?.window?.orderOut(nil)
+            stopDictionaryLearning(); dictionaryNotice?.window?.orderOut(nil)
             do {
                 try SettingsCredentialTransaction.perform(keys:updates,read:Credentials.readForUpdate,write:{try Credentials.write($1,account:$0)},remove:Credentials.removeNewTransactionItem) {
                     store.state.preferences = preferences
@@ -654,7 +738,7 @@ import ServiceManagement
             if previous.asr != preferences.asr { services.whisperRuntime?.stop(); services.qwenASRRuntime?.stop(); services.warmASR(preferences.asr) }
             if previous.text != preferences.text { connectionStates.removeValue(forKey: "text"); probeRequests.removeValue(forKey: "text") }
             if preferences.localDictation == true { localText.warm() } else if previous.localDictation == true { localText.stop() }
-            NSApp.setActivationPolicy(preferences.showDock ? .regular : .accessory); shortcuts.bindings = preferences.shortcuts; buildStatusMenu(); NSApp.appearance = NSAppearance(named: preferences.theme == "dark" ? .darkAqua : .aqua); broadcast(); return snapshot()
+            updateActivationPolicy(); shortcuts.bindings = preferences.shortcuts; buildStatusMenu(); NSApp.appearance = NSAppearance(named: preferences.theme == "dark" ? .darkAqua : .aqua); broadcast(); return snapshot()
         case "credential":
             guard phase == "idle" else { throw ZiError("请在当前任务结束后修改服务密钥。") }
             guard let account = args["stage"] as? String, ["asr", "text"].contains(account), let key = args["key"] as? String else { throw ZiError("凭据参数无效。") }; try Credentials.write(key, account: account); if !key.isEmpty { sessionCredentials.invalidate(account); credentialPresence[account] = true; connectionStates.removeValue(forKey: account); probeRequests.removeValue(forKey: account) }; return snapshot()
@@ -684,13 +768,13 @@ import ServiceManagement
             broadcast(); return snapshot()
         case "dictionaryOptions":
             guard phase == "idle",let enabled=args["useDictionary"] as? Bool,let learn=args["learnDictionary"] as? Bool else { throw ZiError("请在当前任务结束后修改词典设置。") }
-            dictionaryObserver.stop();dictionaryNotice?.window?.orderOut(nil)
+            stopDictionaryLearning();dictionaryNotice?.window?.orderOut(nil)
             let previous=store.state.preferences;store.state.preferences.useDictionary=enabled;store.state.preferences.learnDictionary=learn
             do { try store.save() } catch { store.state.preferences=previous;throw error };broadcast();return snapshot()
         case "addTerm": try store.addTerm(args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
-        case "editTerm": try store.updateTerm(id: args["id"] as? String ?? "", text: args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
-        case "termsState": try store.setTermsDeleted(ids:args["ids"] as? [String] ?? [],deleted:args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
-        case "termState": try store.setTermDeleted(id: args["id"] as? String ?? "", deleted: args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
+        case "editTerm": stopDictionaryLearning(); try store.updateTerm(id: args["id"] as? String ?? "", text: args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
+        case "termsState": stopDictionaryLearning(); try store.setTermsDeleted(ids:args["ids"] as? [String] ?? [],deleted:args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
+        case "termState": stopDictionaryLearning(); try store.setTermDeleted(id: args["id"] as? String ?? "", deleted: args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
         case "recordState": guard var record = store.state.records.first(where: { $0.id == args["id"] as? String }) else { throw ZiError("记录不存在。") }; record.deleted = args["deleted"] as? Bool ?? true; try store.upsert(record); broadcast(); return snapshot()
         case "checkUpdates": checkUpdates(); return snapshot()
         case "retry":

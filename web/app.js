@@ -20,18 +20,155 @@ const phases={idle:'就绪',starting:'正在启动',recording:'正在录音',pro
 async function call(action,args={}){if(!window.webkit?.messageHandlers?.native)throw Error('请在 ZiVoice 桌面应用中使用此功能。浏览器预览不连接麦克风或模型。');return window.webkit.messageHandlers.native.postMessage({action,args})}
 function toast(text){clearTimeout(toastTimer);$('#toast').textContent=text;$('#toast').hidden=false;toastTimer=setTimeout(()=>$('#toast').hidden=true,5500)}
 async function act(action,args={}){try{const result=await call(action,args);if(result?.preferences){state=result;render()}return result}catch(e){toast(e.message||String(e));return null}}
-function syncModals(){const top=modalStack.at(-1),preparing=document.querySelector('#firstRunSetup')?.hidden===false;$('.shell').inert=!!top||preparing;$$('.modal').forEach(x=>x.inert=preparing||(!x.hidden&&'#'+x.id!==top))}
+function syncModals(){const top=modalStack.at(-1),preparing=document.querySelector('#firstRunSetup')?.hidden===false;if(top||preparing)hideHeatmapTooltip();$('.shell').inert=!!top||preparing;$$('.modal').forEach(x=>x.inert=preparing||(!x.hidden&&'#'+x.id!==top))}
 function show(id,opener=document.activeElement){modalReturnFocus.set(id,opener);const old=modalStack.indexOf(id);if(old>=0)modalStack.splice(old,1);modalStack.push(id);$(id).hidden=false;syncModals();$(id).querySelector('button,input,select')?.focus();if(id==='#settingsModal')refreshRefinementLock()}
 function close(id){if(id==='#settingsModal'&&settingsSaving){toast('正在保存，请稍候。');return false}if(id==='#settingsModal'&&editing&&['设置','音频','个性化','模型与服务'].includes(settingsTab)&&!refinementLeaving){requestRefinementExit(()=>close(id));return false}$(id).hidden=true;const index=modalStack.indexOf(id);if(index>=0)modalStack.splice(index,1);if(id==='#termModal')termDialogGeneration++;if(id==='#settingsModal'){if(shortcutCaptureActive)void stopShortcutCapture();editing=false;shortcutDraft=null;shortcutEdit=null}syncModals();const back=modalReturnFocus.get(id);if(back?.isConnected&&!back.closest('[inert]')&&back.getClientRects().length)back.focus();else{const fallback=modalStack.length?$(modalStack.at(-1)).querySelector('button,input,select'):route==='dictionary'?$('#newWord'):$('#nav button.active');fallback?.focus()}}
 function dismissModals(){for(const id of [...modalStack].reverse())close(id)}
-function navigate(page){if(editing&&['设置','音频','个性化','模型与服务'].includes(settingsTab)&&!$('#settingsModal').hidden&&!refinementLeaving){requestRefinementExit(()=>navigate(page));return}dismissModals();route=page;$$('.shell>main>section').forEach(x=>x.hidden=x.id!==page);$$('#nav [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='history')renderHistory();if(page==='dictionary')renderTerms()}
+function navigate(page){if(editing&&['设置','音频','个性化','模型与服务'].includes(settingsTab)&&!$('#settingsModal').hidden&&!refinementLeaving){requestRefinementExit(()=>navigate(page));return}hideHeatmapTooltip();dismissModals();route=page;$$('.shell>main>section').forEach(x=>x.hidden=x.id!==page);$$('#nav [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='history')renderHistory();if(page==='dictionary')renderTerms()}
 function serviceName(config){if(config.provider==='apple')return 'Apple Speech · 设备端';if(['none','off'].includes(config.provider))return config.provider==='off'?'关闭':'未配置';return config.model||'未配置模型'}
 function latestRun(stage){return state.records.find(x=>x[stage+'Run']&&(stage!=='text'||x.mode!=='dictation'))?.[stage+'Run']}
 function runDescription(run){if(!run)return '无真实调用记录';return (run.status==='success'?'成功':'失败')+' · 请求 '+esc(run.requestedModel||'系统识别')+' · 服务回报 '+esc(run.reportedModel||'未回报')+(Number.isFinite(run.elapsedMs)?' · '+(run.elapsedMs/1000).toFixed(2)+' 秒':'')}
-function stats(){const done=state.records.filter(x=>!x.deleted&&x.status==='completed'),count=done.reduce((n,x)=>n+(x.rawText.match(/[\p{Script=Han}]|[\p{L}\p{N}]+/gu)||[]).length,0),duration=done.reduce((n,x)=>n+x.duration,0),days=new Set(done.map(x=>new Date(x.createdAt).toLocaleDateString()));
-$('#stats').innerHTML=[[count,'字 / 词','口述字数'],[Math.round(duration/60),'分钟','总口述时间'],[duration?Math.round(count/(duration/60)):0,'每分钟字 / 词','平均口述速度'],[done.length,'次','已处理会话']].map(([n,u,l])=>'<div class="stat"><div class="num">'+n+'<em>'+u+'</em></div><p>'+l+'</p></div>').join('');
-$('#activityHead').innerHTML='<div><strong>'+days.size+' <small>天</small></strong>活跃天数</div><div><strong>'+done.filter(x=>x.delivery==='inserted').length+' <small>次</small></strong>已输入目标应用</div><div><strong>'+done.filter(x=>x.delivery==='card').length+' <small>次</small></strong>结果卡片</div>';
-const now=new Date();$('#heat').innerHTML=Array.from({length:182},(_,i)=>{const d=new Date(now);d.setDate(now.getDate()-181+i);const found=days.has(d.toLocaleDateString());return '<i style="background:'+(found?'#5480ee':'#f1f3f7')+'" title="'+esc(d.toLocaleDateString())+'"></i>'}).join('')}
+// Compare local calendar dates as ordinal days, including across DST changes.
+function localDay(date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+}
+const typingUnitsPerMinute = 40;
+function transcriptionUnits(text) {
+  return ((text || '').match(/\p{Script=Han}|(?:(?!\p{Script=Han})[\p{L}\p{N}])+/gu) || []).length;
+}
+function homeInsights(records, now = new Date()) {
+  const today = localDay(now), activity = new Map(), dailyUnits = new Map();
+  let units = 0, seconds = 0, sessions = 0, inserted = 0, cards = 0;
+  for (const record of records) {
+    if (record.deleted || record.status !== 'completed') continue;
+    const day = localDay(new Date(record.createdAt));
+    if (!Number.isFinite(day) || day > today) continue;
+    activity.set(day, (activity.get(day) || 0) + 1);
+    const words = transcriptionUnits(record.rawText);
+    units += words;
+    dailyUnits.set(day, (dailyUnits.get(day) || 0) + words);
+    seconds += Math.max(0, Number(record.duration) || 0);
+    sessions++;
+    if (record.delivery === 'inserted') inserted++;
+    if (record.delivery === 'card') cards++;
+  }
+  let longest = 0, run = 0, previous;
+  for (const day of [...activity.keys()].sort((a,b) => a-b)) {
+    run = day === previous + 1 ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    previous = day;
+  }
+  const current = previous >= today - 1 ? run : 0;
+  const savedMinutes = Math.max(0, Math.round(units / typingUnitsPerMinute - seconds / 60));
+  return {today, activity, dailyUnits, units, seconds, sessions, inserted, cards, current, longest, savedMinutes};
+}
+function homeHeatmap(today) {
+  const start = today - new Date(today * 86400000).getUTCDay() - 25 * 7;
+  const months = [];
+  for (let day = start; day <= today; day++) {
+    const date = new Date(day * 86400000);
+    if (day !== start && date.getUTCDate() !== 1) continue;
+    const column = Math.floor((day - start) / 7) + 1;
+    const month = date.getUTCMonth() + 1;
+    const previous = months.at(-1);
+    // The clipped first month and the next month can share the first week.
+    if (previous?.column === column) previous.label = previous.label.replace(/月$/, '') + ' / ' + month + '月';
+    else months.push({column, label:month + '月'});
+  }
+  return {start, months};
+}
+function minutesLabel(minutes) {
+  if (minutes < 60) return minutes + '<em>分钟</em>';
+  return Math.floor(minutes / 60) + '<em>小时</em>' + (minutes % 60 ? minutes % 60 + '<em>分钟</em>' : '');
+}
+function stats() {
+  hideHeatmapTooltip();
+  const s = homeInsights(state.records);
+  const card = (value, label, hint = '') => '<div class="stat"><div class="num">' + value + '</div><p>' + label + '</p>' + (hint ? '<small>' + hint + '</small>' : '') + '</div>';
+  $('#stats').innerHTML = card(s.units.toLocaleString(), '口述字数') +
+    card(minutesLabel(s.savedMinutes), '预计节省时间', '按打字每分钟 ' + typingUnitsPerMinute + ' 字／词估算，已扣除口述时间') +
+    card((s.seconds ? Math.round(s.units * 60 / s.seconds) : 0) + '<em>字／词每分钟</em>', '平均口述速度') +
+    card(minutesLabel(Math.round(s.seconds / 60)), '总口述时间');
+  $('#activityHead').innerHTML = [[s.activity.size,'活跃天数'],[s.current,'当前连续天数'],[s.longest,'最长连续天数']].map(([n,label]) =>
+    '<div><strong>' + n + ' <small>天</small></strong>' + label + '</div>').join('');
+  const {start, months} = homeHeatmap(s.today);
+  $('#heatMonths').innerHTML = months.map((month,i) => '<span style="grid-column:' + month.column + ' / ' + (months[i+1]?.column || 27) + '">' + month.label + '</span>').join('');
+  const dateLabel = new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'});
+  $('#heat').innerHTML = Array.from({length:182}, (_,i) => {
+    const day = start + i;
+    if (day > s.today) return '<span class="heat-future" aria-hidden="true"></span>';
+    const count = s.activity.get(day) || 0;
+    const words = s.dailyUnits.get(day) || 0;
+    const level = count >= 8 ? 4 : count >= 4 ? 3 : count >= 2 ? 2 : count;
+    const today = day === s.today;
+    const date = (today ? '今天 · ' : '') + dateLabel.format(day * 86400000);
+    const label = date + ' · ' + words.toLocaleString() + ' 字 · ' + count + ' 次录入';
+    return '<button type="button" class="heat-cell freq-' + level + '" data-day="' + day + '" data-date="' + esc(date) + '" data-words="' + words + '" data-count="' + count + '" tabindex="' + (today ? '0' : '-1') + '"' + (today ? ' aria-current="date"' : '') + ' aria-label="' + esc(label) + '"></button>';
+  }).join('');
+  $('#sessionSummary').textContent = '已处理 ' + s.sessions + ' 次 · 已输入目标应用 ' + s.inserted + ' 次 · 结果卡片 ' + s.cards + ' 次';
+}
+let activeHeatmapCell = null;
+function hideHeatmapTooltip() {
+  const tooltip = $('#heatTooltip');
+  if (tooltip) tooltip.hidden = true;
+  if (activeHeatmapCell) {
+    activeHeatmapCell.classList.remove('showing');
+    activeHeatmapCell.removeAttribute('aria-describedby');
+    activeHeatmapCell = null;
+  }
+}
+function showHeatmapTooltip(cell) {
+  if (!cell || !cell.isConnected || $('#home').hidden || $('.shell').inert) return;
+  hideHeatmapTooltip();
+  activeHeatmapCell = cell;
+  cell.classList.add('showing');
+  cell.setAttribute('aria-describedby','heatTooltip');
+  const tooltip = $('#heatTooltip');
+  tooltip.querySelector('.heat-tip-date').textContent = cell.dataset.date;
+  tooltip.querySelector('.heat-tip-number').textContent = Number(cell.dataset.words).toLocaleString();
+  tooltip.querySelector('.heat-tip-meta').textContent = Number(cell.dataset.count) ? cell.dataset.count + ' 次录入' : '当天未录入';
+  tooltip.hidden = false;
+  const anchor = cell.getBoundingClientRect(), box = tooltip.getBoundingClientRect();
+  const left = Math.max(8,Math.min(innerWidth-box.width-8,anchor.left+anchor.width/2-box.width/2));
+  const above = anchor.top-box.height-12, below = anchor.bottom+12;
+  const monthBottom = $('#heatMonths').getBoundingClientRect().bottom;
+  // Keep the requested month labels visible when either placement fits.
+  const top = above >= Math.max(8,monthBottom+8) ? above : below+box.height <= innerHeight-8 ? below : above >= 8 ? above : innerHeight-box.height-8;
+  tooltip.style.left = left + 'px';
+  tooltip.style.top = Math.max(8,top) + 'px';
+}
+const heatmap = $('#heat');
+const heatCell = event => event.target.closest?.('#heat .heat-cell');
+heatmap.addEventListener('pointerover',event => showHeatmapTooltip(heatCell(event)));
+heatmap.addEventListener('pointerout',hideHeatmapTooltip);
+heatmap.addEventListener('click',event => showHeatmapTooltip(heatCell(event)));
+heatmap.addEventListener('focusin',event => {
+  const cell = heatCell(event);
+  if (!cell) return;
+  heatmap.querySelector('[tabindex="0"]')?.setAttribute('tabindex','-1');
+  cell.tabIndex = 0;
+  showHeatmapTooltip(cell);
+});
+heatmap.addEventListener('focusout',hideHeatmapTooltip);
+heatmap.addEventListener('keydown',event => {
+  if (event.key === 'Escape') { hideHeatmapTooltip(); return; }
+  const cell = heatCell(event), steps = {ArrowLeft:-7,ArrowRight:7,ArrowUp:-1,ArrowDown:1};
+  if (!cell || (!(event.key in steps) && event.key !== 'Home' && event.key !== 'End')) return;
+  event.preventDefault();
+  const cells = [...heatmap.querySelectorAll('.heat-cell')], index = cells.indexOf(cell);
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? cells.length-1 : Math.max(0,Math.min(cells.length-1,index+steps[event.key]));
+  cells[next].focus();
+});
+window.addEventListener('resize',hideHeatmapTooltip);
+window.addEventListener('scroll',hideHeatmapTooltip,true);
+window.addEventListener('blur',hideHeatmapTooltip);
+document.addEventListener('visibilitychange',hideHeatmapTooltip);
+function refreshAtMidnight() {
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1);
+  setTimeout(() => { if (state) stats(); refreshAtMidnight(); }, midnight - now + 50);
+}
+refreshAtMidnight();
 function render(){if(!state)return;document.body.classList.toggle('dark',state.preferences.theme==='dark');$('#boot').hidden=true;stats();const p=state.preferences;
 $('#homeModels').innerHTML='<b>语音识别</b><br>'+esc(serviceName(p.asr))+(p.localDictation?'<br><b>口述整理（本机）</b><br>'+esc(state.localText?.model||'Qwen2.5-1.5B-Instruct Q4_K_M')+'<br><b>翻译、问答和改写</b>':'<br><b>文本处理</b>')+'<br>'+esc(serviceName(p.text));
 $('#setupNotice').innerHTML=p.asr.provider==='none'?'<div class="notice-line">先在“模型与服务”选择 Apple 设备端识别或填写可用服务，再开始真实录入。 <button class="textbutton" data-settings="模型与服务">设置模型</button></div>':!state.shortcutsEnabled?'<div class="notice-line">全局快捷键尚未启用。可以使用此窗口的录入按钮，或在设置中授权输入监控。</div>':'';
@@ -64,8 +201,8 @@ async function retryHistoryRecord(id){
   renderHistory();if(selectedRecord&&!$('#resultModal').hidden)renderResult(selectedRecord);
  }
 }
-function processingDescription(x){if(x.refinement?.status==='no_content')return '清理后无有效内容';if(!x.rawText&&!x.finalText&&x.error==='未听到有效语音，请重试。')return '无有效语音';if(x.refinement?.status==='rejected_raw')return '原文回退';if(x.refinement?.status==='success')return '整理成功';if(x.status==='completed')return x.mode==='ask'?'回答已生成':'已处理';return statusLabels[x.status]||'状态未记录'}
-function deliveryDescription(x){const r=x.deliveryRun;if(x.delivery==='inserted')return r?.status==='inserted'?'已输入 · 回读确认':'旧版输入标记 · 未记录回读';if(x.delivery==='displayed')return '文字已显示 · 原内容变化未核验';if(x.delivery==='unconfirmed')return '已尝试输入 · 未能核验';if(x.mode==='ask'&&r?.reason==='answer_card')return '答案保存在历史';if(r?.status==='card'){const why={focus_changed:'焦点已变化',focus_unavailable:'目标暂不可读',not_editable:'目标不可编辑',selection_changed:'选区已变化',clipboard_unavailable:'剪贴板不可用',replacement_selection_changed:'选中文字已变化',no_target:'没有安全输入目标'};return '未自动输入'+(why[r.reason]?' · '+why[r.reason]:'')}if(x.mode==='ask')return '答案保存在历史';if(x.delivery==='card')return '未自动输入';return '未记录输入确认'}
+function processingDescription(x){if(x.refinement?.status==='no_content')return '清理后无有效内容';if(!x.rawText&&!x.finalText&&x.error==='未听到有效语音，请重试。')return '无有效语音';if(x.refinement?.status==='partial')return '部分保留原文';if(x.refinement?.status==='rejected_raw')return '已保留原始转写';if(x.refinement?.status==='success')return '整理成功';if(x.status==='completed')return x.mode==='ask'?'回答已生成':'已处理';return statusLabels[x.status]||'状态未记录'}
+function deliveryDescription(x){const r=x.deliveryRun;if(x.delivery==='dispatched')return '已发送粘贴 · 可复制最近转写';if(x.delivery==='inserted')return r?.status==='inserted'?'已输入 · 回读确认':'旧版输入标记 · 未记录回读';if(x.delivery==='displayed')return '文字已显示 · 原内容变化未核验';if(x.delivery==='unconfirmed')return '已尝试输入 · 未能核验';if(x.mode==='ask'&&r?.reason==='answer_card')return '答案保存在历史';if(r?.status==='card'){const why={focus_changed:'焦点已变化',focus_unavailable:'目标暂不可读',not_editable:'目标不可编辑',selection_changed:'选区已变化',clipboard_unavailable:'剪贴板不可用',replacement_selection_changed:'选中文字已变化',no_target:'没有安全输入目标'};return '未自动输入'+(why[r.reason]?' · '+why[r.reason]:'')}if(x.mode==='ask')return '答案保存在历史';if(x.delivery==='card')return '未自动输入';return '未记录输入确认'}
 function renderHistory(){if(!state)return;const q=$('#historySearch').value.trim().normalize('NFC').toLowerCase(),mode=$('#historyMode').value,deleted=$('#showDeleted').checked;
 const records=state.records.filter(x=>x.deleted===deleted&&(mode==='all'||x.mode===mode)&&(historyTab==='all'||(historyTab==='ask'?x.mode==='ask':x.mode!=='ask'))&&((x.rawText+' '+x.finalText).normalize('NFC').toLowerCase().includes(q))).slice().sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
 $$('[data-history-tab]').forEach(b=>{const active=b.dataset.historyTab===historyTab;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active))});
@@ -107,7 +244,7 @@ function renderSettings(){if(!state)return;$('#settingsNav').innerHTML=sections.
 if(settingsTab==='模型与服务'&&state.setup?.phase)h+='<button data-setup-open>检查本机资源</button>';
 if(settingsTab==='模型与服务')h+='<p class="hint model-page-intro">三个用途，分别配置。已保存配置、实际运行与未保存修改分开展示。</p>'+modelForm('asr','语音识别 · ASR')+localTextForm()+modelForm('text','翻译、问答和改写')+'<div class="row"><label for="locale"><b>识别语言</b></label><select id="locale">'+selectOptions([['zh-CN','简体中文'],['en-US','English (US)'],['ja-JP','日本語']],p.locale)+'</select></div>';
 else if(settingsTab==='音频')h+=audioSettings();
-else if(settingsTab==='设置')h+='<h3 class="settingtitle"><span data-icon="keyboard"></span>快捷键</h3>'+shortcutRows(p)+'<h3 class="settingtitle"><span data-icon="globe"></span>语言</h3><div class="row"><label><b>翻译目标</b><p>最多选择 3 种目标语言。</p></label><div>'+['简体中文','English','日本語','Français','Deutsch'].map(l=>'<label class="language-choice"><input class="targetLanguage" type="checkbox" value="'+l+'" '+(p.targetLanguages.includes(l)?'checked':'')+'>'+l+'</label>').join('')+'</div></div><div class="row"><label><b>当前翻译目标</b><p>翻译模式下使用的目标语言。</p></label><select id="translationTarget" class="control">'+p.targetLanguages.map(l=>'<option '+(l===p.translationTarget?'selected':'')+'>'+l+'</option>').join('')+'</select></div><h3 class="settingtitle"><span data-icon="settings"></span>常规</h3><div class="row"><label><b>外观</b></label><select id="theme" class="control">'+selectOptions([['light','明亮'],['dark','黑暗']],p.theme)+'</select></div>'+checkbox('showDock','在 Dock 中显示应用','关闭后仍可从菜单栏打开窗口。',p.showDock)+loginSettings()+permissions();
+else if(settingsTab==='设置')h+='<h3 class="settingtitle"><span data-icon="keyboard"></span>快捷键</h3>'+shortcutRows(p)+'<h3 class="settingtitle"><span data-icon="globe"></span>语言</h3><div class="row"><label><b>翻译目标</b><p>最多选择 3 种目标语言。</p></label><div>'+['简体中文','English','日本語','Français','Deutsch'].map(l=>'<label class="language-choice"><input class="targetLanguage" type="checkbox" value="'+l+'" '+(p.targetLanguages.includes(l)?'checked':'')+'>'+l+'</label>').join('')+'</div></div><div class="row"><label><b>当前翻译目标</b><p>翻译模式下使用的目标语言。</p></label><select id="translationTarget" class="control">'+p.targetLanguages.map(l=>'<option '+(l===p.translationTarget?'selected':'')+'>'+l+'</option>').join('')+'</select></div><h3 class="settingtitle"><span data-icon="settings"></span>常规</h3><div class="row"><label><b>外观</b></label><select id="theme" class="control">'+selectOptions([['light','明亮'],['dark','黑暗']],p.theme)+'</select></div>'+checkbox('showDock','主窗口关闭后仍在 Dock 中显示','主窗口打开或最小化时，可用 ⌘Tab 切回。',p.showDock)+loginSettings()+permissions();
 else if(settingsTab==='个性化')h+='<h3 class="settingtitle">词典提示</h3>'+checkbox('useDictionary','使用词典提示','仅向支持的识别/文本服务提供词条作为拼写提示，不代表已训练模型。',p.useDictionary)+'<p class="hint">'+esc(dictionaryCapability())+'</p><button class="pill" data-page="dictionary" data-close-settings>管理词典</button><h3 class="settingtitle">写作风格学习</h3><div class="row" data-annotation-id="zv-settings-unavailable"><label><b>自动学习个人表达习惯</b><p>当前尚未接入风格学习服务。</p></label><span class="real-status">未接入</span></div><h3 class="settingtitle">音频与数据</h3><div class="row"><label><b>录音保留</b><p>每次录音遵守开始时的保留策略，文字历史独立保存。</p></label><select id="audioRetention">'+selectOptions([['discard','成功后删除；失败保留到退出'],['keep','保留音频，直到手动清理']],p.audioRetention)+'</select></div>';
 else if(settingsTab==='账户')h+='<div class="local-account">'+icon('user')+'<div><b>本机用户</b><p>当前使用无需登录。</p></div></div><div class="row"><label><b>本地数据</b><p>历史与词典保存在此设备，不设字数额度。</p></label><button id="openData" class="pill">打开目录</button></div><div class="row" data-annotation-id="zv-settings-unavailable"><label><b>账号与云同步</b><p>尚未接入，当前不会同步到其他设备。</p></label><span class="real-status">未接入</span></div>';
 else if(settingsTab==='关于')h+='<div class="row"><label><b>版本</b><p>'+esc(state.version)+' · 本地开发构建</p></label><span class="real-status" data-annotation-id="zv-settings-unavailable">更新服务未配置</span></div><button class="settings-entry" data-info="privacy"><b>数据与隐私说明</b>'+icon('chevron')+'</button><div class="row"><label><b>服务条款</b><p>当前本地开发构建尚未发布服务条款。</p></label><span class="real-status">未发布</span></div><p class="hint path-note">数据位置：'+esc(state.dataDirectory)+'</p>';
@@ -175,7 +312,7 @@ if($('#refinementChoices')){const local=$('#localDictation')?.checked??state.pre
 function renderRefinementPreview(){const ex=refinementData.examples.find(x=>x.id===$('#refinementExample')?.value)||refinementData.examples[0],id=$('input[name=refinementLevel]:checked')?.value;const levels=refinementCompare?refinementData.levels:refinementData.levels.filter(x=>x.id===id);$('#refinementPreview').innerHTML='<h4>识别原文</h4><p class="refinement-example">'+esc(ex.source)+'</p>'+(levels.length?levels.map(l=>'<h4>'+esc(l.name)+' · 期望输出</h4><p class="refinement-example">'+esc(ex.outputs[l.id])+'</p>').join(''):'<p class="hint">选择程度即可预览，不会立即生效。</p>')+'<p>'+esc(ex.note)+'</p><p class="hint">不能丢的信息：'+esc(ex.facts.join('；'))+'</p>'}
 function bindRefinementUI(){if(!$('#refinementChoices'))return;refinementCompare=false;refreshRefinementLock();renderRefinementPreview();$$('input[name=refinementLevel]').forEach(x=>x.addEventListener('change',()=>{editing=true;$('#refinementState').textContent='尚未保存：'+refinementData.levels.find(l=>l.id===x.value).name;renderRefinementPreview()}));$('#refinementExample').onchange=renderRefinementPreview;$('#refinementCompare').onclick=()=>{refinementCompare=!refinementCompare;$('#refinementCompare').textContent=refinementCompare?'收起四档对照':'比较四档';$('#refinementCompare').setAttribute('aria-pressed',String(refinementCompare));renderRefinementPreview()};for(const id of ['localDictation','textProvider'])$('#'+id)?.addEventListener('change',refreshRefinementLock)}
 function requestRefinementExit(action){if(!editing){refinementLeaving=true;try{action()}finally{refinementLeaving=false}return}refinementExit=action;$('#discardError').hidden=true;show('#refinementDiscard')}
-function refinementHistory(x){if(x.mode!=='dictation')return '';const level=refinementData.levels.find(l=>l.id===(x.refinement?.level||x.refinementLevel)),status={success:'整理成功',rejected_raw:'整理未通过，已使用原文',failed:'整理未完成',timeout:'整理超时，未自动输入',cancelled:'已取消',no_content:'清理后无有效内容'};return '<div class="run-table" data-annotation-id="zv-refinement-history"><b>本次整理</b><p data-annotation-id="zv-refinement-outcome">程度：'+esc(level?.name||(x.refinementLevel?'未知档位':'未记录 / 原有整理逻辑'))+'<br>结果：'+esc(status[x.refinement?.status]||'未记录 / 未启用')+(Number.isFinite(x.refinement?.validationMs)?'<br>内容校验：'+x.refinement.validationMs+' 毫秒':'')+'</p>'+(x.refinement?.corrections?.length?'<details><summary>明确改口依据</summary>'+x.refinement.corrections.map(c=>'<p>'+esc(c.original)+' → '+esc(c.replacement)+'<br>'+esc(c.basis)+'</p>').join('')+'</details>':'')+'</div>'}
+function refinementHistory(x){if(x.mode!=='dictation')return '';const level=refinementData.levels.find(l=>l.id===(x.refinement?.level||x.refinementLevel)),status={success:'整理成功',partial:'已整理，部分保留原文',rejected_raw:'已保留原始转写',failed:'整理未完成',timeout:'整理超时，未自动输入',cancelled:'已取消',no_content:'清理后无有效内容'};return '<div class="run-table" data-annotation-id="zv-refinement-history"><b>本次整理</b><p data-annotation-id="zv-refinement-outcome">程度：'+esc(level?.name||(x.refinementLevel?'未知档位':'未记录 / 原有整理逻辑'))+'<br>结果：'+esc(status[x.refinement?.status]||'未记录 / 未启用')+(Number.isFinite(x.refinement?.validationMs)?'<br>内容校验：'+x.refinement.validationMs+' 毫秒':'')+'</p>'+(x.refinement?.corrections?.length?'<details><summary>明确改口依据</summary>'+x.refinement.corrections.map(c=>'<p>'+esc(c.original)+' → '+esc(c.replacement)+'<br>'+esc(c.basis)+'</p>').join('')+'</details>':'')+'</div>'}
 
 (async()=>{renderIcons();try{state=await call('state');render();window.ZiVoiceSetupEvent?.(state.setup)}catch(e){$('#boot').textContent=e.message}})();
 

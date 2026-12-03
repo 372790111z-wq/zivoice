@@ -144,6 +144,42 @@ extension FocusTarget: DictionaryFieldReader {}
     init(pause: @escaping (UInt64) async throws -> Void = { try await Task.sleep(nanoseconds:$0) }) { self.pause=pause }
     func waitForCompletion() async { await task?.value }
     func stop() { task?.cancel(); task=nil }
+    // The paste path never waits for this task. Establish a baseline only in
+    // the original field when the complete insertion can be located uniquely.
+    func startBackground(target: any DictionaryFieldReader, inserted: String, receive: @escaping (String, String, @escaping @MainActor () -> Bool) -> Void) {
+        stop()
+        task = Task { @MainActor in
+            var baseline: DictionaryObservation?
+            for _ in 0..<10 {
+                do { try await pause(50_000_000) } catch { return }
+                guard !Task.isCancelled, let value = target.dictionaryFieldValue() else { return }
+                if let found = DictionaryObservation(baseline: value, inserted: inserted) {
+                    baseline = found
+                    break
+                }
+            }
+            guard let baseline, !Task.isCancelled else { return }
+            var last = inserted
+            var stable = 0
+            for _ in 0..<30 {
+                do { try await pause(500_000_000) } catch { return }
+                guard !Task.isCancelled, let value = target.dictionaryFieldValue(),
+                      let edited = baseline.text(in: value),
+                      !edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                if edited == last {
+                    stable += 1
+                } else {
+                    stable = 0
+                    last = edited
+                }
+                if edited != inserted, stable >= 3 {
+                    receive(inserted, edited, { baseline.text(in: target.dictionaryFieldValue() ?? "") == edited })
+                    return
+                }
+            }
+        }
+    }
+
     func start(target: any DictionaryFieldReader, inserted: String, observation: DictionaryObservation, receive: @escaping (DictionaryCorrection)->Void) {
         stop()
         task=Task { @MainActor in

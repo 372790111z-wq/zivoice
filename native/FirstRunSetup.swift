@@ -13,20 +13,20 @@ import CryptoKit
     var errorCode = ""
     var message = "正在检查运行环境与本机资源…"
     var modelsReady = false
+    private(set) var checkingExisting = false
+    var warmingStage = ""
+    var warmingRetryUsed = false
     private var child: Process?
     private var task: Task<Void, Never>?
     private var ticket = UUID()
     let automaticallyRequired: Bool
     var onChange: (() -> Void)?
     init(owner: ApplicationController) { self.owner = owner; visible = owner.store.state.needsAutomaticLocalSetup == true; automaticallyRequired = visible || owner.store.state.preferences.asr.provider == "qwen3" || owner.store.state.preferences.localDictation == true }
-    var permissions: [String: Bool] {
-        ["microphone": AVCaptureDevice.authorizationStatus(for:.audio) == .authorized,
-         "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()]
-    }
+    var permissions: [String: Bool] { FnGate.currentPermissions() }
     var canRecord: Bool { (!automaticallyRequired && !visible) || (modelsReady && permissions.values.allSatisfy { $0 }) }
     var snapshot: [String: Any] {
         ["shortcut":owner.store.state.preferences.shortcuts["dictation"]?.first ?? "Fn", "visible":visible,"phase":phase,"downloaded":downloaded,"total":total,"file":file,
-         "message":message,"errorCode":errorCode,"modelsReady":modelsReady,"permissions":permissions,
+         "message":message,"errorCode":errorCode,"modelsReady":modelsReady,"warmingStage":warmingStage,"warmingRetryUsed":warmingRetryUsed,"permissions":permissions,
          "canContinue":canRecord,"running":task != nil]
     }
     func changed() { onChange?() }
@@ -36,6 +36,7 @@ import CryptoKit
     }
     func start() {
         guard task == nil else { return }
+        checkingExisting = false
         modelsReady = false; phase = "checking"; errorCode = ""; message = "正在检查运行环境与本机资源…"
         let id = UUID(); ticket = id; changed()
         task = Task { [weak self] in
@@ -100,8 +101,9 @@ import CryptoKit
     // the download/bootstrap worker or silently change an unfinished profile.
     func startExistingOnly() {
         guard task == nil else { return }
+        checkingExisting = true
         let id = UUID(), preferences = owner.store.state.preferences
-        ticket = id; modelsReady = false; phase = "checking"; errorCode = ""
+        ticket = id; modelsReady = false; phase = "checking"; errorCode = ""; warmingStage = ""; warmingRetryUsed = false
         message = "正在离线检查已有本机模型；登录启动不会下载资源。"; changed()
         task = Task { [weak self] in
             guard let self else { return }
@@ -111,20 +113,45 @@ import CryptoKit
                 try Task.checkCancellation(); guard self.ticket == id else { return }
                 guard self.owner.store.state.needsAutomaticLocalSetup != true else { throw ZiError("请手动打开应用完成首次准备。") }
                 self.phase = "warming"; self.changed()
-                if preferences.asr.provider == "qwen3" {
-                    let model = try QwenASRModel.validate(preferences.asr)
-                    if self.owner.services.qwenASRRuntime == nil { self.owner.services.qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3) }
-                    try await self.owner.services.qwenASRRuntime!.ensureReady(model:model)
-                } else { self.owner.services.warmASR(preferences.asr) }
-                if preferences.localDictation == true { _ = try await self.owner.localText.ready() }
+                // 仅 asr/text 预热的可恢复失败自动重试一次；model-check（含 QwenASRModel.validate）
+                // 失败、任务取消、首次配置未完成、ticket 过期、配置改变均不重试。
+                // 最终失败后 task 已清空，可由后续 UI 再次调用 startExistingOnly 重新预热。
+                var stage = "model_check", retriedWarming = false
+                warming: while true {
+                    do {
+                        stage = "model_check"
+                        if preferences.asr.provider == "qwen3" {
+                            let model = try QwenASRModel.validate(preferences.asr)
+                            if self.owner.services.qwenASRRuntime == nil { self.owner.services.qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3) }
+                            stage = "warming_asr"; self.warmingStage = stage
+                            try await self.owner.services.qwenASRRuntime!.ensureReady(model:model)
+                        } else { stage = "warming_asr"; self.warmingStage = stage; self.owner.services.warmASR(preferences.asr) }
+                        if preferences.localDictation == true { stage = "warming_text"; self.warmingStage = stage; _ = try await self.owner.localText.ready() }
+                        break warming
+                    } catch {
+                        // 统一走 FnGate 重试策略：仅可恢复的 asr/text 预热失败自动重试一次。
+                        guard FnGate.shouldAutoRetryWarming(stage: stage, retryUsed: retriedWarming,
+                              cancelled: Task.isCancelled || error is CancellationError,
+                              ticketValid: self.ticket == id,
+                              configChanged: !(self.owner.store.state.preferences.asr == preferences.asr && self.owner.store.state.preferences.localDictation == preferences.localDictation),
+                              setupIncomplete: self.owner.store.state.needsAutomaticLocalSetup == true) else { throw error }
+                        retriedWarming = true; self.warmingRetryUsed = true
+                        self.message = "模型预热失败，正在自动重试一次；登录启动不会下载资源。"; self.changed()
+                    }
+                }
                 try Task.checkCancellation(); guard self.ticket == id else { return }
+                self.warmingStage = ""; self.warmingRetryUsed = false
                 guard self.owner.store.state.preferences.asr == preferences.asr,
                       self.owner.store.state.preferences.localDictation == preferences.localDictation else { throw ZiError("配置已更改，请手动检查资源。") }
                 self.modelsReady = true; self.task = nil; self.refreshPermissions()
             } catch {
                 guard self.ticket == id else { return }
                 self.task = nil
-                if !Task.isCancelled { self.fail("runtime"); self.message = "登录启动未下载资源；请手动打开应用检查已有模型和运行环境。"; self.changed() }
+                if !Task.isCancelled {
+                    self.fail("runtime")
+                    self.message = self.owner.store.state.needsAutomaticLocalSetup == true ? "首次准备未完成：请打开 ZiVoice 应用完成配置向导；后台登录启动不会重复重试。" : "登录启动未下载资源；请手动打开应用检查已有模型和运行环境。"
+                    self.changed()
+                }
             }
         }
     }

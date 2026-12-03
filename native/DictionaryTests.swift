@@ -84,5 +84,23 @@ func dictionaryChecks() throws -> [String] {
     let cancelled=DictionaryFieldFixture(Array(repeating:"Coddex|Codex",count:4));edits=[]
     observer.start(target:cancelled,inserted:"Coddex",observation:anchor){edits.append($0)};observer.stop();await observer.waitForCompletion()
     try check(edits.isEmpty && cancelled.reads==0,"next-capture-cancels-before-reading")
+    let baselineField=DictionaryFieldFixture(["prefix|Codeex|suffix"]+Array(repeating:"prefix|Codex|suffix",count:4))
+    var observed:[String]=[];var stillCurrent:(@MainActor () -> Bool)?
+    observer.startBackground(target:baselineField,inserted:"Codeex") {before,after,valid in observed=[before,after];stillCurrent=valid}
+    await observer.waitForCompletion()
+    try check(observed == ["Codeex","Codex"] && baselineField.reads == 5,"independent-background-baseline-finds-stable-small-edit")
+    try check(stillCurrent?() == false,"late-focus-loss-invalidates-before-model-commit")
+    let ambiguous=DictionaryFieldFixture(Array(repeating:"Codeex Codeex",count:10));observed=[]
+    observer.startBackground(target:ambiguous,inserted:"Codeex") {before,after,_ in observed=[before,after]}
+    await observer.waitForCompletion()
+    try check(observed.isEmpty && ambiguous.reads == 10,"ambiguous-baseline-skips-learning-without-delivery-feedback")
+    let unreadable=DictionaryFieldFixture([nil]);observed=[]
+    observer.startBackground(target:unreadable,inserted:"Codeex") {before,after,_ in observed=[before,after]}
+    await observer.waitForCompletion()
+    try check(observed.isEmpty && unreadable.reads == 1,"unreadable-field-silently-stops-learning")
+    let replacedContext=DictionaryFieldFixture(["prefix|Codeex|suffix","changed|Codex|suffix"]);observed=[]
+    observer.startBackground(target:replacedContext,inserted:"Codeex") {before,after,_ in observed=[before,after]}
+    await observer.waitForCompletion()
+    try check(observed.isEmpty && replacedContext.reads == 2,"outside-context-edit-stops-independent-observer")
     return passed
 }

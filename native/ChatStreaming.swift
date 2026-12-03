@@ -4,6 +4,7 @@ struct ChatStreamDecoder {
     private(set) var text = ""
     private(set) var model: String?
     private(set) var finished = false
+    var loopDetector: NaturalLoopDetector?
     mutating func consume(_ payload: String) throws {
         guard !finished else { return }
         guard payload != "[DONE]" else { throw ZiError("文本流提前结束，未收到完整结果；未自动输入。") }
@@ -20,7 +21,7 @@ struct ChatStreamDecoder {
         }
         guard let choices = object["choices"] as? [[String: Any]] else { throw ZiError("文本流缺少有效 choices。") }
         for choice in choices where (choice["index"] as? Int ?? 0) == 0 {
-            if let delta = choice["delta"] as? [String: Any], let content = delta["content"] as? String { text += content }
+            if let delta = choice["delta"] as? [String: Any], let content = delta["content"] as? String { try loopDetector?.consume(content); text += content }
             guard text.utf8.count <= 8_388_608 else { throw ZiError("文本结果超出处理容量，未自动输入。") }
             // reasoning_content is intentionally neither stored nor delivered.
             if let reason = choice["finish_reason"] as? String {
@@ -40,11 +41,11 @@ struct ChatStreamReply {
 }
 
 extension ModelServices {
-    func sendChatStream(_ request: URLRequest, observer: ServiceRequestObserver? = nil) async throws -> ChatStreamReply {
-        do { return try await receiveChatStream(request, observer: observer) }
+    func sendChatStream(_ request: URLRequest, observer: ServiceRequestObserver? = nil, monitoredSource: String? = nil) async throws -> ChatStreamReply {
+        do { return try await receiveChatStream(request, observer: observer, monitoredSource: monitoredSource) }
         catch let error as URLError { throw ZiError("文本服务网络请求失败（网络代码 \(error.code.rawValue)），未自动输入。") }
     }
-    private func receiveChatStream(_ request: URLRequest, observer: ServiceRequestObserver?) async throws -> ChatStreamReply {
+    private func receiveChatStream(_ request: URLRequest, observer: ServiceRequestObserver?, monitoredSource: String?) async throws -> ChatStreamReply {
         let started = Date()
         let (bytes, response) = try await session.bytes(for: request, delegate: observer)
         defer { bytes.task.cancel() }
@@ -68,11 +69,17 @@ extension ModelServices {
             }
             guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let choices = object["choices"] as? [[String: Any]], let choice = choices.first,
-                  let message = choice["message"] as? [String: Any], let content = message["content"] as? String, !content.isEmpty,
-                  choice["finish_reason"] == nil || choice["finish_reason"] as? String == "stop" else { throw ZiError("文本服务没有返回完整正文。") }
+                  let message = choice["message"] as? [String: Any], let content = message["content"] as? String, !content.isEmpty else { throw ZiError("文本服务没有返回完整正文。") }
+            if let monitoredSource {
+                var detector = NaturalLoopDetector(source: monitoredSource)
+                try detector.consume(content)
+                guard choice["finish_reason"] as? String == "stop" else { throw ZiError("整理服务未回报完整结束状态，未自动交付。") }
+            } else if choice["finish_reason"] != nil && choice["finish_reason"] as? String != "stop" {
+                throw ZiError("文本服务没有返回完整正文。")
+            }
             return ChatStreamReply(text: content, model: object["model"] as? String, responseHeaderMs: headersMs, firstContentMs: nil, transport: "json-fallback")
         }
-        var decoder = ChatStreamDecoder(), event: [String] = []
+        var decoder = ChatStreamDecoder(loopDetector: monitoredSource.map(NaturalLoopDetector.init(source:))), event: [String] = []
         var firstContentMs: Int?
         var eventBytes = 0, totalBytes = 0, lineBytes = Data()
         func consumeLine(_ line: String) throws -> Bool {

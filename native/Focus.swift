@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 
 @MainActor final class FocusTarget: EditorDeliveryEndpoint {
     let pid: pid_t
@@ -47,6 +48,12 @@ import ApplicationServices
         }
         return false
     }
+    private static func isProtected(_ element: AXUIElement) -> Bool {
+        let role = attribute(element,kAXRoleAttribute) as? String ?? ""
+        let subrole = attribute(element,kAXSubroleAttribute) as? String ?? ""
+        return IsSecureEventInputEnabled() || !TextDelivery.allowsEditing(role:role,subrole:subrole) ||
+            attribute(element,"AXProtectedContent") as? Bool == true
+    }
     static func capture(readSelection: Bool = false) -> FocusTarget? {
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let applicationElement = AXUIElementCreateApplication(app.processIdentifier)
@@ -55,9 +62,13 @@ import ApplicationServices
         let element = unsafeBitCast(focused,to:AXUIElement.self)
         AXUIElementSetMessagingTimeout(element,0.25)
         let role = attribute(element,kAXRoleAttribute) as? String ?? "unknown", subrole = attribute(element,kAXSubroleAttribute) as? String ?? ""
-        let selected = readSelection && TextDelivery.allowsEditing(role:role,subrole:subrole) ? attribute(element,kAXSelectedTextAttribute) as? String ?? "" : ""
+        let selected = readSelection && !isProtected(element) ? attribute(element,kAXSelectedTextAttribute) as? String ?? "" : ""
         let metadata=app.bundleURL.flatMap { Bundle(url:$0) }?.infoDictionary
-        return FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element),providerVersion:metadata?["CFBundleShortVersionString"] as? String,providerBuild:metadata?["CFBundleVersion"] as? String)
+        let target = FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element),providerVersion:metadata?["CFBundleShortVersionString"] as? String,providerBuild:metadata?["CFBundleVersion"] as? String)
+        if let window = attribute(applicationElement,kAXFocusedWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID() {
+            target.capturedWindow = unsafeBitCast(window,to:AXUIElement.self)
+        }
+        return target
     }
     func isCurrent() -> Bool { if case .same = focusState() { return true }; return false }
     func dictionaryFieldValue() -> String? {
@@ -67,11 +78,11 @@ import ApplicationServices
             guard let focused=Self.attribute(app,kAXFocusedUIElementAttribute),CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
             return CFEqual(focused,element) && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
         }
-        guard TextDelivery.allowsEditing(role:role,subrole:subrole),sameField() else { return nil }
+        guard !Self.isProtected(element),sameField() else { return nil }
         AXUIElementSetMessagingTimeout(element,0.025)
         defer { AXUIElementSetMessagingTimeout(element,0.25) }
         guard let value=Self.attribute(element,kAXValueAttribute) as? String, value.utf16.count <= 12000,
-              sameField() else { return nil }
+              !Self.isProtected(element),sameField() else { return nil }
         return value
     }
     func didRetryFocus() { timings["focusRetryCount",default:0] += 1 }
@@ -89,6 +100,14 @@ import ApplicationServices
             focusStatus = "focused_element_unreadable_" + String(status.rawValue)
             return Self.retryableFocusError(status) ? .retryableUnavailable : .unavailable
         }
+        if caretOnly {
+            guard let capturedWindow, let active = Self.attribute(app,kAXFocusedWindowAttribute),
+                  CFEqual(active,capturedWindow),
+                  (pasteEventPosted || userInputUnchanged) else {
+                focusStatus = "caret_context_changed"
+                return .changed
+            }
+        }
         let matches = CFEqual(focused,element)
         focusStatus = matches ? "same_element" : "focused_element_changed"
         return matches ? .same : .changed
@@ -98,13 +117,32 @@ import ApplicationServices
         var yes = DarwinBoolean(false)
         return AXUIElementIsAttributeSettable(element,name as CFString,&yes) == .success && yes.boolValue
     }
+    var hasSameEmptyRange: Bool {
+        guard let range = selectionAtCapture, range.length == 0,
+              Self.range(element) == range else { return false }
+        return (Self.attribute(element,kAXSelectedTextAttribute) as? String ?? "").isEmpty
+    }
     var canReplaceAX: Bool { TextDelivery.allowsEditing(role:role,subrole:subrole) && settable(kAXSelectedTextAttribute) }
+    private var capturedWindow: AXUIElement?
+    private let capturedClicks = CGEventSource.counterForEventType(.combinedSessionState,eventType:.leftMouseDown)
+    private let capturedKeys = CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown)
+    private var pasteEventPosted = false
+    private var userInputUnchanged: Bool {
+        capturedClicks == CGEventSource.counterForEventType(.combinedSessionState,eventType:.leftMouseDown) &&
+            capturedKeys == CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown)
+    }
+    private var caretOnly = false
+    private var canvasCaret: NativeCanvasCaret?
+    var hasUnselectedNativeCaret: Bool { canvasCaret?.allows(self,clipboardPrepared:false) == true }
     var canPaste: Bool { capabilities().canPaste }
     func capabilities() -> EditorCapabilities {
-        guard TextDelivery.allowsEditing(role:role,subrole:subrole) else { return EditorCapabilities(canReplaceAX:false,canPaste:false) }
+        guard !Self.isProtected(element), Self.attribute(element,kAXEnabledAttribute) as? Bool != false else { return EditorCapabilities(canReplaceAX:false,canPaste:false) }
         let selected = settable(kAXSelectedTextAttribute)
-        let paste = ["AXTextArea","AXTextField","AXComboBox"].contains(role) && (selected || settable(kAXValueAttribute))
-        return EditorCapabilities(canReplaceAX:selected,canPaste:paste)
+        let editable = Self.attribute(element,"AXIsEditable") as? Bool
+        if caretOnly, editable == false { return EditorCapabilities(canReplaceAX:false,canPaste:false) }
+        let textField = ["AXTextArea","AXTextField","AXComboBox"].contains(role)
+        let paste = textField && (selected || settable(kAXValueAttribute) || (caretOnly && editable == true))
+        return EditorCapabilities(canReplaceAX:selected,canPaste:paste || hasUnselectedNativeCaret)
     }
     // Standard editing events also work for native custom editors whose AX
     // setter accepts a value without updating the application's editing state.
@@ -282,6 +320,44 @@ import ApplicationServices
         return (value as NSString).substring(with:range)
     }
     func replaceAX(_ text: String) -> Int32 { AXUIElementSetAttributeValue(element,kAXSelectedTextAttribute as CFString,text as CFString).rawValue }
+    func allowsDispatch() -> Bool {
+        guard AXIsProcessTrusted(), !Self.isProtected(element), TextDelivery.allowsDispatch(role:role,subrole:subrole),
+              Self.attribute(element,kAXEnabledAttribute) as? Bool != false,
+              Self.attribute(element,"AXIsEditable") as? Bool != false else { return false }
+        // Capability is independent of text value, range readability and AX setters.
+        return true
+    }
+    func beginDispatch(_ text: String) -> PasteAttempt {
+        guard allowsDispatch(), CGPreflightPostEventAccess() else { return .notPosted("dispatch_unavailable") }
+        if let reason = pasteFocusFailure() { return .notPosted(reason) }
+        guard let source = CGEventSource(stateID:.combinedSessionState),
+              let down = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:true),
+              let up = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:false) else { return .notPosted("event_creation_failed") }
+        do { pasteboard = try TemporaryPasteboard(text:text) }
+        catch let error as TemporaryPasteboard.PreparationFailure { return .notPosted(error.code) }
+        catch { return .notPosted("clipboard_unavailable") }
+        func abandon(_ reason:String) -> PasteAttempt {
+            pasteboard?.restore(); pasteboard = nil; return .notPosted(reason)
+        }
+        if Task.isCancelled { return abandon("cancelled_before_paste") }
+        guard allowsDispatch() else { return abandon("dispatch_unavailable") }
+        if let reason = pasteFocusFailure() { return abandon(reason) }
+        let held = CGEventSource.flagsState(.combinedSessionState).intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift])
+        guard held.isEmpty else { return abandon("modifier_held") }
+        down.flags = .maskCommand; up.flags = .maskCommand
+        pasteEventPosted = true
+        down.postToPid(pid); up.postToPid(pid)
+        if let deliveryStarted { timings["eventPostedAfterMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
+        return .posted
+    }
+    func dispatch(_ text:String) async throws -> TextDeliveryResult {
+        timings = [:]; deliveryStarted = Date(); focusStatus = "not_checked"
+        defer { pasteEventPosted = false }
+        var result = try await TextDelivery.dispatch(text,to:self)
+        if let deliveryStarted { timings["totalMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
+        result.focusStatus = focusStatus; result.timings = timings
+        return result
+    }
     func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt {
         guard canPaste else { return .notPosted("not_editable_at_paste") }
         guard CGPreflightPostEventAccess() else { return .notPosted("event_permission_unavailable") }
@@ -294,6 +370,9 @@ import ApplicationServices
               let down = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:true),
               let up = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:false) else { return .notPosted("event_creation_failed") }
         guard snapshot() == before else { return .notPosted("editor_changed_before_paste") }
+        if caretOnly, !hasSameEmptyRange || Self.isProtected(element) || !isCurrent() {
+            return .notPosted("caret_changed_before_paste")
+        }
         let clipboardStarted = Date()
         defer { if timings["clipboardPreparationMs"] == nil { addTiming("clipboardPreparationMs",since:clipboardStarted) } }
         timings["clipboardAccessBehavior"] = Double(NSPasteboard.general.accessBehavior.rawValue)
@@ -302,9 +381,18 @@ import ApplicationServices
         catch { return .notPosted("clipboard_unavailable") }
         guard snapshot() == before else { pasteboard?.restore(); pasteboard = nil; return .notPosted("editor_changed_during_preparation") }
         if let reason = pasteFocusFailure() { pasteboard?.restore(); pasteboard = nil; return .notPosted(reason) }
+        if let canvasCaret, !canvasCaret.allows(self,clipboardPrepared:true) {
+            pasteboard?.restore(); pasteboard = nil; return .notPosted("canvas_caret_changed")
+        }
+        if caretOnly {
+            guard hasSameEmptyRange, !Self.isProtected(element), isCurrent() else {
+                pasteboard?.restore(); pasteboard = nil; return .notPosted("caret_changed_before_paste")
+            }
+        }
         down.flags = .maskCommand; up.flags = .maskCommand
         // Product input path, invoked only by the user's dictation action. No
         // Return/Enter, app activation or focus change is generated here.
+        pasteEventPosted = true
         down.postToPid(pid); up.postToPid(pid)
         if let deliveryStarted { timings["eventPostedAfterMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
         return .posted
@@ -342,6 +430,18 @@ import ApplicationServices
     var metadata: [String:String] { ["bundleIdentifier":bundleIdentifier ?? "unknown","role":role,"subrole":subrole,"webEditor":webEditor ? "true":"false","postingAllowed":CGPreflightPostEventAccess() ? "true":"false","providerVersion":providerVersion ?? "unknown","providerBuild":providerBuild ?? "unknown"] }
     func deliver(_ text: String, replacingSelection: Bool, requireCapturedSelection: Bool = false) async throws -> TextDeliveryResult {
         timings = [:]; deliveryStarted = Date(); focusStatus = "not_checked"
+        caretOnly = requireCapturedSelection
+        defer { canvasCaret = nil; caretOnly = false; pasteEventPosted = false }
+        if caretOnly {
+            // A click or Tab may reach the application before its AX focus update.
+            // Let that pending update settle, then check the original target.
+            let idle = min(CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.leftMouseDown),
+                           CGEventSource.secondsSinceLastEventType(.combinedSessionState,eventType:.keyDown))
+            if idle >= 0, idle < 0.25 {
+                try await Task.sleep(nanoseconds:UInt64((0.25-idle)*1_000_000_000))
+            }
+            canvasCaret = NativeCanvasCaret.capture(self)
+        }
         var result = try await TextDelivery.deliver(text,replacingSelection:replacingSelection,requireCapturedSelection:requireCapturedSelection,to:self)
         if let deliveryStarted {
             let elapsed = Date().timeIntervalSince(deliveryStarted)*1000
@@ -423,17 +523,28 @@ final class ShortcutMonitor {
         source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
         CGEvent.tapEnable(tap: tap, enable: true)
-        if bindings.values.flatMap({ $0 }).contains(where: { $0.hasPrefix("Fn") }) {
-            hardwareFn.onChange = { [weak self] down, timestamp in
-                guard let self else { return }
-                self.handleHardwareFn(down: down, flags: CGEventSource.flagsState(.combinedSessionState), timestamp: timestamp)
-            }
-            hardwareFn.onCancel = { [weak self] in self?.resetPressedKeys() }
-            hardwareFn.start()
+        hardwareFn.onChange = { [weak self] down, timestamp in
+            guard let self else { return }
+            self.handleHardwareFn(down: down, flags: CGEventSource.flagsState(.combinedSessionState), timestamp: timestamp)
         }
+        hardwareFn.onCancel = { [weak self] in self?.resetPressedKeys() }
+        if usesHardwareFn { _ = hardwareFn.start() }
         return true
     }
     func resetPressedKeys() { fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60)); held.removeAll() }
+    private var usesHardwareFn: Bool { bindings.values.joined().contains { $0.hasPrefix("Fn") } }
+    private var tapReady: Bool {
+        guard let tap else { return false }
+        return CFMachPortIsValid(tap) && CGEvent.tapIsEnabled(tap: tap)
+    }
+    var listenersReady: Bool { tapReady && (!usesHardwareFn || hardwareFn.isRunning) }
+
+    @discardableResult func recoverListening() -> Bool {
+        guard CGPreflightListenEventAccess() else { return false }
+        if !tapReady { return start() }
+        if usesHardwareFn && !hardwareFn.isRunning { _ = hardwareFn.start() }
+        return true
+    }
     func stop() { hardwareFn.stop(); if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }; if let tap { CFMachPortInvalidate(tap) }; tap = nil; source = nil; resetPressedKeys() }
     func handleHardwareFn(down: Bool, flags: CGEventFlags, timestamp: UInt64) {
         if case .shortcut(let combination) = fnInput.hardware(down: down, flags: flags, timestamp: timestamp),

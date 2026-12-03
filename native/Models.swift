@@ -147,6 +147,19 @@ final class StateStore {
         guard aliases.count <= 8, aliases.allSatisfy({ DictionaryPolicy.safeWord($0) && $0 != term }),
               aliases.isEmpty || DictionaryPolicy.safeWord(term) else { throw ZiError("纠正写法须为2–40字专名，不支持数字、时间、金额或否定词。") }
     }
+    func learnAutomaticTerm(_ edit:DictionaryCorrection) throws -> String? {
+        func same(_ a:String,_ b:String) -> Bool {
+            a.compare(b,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame
+        }
+        // Existing terms are untouched. Tombstones also suppress their learned
+        // aliases, so undo/delete cannot immediately recreate the correction.
+        guard !state.terms.contains(where:{ term in
+            same(term.text,edit.replacement) ||
+                (term.deleted && same(term.text,edit.original)) ||
+                (term.aliases ?? []).contains(where:{same($0,edit.original) || same($0,edit.replacement)})
+        }) else {return nil}
+        return try learnTerm(edit,automatic:true)
+    }
     func learnTerm(_ edit:DictionaryCorrection, automatic:Bool) throws -> String {
         try validateAliases([edit.original],term:edit.replacement)
         if state.terms.contains(where: { $0.deleted && $0.text.compare(edit.replacement,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame }) { throw ZiError("该词曾被删除，请在词典中手动恢复。") }

@@ -14,8 +14,19 @@ enum QwenASRModel {
         let expected = inputProfile(language:language,numericContext:numericContext)
         guard reply["audioPrefixSamples"] as? Int == expected.prefix, reply["recognitionProfile"] as? String == expected.name,
               let selected=reply["selectedAudioPrefixSamples"] as? Int, let attempts=reply["asrAttempts"] as? Int else { return false }
-        if expected.prefix == 0 { return selected == 0 && attempts == 1 }
-        return selected == 80 && (attempts == 1 || attempts == 2) || selected == 0 && attempts == 2
+        if let flag=reply["glossaryRecovery"], CFGetTypeID(flag as CFTypeRef) != CFBooleanGetTypeID() { return false }
+        let recovered=reply["glossaryRecovery"] as? Bool ?? false
+        let round: Int
+        if let raw=reply["selectedRoundAttempts"] {
+            guard CFGetTypeID(raw as CFTypeRef) != CFBooleanGetTypeID(),let value=raw as? Int else { return false }
+            round=value
+        } else { round=attempts }
+        if recovered {
+            guard reply["selectedRoundAttempts"] != nil, (2...4).contains(attempts),
+                  (1...2).contains(attempts-round) else { return false }
+        } else if attempts != round { return false }
+        if expected.prefix == 0 { return selected == 0 && round == 1 && attempts == (recovered ? 2 : 1) }
+        return selected == 80 && (round == 1 || round == 2) || selected == 0 && round == 2
     }
     static var support: URL { ZiVoicePaths.support }
     static var directory: URL { support.appendingPathComponent("Models/Qwen3-ASR-0.6B-8bit") }
@@ -62,6 +73,7 @@ extension ModelServices {
         if reply["status"] as? String == "no_speech" { throw NoSpeechDetected() }
         if reply["code"] as? String == "truncated" { throw ZiError("本机语音识别未完整生成文字，录音已保留，本次没有自动输入。请分段重试。") }
         if reply["code"] as? String == "boundary_disagreement" { throw ZiError("识别的数字或运算边界存在分歧，录音已保留，本次没有自动输入。请核对后重试。") }
+        if reply["code"] as? String == "glossary_recovery_failed" { throw ZiError("识别结果疑似混入词典提示，无热词重识别未完成，本次没有自动输入。请重试。") }
         guard reply["status"] as? String == "ok", let raw = reply["text"] as? String else { throw ZiError("本机Qwen3语音识别失败，未自动更换引擎或联网。") }
         let profile = QwenASRModel.inputProfile(language:language,numericContext:numericContext)
         guard QwenASRModel.acceptsInputProfile(reply,language:language,numericContext:numericContext) else { throw ZiError("本机语音识别处理配置不一致，本次没有自动输入。") }
@@ -70,7 +82,10 @@ extension ModelServices {
         let normalized = AmountNormalization.normalize(text)
         var run = ModelRun(provider:"qwen3",endpoint:model.path,configuredModel:config.model,requestedModel:QwenASRModel.repository + "@" + QwenASRModel.revision,reportedModel:reply["modelType"] as? String,status:"success",elapsedMs:Int(Date().timeIntervalSince(started)*1000),transport:"owned-private-pipe/MLX")
         run.inferenceMs = reply["inferenceMs"] as? Int; run.audioSignal = signal; run.recognitionProfile = profile.name
-        if reply["asrAttempts"] as? Int == 2 { run.recognitionProfile = profile.name + (reply["selectedAudioPrefixSamples"] as? Int == 0 ? "/baseline-commas" : "/stable-boundary") }
+        let recovered=reply["glossaryRecovery"] as? Bool == true
+        let round=reply["selectedRoundAttempts"] as? Int ?? (reply["asrAttempts"] as? Int ?? 1)
+        if recovered { run.recognitionProfile = profile.name + "/glossary-free-recovery" }
+        if round == 2 { run.recognitionProfile = (run.recognitionProfile ?? profile.name) + (reply["selectedAudioPrefixSamples"] as? Int == 0 ? "/baseline-commas" : "/stable-boundary") }
         return RecognitionOutput(text:normalized,run:run,sourceText:normalized == text ? nil : text)
     }
 }

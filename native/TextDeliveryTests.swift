@@ -14,9 +14,11 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     var current = true, loseFocusAfterAttempt = false
     var axChangesValue = true, pasteChangesValue = true, unexpectedAXValue = false
     var state = EditorSnapshot(value:"",selection:NSRange(location:0,length:0))
+    var snapshotCalls = 0
     var axCalls = 0, pasteCalls = 0, restoreCalls = 0, capabilityReads = 0
     var restoreConfirmed:Bool?
     var pasteFailure: String?, changeBeforeFailedPaste = false
+    var independentRangeText: String?
     var pasteResult: EditorSnapshot?
     var intermediateSnapshots: [EditorSnapshot] = []
     var postAttemptReads = 0, loseFocusAfterReads: Int?
@@ -28,6 +30,7 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     func focusState() -> EditorFocusState { focusSequence.isEmpty ? (isCurrent() ? .same : .changed) : focusSequence.removeFirst() }
     func didRetryFocus() { focusRetries += 1 }
     func snapshot() -> EditorSnapshot {
+        snapshotCalls += 1
         if axCalls+pasteCalls>0 {
             postAttemptReads += 1
             if !intermediateSnapshots.isEmpty { return intermediateSnapshots.removeFirst() }
@@ -35,6 +38,7 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         return snapshotTransform?(state) ?? state
     }
     func text(in range: NSRange) -> String? {
+        if let independentRangeText { return independentRangeText }
         guard let value = state.value, range.location >= 0, NSMaxRange(range) <= (value as NSString).length else { return nil }
         return (value as NSString).substring(with:range)
     }
@@ -43,6 +47,8 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         if let value = TextDelivery.expectedValue(before:prior,text:text), let selection = prior.selection { state = EditorSnapshot(value:value,selection:NSRange(location:selection.location+text.utf16.count,length:0)) }
     }
     func replaceAX(_ text: String) -> Int32 { axCalls += 1; if unexpectedAXValue { state.value = "partial-unexpected" } else if axChangesValue { apply(text) }; return 0 }
+    func allowsDispatch() -> Bool { canPaste }
+    func beginDispatch(_ text:String) -> PasteAttempt { beginPaste(text,before:state) }
     func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt {
         pasteCalls += 1
         if let pasteFailure { if changeBeforeFailedPaste { state.value = "concurrent user edit" }; return .notPosted(pasteFailure) }
@@ -62,6 +68,25 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         guard value else { throw ZiError("输入检查失败："+name) }; passed.append(name)
         if ProcessInfo.processInfo.environment["ZIVOICE_TEST_TRACE"] == "1" { fputs("PASS \(name)\n",stderr) }
     }
+    try check(TextDelivery.allowsDispatch(role:"AXTextArea",subrole:"") && TextDelivery.allowsDispatch(role:"AXGroup",subrole:""),"dispatch-accepts-standard-and-custom-editor-without-settable-text")
+    try check(!TextDelivery.allowsDispatch(role:"AXButton",subrole:"") && !TextDelivery.allowsDispatch(role:"AXMenuItem",subrole:"") && !TextDelivery.allowsDispatch(role:"AXTextField",subrole:"AXSecureTextField"),"dispatch-rejects-known-widgets-and-secure-fields")
+    let dispatched = FixtureEditor(); dispatched.state = EditorSnapshot(value:nil,selection:nil)
+    let dispatchResult = try await TextDelivery.dispatch("一次发送",to:dispatched)
+    try check(dispatchResult.status == "dispatched" && dispatched.pasteCalls == 1 && dispatched.axCalls == 0 && dispatched.snapshotCalls == 0 && dispatched.restoreCalls == 1 && dispatched.restoreConfirmed == false,"plain-dictation-dispatches-once-with-zero-text-readback")
+    let changedDispatch = FixtureEditor(); changedDispatch.current = false
+    let changedDispatchResult = try await TextDelivery.dispatch("不能发送",to:changedDispatch)
+    try check(changedDispatchResult.status == "card" && changedDispatch.pasteCalls == 0 && changedDispatch.snapshotCalls == 0,"dispatch-focus-change-prevents-post")
+    let disabledDispatch = FixtureEditor(); disabledDispatch.canPaste = false
+    let disabledResult = try await TextDelivery.dispatch("不能发送",to:disabledDispatch)
+    try check(disabledResult.status == "card" && disabledDispatch.pasteCalls == 0,"disabled-dispatch-prevents-post")
+    let failedDispatch = FixtureEditor(); failedDispatch.pasteFailure = "clipboard_unavailable"
+    let failedResult = try await TextDelivery.dispatch("不重试",to:failedDispatch)
+    try check(failedResult.status == "card" && failedDispatch.pasteCalls == 1 && failedDispatch.snapshotCalls == 0,"dispatch-preparation-failure-is-not-retried")
+    let cancelledDispatch = FixtureEditor()
+    let cancelledTask = Task { @MainActor in try await TextDelivery.dispatch("取消",to:cancelledDispatch) }
+    cancelledTask.cancel()
+    do { _ = try await cancelledTask.value; try check(false,"cancelled-dispatch-must-throw") } catch is CancellationError {}
+    try check(cancelledDispatch.pasteCalls == 0,"cancelled-dispatch-never-posts")
     let native = FixtureEditor()
     let nativeResult = try await TextDelivery.deliver("真实输入",replacingSelection:false,to:native)
     try check(nativeResult.status == "inserted" && nativeResult.reason == "readback_matched" && native.axCalls == 1 && native.pasteCalls == 0,"native-input-is-confirmed-by-readback-not-setter-status")
@@ -243,6 +268,23 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     unprovenLine.pasteResult = EditorSnapshot(value:"首次正文",selection:NSRange(location:4,length:0))
     let unprovenLineResult = try await TextDelivery.deliver("首次正文",replacingSelection:false,to:unprovenLine)
     try check(unprovenLineResult.status == "unconfirmed" && unprovenLine.pasteCalls == 1,"one-character-difference-and-exact-output-alone-do-not-prove-empty-line-normalization")
+    // Recorded editor shape: stale 6-character value/count, caret advances
+    // by 24. Only an independent exact text read may prove presence.
+    let stalePrior = "公开原有内容"
+    let staleText = String(repeating: "测", count: 24)
+    for evidence in [nil, "错误读数", staleText] as [String?] {
+        let editor = FixtureEditor()
+        editor.prefersPaste = true
+        editor.state = EditorSnapshot.resolve(value: stalePrior, selection: NSRange(location:6,length:0), characters:6, placeholder:nil, readRange:{ _ in nil })
+        editor.selectionAtCapture = editor.state.selection
+        editor.pasteResult = EditorSnapshot.resolve(value:stalePrior, selection:NSRange(location:30,length:0), characters:6, placeholder:nil, readRange:{ _ in nil })
+        editor.independentRangeText = evidence
+        let outcome = try await TextDelivery.deliver(staleText, replacingSelection:false, requireCapturedSelection:true, to:editor)
+        let visible = evidence == staleText
+        try check(outcome.status == (visible ? "displayed" : "unconfirmed") && editor.pasteCalls == 1 && editor.axCalls == 0 && outcome.learningObservation == nil,
+                  "stale-text-provider-requires-exact-range-presence-" + (visible ? "matching" : evidence == nil ? "unavailable" : "wrong"))
+        if visible { try check(outcome.reason == "inserted_range_visible_stale_value" && outcome.readback?["insertedRangeStableReads"] == 2 && editor.restoreConfirmed == false, "stale-range-presence-never-proves-full-edit-or-event-drain") }
+    }
     let emptyHint = EditorSnapshot.resolve(value:"说点什么",selection:NSRange(location:0,length:0),characters:0,placeholder:"说点什么",readRange:{ $0 == NSRange(location:0,length:0) ? "" : nil })
     try check(emptyHint.value == "" && emptyHint.verifiable && emptyHint.evidence["source"] == 3,"declared-empty-placeholder-can-be-read-as-an-empty-editable-range")
     let literalHint = EditorSnapshot.resolve(value:"说点什么",selection:NSRange(location:4,length:0),characters:4,placeholder:"说点什么",readRange:{ _ in rangeReads += 1; return nil })
@@ -319,7 +361,7 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         try check(movedResult.status == "unconfirmed" && movedResult.learningObservation == nil && moved.pasteCalls == 1,"nonzero-caret-focus-loss-before-second-proof-never-confirms-"+String(position))
     }
     let selectedPresence=FixtureEditor();selectedPresence.prefersPaste=true;selectedPresence.state=EditorSnapshot(value:"原文",selection:NSRange(location:0,length:1));selectedPresence.selectionAtCapture=selectedPresence.state.selection;selectedPresence.selectedTextAtCapture="原";selectedPresence.pasteResult=visibleSnapshot
-    let selectedPresenceResult=try await TextDelivery.deliver(visibleText,replacingSelection:true,requireCapturedSelection:true,to:selectedPresence)
+    let selectedPresenceResult=try await TextDelivery.deliver(visibleText,replacingSelection:true,to:selectedPresence)
     try check(selectedPresenceResult.status == "unconfirmed" && selectedPresenceResult.learningObservation == nil && selectedPresence.pasteCalls == 1,"selection-rewrite-cannot-use-complete-result-presence-when-original-suffix-disappears")
     let transient=FixtureEditor();transient.prefersPaste=true;transient.state=original;transient.pasteChangesValue=false;transient.intermediateSnapshots=[visibleSnapshot]
     let transientResult=try await TextDelivery.deliver(visibleText,replacingSelection:false,to:transient)
@@ -511,13 +553,21 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     let stopTarget = FixtureEditor(); stopTarget.prefersPaste = true
     stopTarget.state = EditorSnapshot(value:"甲旧文乙",selection:NSRange(location:1,length:2))
     stopTarget.selectionAtCapture = stopTarget.state.selection; stopTarget.selectedTextAtCapture = "旧文"
-    let stoppedReplacement = try await TextDelivery.deliver("新句",replacingSelection:true,requireCapturedSelection:true,to:stopTarget)
-    try check(stoppedReplacement.status == "inserted" && stopTarget.state.value == "甲新句乙" && stopTarget.pasteCalls == 1,"dictation-replaces-only-the-range-captured-at-stop")
+    let stoppedReplacement = try await TextDelivery.deliver("新句",replacingSelection:false,requireCapturedSelection:true,to:stopTarget)
+    try check(stoppedReplacement.reason == "selection_present" && stopTarget.state.value == "甲旧文乙" && stopTarget.pasteCalls == 0 && stopTarget.axCalls == 0,"dictation-preserves-captured-selection-without-sending-any-input")
     let changedStopTarget = FixtureEditor(); changedStopTarget.prefersPaste = true
     changedStopTarget.state = EditorSnapshot(value:"甲异文乙",selection:NSRange(location:1,length:2))
     changedStopTarget.selectionAtCapture = changedStopTarget.state.selection; changedStopTarget.selectedTextAtCapture = "旧文"
-    let changedStopResult = try await TextDelivery.deliver("新句",replacingSelection:true,requireCapturedSelection:true,to:changedStopTarget)
-    try check(changedStopResult.reason == "replacement_selection_changed" && changedStopTarget.pasteCalls == 0,"dictation-rejects-replacement-when-selected-content-changed-at-the-same-range")
+    let changedStopResult = try await TextDelivery.deliver("新句",replacingSelection:true,to:changedStopTarget)
+    try check(changedStopResult.reason == "replacement_selection_changed" && changedStopTarget.pasteCalls == 0,"command-rejects-replacement-when-selected-content-changed-at-the-same-range")
+    let lateSelection = FixtureEditor()
+    lateSelection.state = EditorSnapshot(value:"草稿", selection:NSRange(location:0,length:2))
+    let held = try await TextDelivery.deliver("保留",replacingSelection:false,requireCapturedSelection:true,to:lateSelection)
+    try check(held.reason == "selection_present" && lateSelection.pasteCalls == 0 && lateSelection.axCalls == 0,"dictation-preserves-selection-formed-after-capture")
+    let noClipboard = FixtureEditor()
+    noClipboard.canTypeDirect = true; noClipboard.pasteFailure = "clipboard_unreadable_format"
+    let unposted = try await TextDelivery.deliver("保留",replacingSelection:false,requireCapturedSelection:true,to:noClipboard)
+    try check(unposted.method == "none" && noClipboard.pasteCalls == 1 && noClipboard.directCalls == 0 && noClipboard.axCalls == 0,"dictation-never-injects-fallback-after-paste-preparation-failure")
     for lostAtStop in [true,false] {
         let unknownSelection = FixtureEditor(); unknownSelection.prefersPaste = true
         if lostAtStop { unknownSelection.selectionAtCapture = nil }

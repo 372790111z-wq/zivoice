@@ -26,6 +26,7 @@ final class FixtureCredentialReader {
 final class FixtureProtocol: URLProtocol {
     static var route = "success"
     static var paths: [String] = []
+    static var loopRequestBodies: [[String:Any]] = []
     static var lastRequest: URLRequest?
     private var work: DispatchWorkItem?
     override class func canInit(with request: URLRequest) -> Bool { true }
@@ -37,12 +38,28 @@ final class FixtureProtocol: URLProtocol {
         let operation = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let path = self.request.url!.path
-            if Self.route == "sse" {
-                let chunks: [[String: Any]] = [
+            if Self.route == "sse" || Self.route.hasPrefix("natural-loop") {
+                var chunks: [[String: Any]] = [
                     ["model":"fixture-stream", "choices":[["index":0,"delta":["reasoning_content":"must-never-be-output"],"finish_reason":NSNull()]]],
                     ["model":"fixture-stream", "choices":[["index":0,"delta":["content":"今天上午"],"finish_reason":NSNull()]]],
                     ["model":"fixture-stream", "choices":[["index":0,"delta":["content":"10点开会。"],"finish_reason":"stop"]]]
                 ]
+                if Self.route.hasPrefix("natural-loop") {
+                    let data = self.request.httpBody ?? (try? self.request.httpBodyStream?.readAllFixtureData()) ?? Data()
+                    Self.loopRequestBodies.append((try? JSONSerialization.jsonObject(with: data)) as? [String:Any] ?? [:])
+                    let bad = Self.loopRequestBodies.count == 1 || Self.route == "natural-loop-twice"
+                    let parts = bad ? Array(repeating: "重复生成这句话。", count: 18) : ["今天用 TestApp 开会。"]
+                    if Self.route == "natural-loop-json", bad {
+                        let object: [String:Any] = ["model":LocalTextModel.alias,"choices":[["message":["content":parts.joined()],"finish_reason":"length"]]]
+                        let response = HTTPURLResponse(url:self.request.url!,statusCode:200,httpVersion:"HTTP/1.1",headerFields:["Content-Type":"application/json"])!
+                        self.client?.urlProtocol(self,didReceive:response,cacheStoragePolicy:.notAllowed)
+                        self.client?.urlProtocol(self,didLoad:try! JSONSerialization.data(withJSONObject:object))
+                        self.client?.urlProtocolDidFinishLoading(self)
+                        return
+                    }
+                    chunks = parts.map { ["model":LocalTextModel.alias, "choices":[["index":0,"delta":["content":$0],"finish_reason":NSNull()]]] }
+                    chunks.append(["model":LocalTextModel.alias, "choices":[["index":0,"delta":[:],"finish_reason":"stop"]]])
+                }
                 let body = chunks.map { "data: " + String(decoding: try! JSONSerialization.data(withJSONObject: $0), as: UTF8.self) + "\r\n\r\n" }.joined() + "data: [DONE]\r\n\r\n"
                 let response = HTTPURLResponse(url: self.request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type":"text/event-stream"])!
                 self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -75,8 +92,10 @@ final class FixtureProtocol: URLProtocol {
 
 @MainActor func runSelfTests() async throws {
     var passed: [String] = try refinementPolicyTests()
+    passed += try fnGateChecks()
     passed += try dictionaryChecks()
     passed += try await dictionaryDeliveryObserverChecks()
+    passed += try await dictionaryLearningJudgeChecks()
     passed += try settingsIntegrationTests()
     passed += try await runTextDeliveryChecks()
     passed += try runPublicASRCorpusChecks()
@@ -145,6 +164,19 @@ final class FixtureProtocol: URLProtocol {
     broken.state.terms = [Term(text: "Keep")]
     do { try broken.updateTerm(id: broken.state.terms[0].id, text: "Lost"); throw NSError(domain:"assert",code:1) } catch { try check(broken.state.terms[0].text == "Keep", "word-edit-write-failure-rolls-back") }
     do { try broken.setTermDeleted(id: broken.state.terms[0].id, deleted: true); throw NSError(domain:"assert",code:1) } catch { try check(!broken.state.terms[0].deleted, "word-delete-write-failure-rolls-back") }
+    let automaticStore=try StateStore(directory:root.appendingPathComponent("automatic-dictionary"))
+    let automaticID=try automaticStore.learnAutomaticTerm(DictionaryCorrection(original:"Codeex",replacement:"Codex"))
+    let automaticReload=try StateStore(directory:automaticStore.directory)
+    try check(automaticID != nil && automaticReload.state.terms.first?.source == "auto","automatic-learning-is-atomically-persisted")
+    let duplicateAutomatic=try automaticStore.learnAutomaticTerm(DictionaryCorrection(original:"Coddex",replacement:"CODEX"))
+    try check(duplicateAutomatic == nil && automaticStore.state.terms.first?.aliases == ["Codeex"],"automatic-learning-does-not-mutate-existing-canonical-word")
+    try automaticStore.setTermDeleted(id:automaticID!,deleted:true)
+    let suppressedAutomatic=try automaticStore.learnAutomaticTerm(DictionaryCorrection(original:"Codeex",replacement:"Codexx"))
+    try check(suppressedAutomatic == nil && automaticStore.state.terms.count == 1,"deleted-alias-suppresses-automatic-relearning-under-new-spelling")
+    let beforeAutomaticFailure=broken.state.terms
+    var automaticFailed=false
+    do { _ = try broken.learnAutomaticTerm(DictionaryCorrection(original:"Codeex",replacement:"Codex")) } catch { automaticFailed=true }
+    try check(automaticFailed && broken.state.terms.map(\.id) == beforeAutomaticFailure.map(\.id),"automatic-learning-write-failure-rolls-back-without-fake-addition")
     var unsafeQwenASR = QwenASRModel.config; unsafeQwenASR.allowRemote = true
     do { _ = try QwenASRModel.validate(unsafeQwenASR); throw NSError(domain:"assert",code:1) }
     catch is ZiError { passed.append("qwen-asr-local-model-refuses-remote-send-consent-without-reading-a-key") }
@@ -153,6 +185,29 @@ final class FixtureProtocol: URLProtocol {
     catch is ZiError { passed.append("qwen-asr-only-loads-the-explicitly-approved-fixed-local-model") }
     let alignedReply:[String:Any] = ["audioPrefixSamples":80,"recognitionProfile":"qwen3-asr-0.6b-8bit-silero-vad-half-hop-guard-v3","selectedAudioPrefixSamples":80,"asrAttempts":1]
     try check(QwenASRModel.acceptsInputProfile(alignedReply,language:1,numericContext:false),"qwen-asr-chinese-reply-declares-actual-alignment")
+    for (total,round,selected) in [(2,1,80),(3,2,80),(3,2,0),(4,2,0)] {
+        var recovered=alignedReply;recovered["glossaryRecovery"]=true;recovered["asrAttempts"]=total;recovered["selectedRoundAttempts"]=round;recovered["selectedAudioPrefixSamples"]=selected
+        try check(QwenASRModel.acceptsInputProfile(recovered,language:1,numericContext:false),"qwen-glossary-recovery-profile-\(total)-\(round)-\(selected)")
+    }
+    for (total,round,selected) in [(1,1,80),(5,2,0),(2,2,0),(3,1,0)] {
+        var invalid=alignedReply;invalid["glossaryRecovery"]=true;invalid["asrAttempts"]=total;invalid["selectedRoundAttempts"]=round;invalid["selectedAudioPrefixSamples"]=selected
+        try check(!QwenASRModel.acceptsInputProfile(invalid,language:1,numericContext:false),"qwen-glossary-invalid-profile-\(total)-\(round)-\(selected)")
+    }
+    for (language,numeric) in [(UInt32(0),false),(UInt32(2),false),(UInt32(3),false),(UInt32(1),true)] {
+        let profile=QwenASRModel.inputProfile(language:language,numericContext:numeric)
+        var recovered:[String:Any] = ["audioPrefixSamples":0,"recognitionProfile":profile.name,"selectedAudioPrefixSamples":0,"asrAttempts":2,"selectedRoundAttempts":1,"glossaryRecovery":true]
+        try check(QwenASRModel.acceptsInputProfile(recovered,language:language,numericContext:numeric),"qwen-glossary-zero-prefix-recovery-\(language)-\(numeric)")
+        recovered["asrAttempts"]=3
+        try check(!QwenASRModel.acceptsInputProfile(recovered,language:language,numericContext:numeric),"qwen-glossary-zero-prefix-rejects-impossible-count-\(language)-\(numeric)")
+    }
+    for value in ["true" as Any,1 as Any] {
+        var malformed=alignedReply;malformed["glossaryRecovery"]=value
+        try check(!QwenASRModel.acceptsInputProfile(malformed,language:1,numericContext:false),"qwen-glossary-rejects-nonboolean-flag-\(value)")
+    }
+    for value in ["1" as Any,true as Any] {
+        var malformed=alignedReply;malformed["selectedRoundAttempts"]=value
+        try check(!QwenASRModel.acceptsInputProfile(malformed,language:1,numericContext:false),"qwen-glossary-rejects-invalid-round-count-\(value)")
+    }
     try check(!QwenASRModel.acceptsInputProfile(alignedReply,language:0,numericContext:false) && !QwenASRModel.acceptsInputProfile(alignedReply,language:2,numericContext:false) && !QwenASRModel.acceptsInputProfile(alignedReply,language:3,numericContext:false),"qwen-asr-alignment-does-not-silently-extend-to-untested-languages")
     try check(!QwenASRModel.acceptsInputProfile(alignedReply,language:1,numericContext:true),"qwen-asr-numeric-diagnostic-keeps-distinct-input-contract")
     for (key,value) in [("audioPrefixSamples",0 as Any),("audioPrefixSamples",79 as Any),("recognitionProfile","qwen3-asr-0.6b-8bit-silero-vad-v1" as Any)] {
@@ -418,6 +473,22 @@ final class FixtureProtocol: URLProtocol {
     FixtureProtocol.route = "sse"
     let streamed = try await services.process(text: "今天上午10点开会", selected: "", mode: "dictation", language: "简体中文", config: textConfig, key: nil, terms: [], streamOverride: true)
     try check(streamed.text == "今天上午10点开会。" && streamed.run.transport == "sse-final" && streamed.note == nil && streamed.run.firstContentMs != nil, "stream-transport-reassembles-unicode-final-only-without-reasoning")
+    let loopConfig = ServiceConfig(provider:"local",endpoint:"http://127.0.0.1:54321/v1",model:LocalTextModel.alias)
+    let loopSource = "今天用 TestApp 开会。"
+    for route in ["natural-loop-once","natural-loop-twice","natural-loop-json"] {
+        let twice = route == "natural-loop-twice"
+        FixtureProtocol.route = route
+        FixtureProtocol.loopRequestBodies = []
+        let observed = try await services.process(text:loopSource,selected:"",mode:"dictation",language:"zh-CN",config:loopConfig,key:nil,terms:["OtherTerm","TestApp"],refinementLevel:"natural")
+        let requests = FixtureProtocol.loopRequestBodies.compactMap { ($0["messages"] as? [[String:String]])?.first?["content"] }
+        try check(requests.count == 2 && requests[0].contains("TestApp") && !requests[0].contains("OtherTerm") && !requests[1].contains("glossary") && !requests[1].contains("TestApp"), "loop-cancels-and-retries-exactly-once-without-glossary-" + route)
+        try check(observed.text == loopSource && observed.refinement?.status == (twice ? "rejected_raw" : "success") && observed.run.status == (twice ? "failed" : "success"), "loop-never-delivers-aborted-stream-" + route)
+    }
+    let matches = NaturalGeneration.relevantTerms(["AI","WPS","ＡＩ","会议室","ABC"], in:"BRAIN 和 wps，会议室准备好了。")
+    try check(matches == ["WPS","会议室"], "natural-glossary-hits-complete-latin-words-and-Chinese-terms")
+    var emphatic = NaturalLoopDetector(source: String(repeating:"慢点",count:28))
+    try emphatic.consume(String(repeating:"慢点，",count:28))
+    try check(true, "natural-loop-keeps-source-supported-repetition")
     FixtureProtocol.route = "dictation-expansion"
     let streamedFallback = try await services.process(text: "上午吃点开会", selected: "", mode: "dictation", language: "简体中文", config: textConfig, key: nil, terms: [], streamOverride: true)
     try check(streamedFallback.text == "上午吃点开会" && streamedFallback.note != nil && streamedFallback.run.transport == "json-fallback", "stream-server-json-fallback-still-enforces-content-fidelity")
@@ -591,7 +662,7 @@ final class FixtureProtocol: URLProtocol {
     let brandResource = Bundle.main.url(forResource: "ZiVoice", withExtension: "icns")
     try check(brandResource.flatMap { NSImage(contentsOf: $0) } != nil && Bundle.main.object(forInfoDictionaryKey: "CFBundleIconFile") as? String == "ZiVoice.icns", "brand-application-icon-bundle-reference-loads")
     let microphoneMenu = menu.items.first(where: { $0.title == "选择麦克风" })?.submenu
-    try check(menu.items[2].action == #selector(ApplicationController.addDictionaryTerm) && microphoneMenu?.items.count == Hardware.devices().filter({ $0.input }).count + 1 && menu.items.contains(where: { $0.title == "ZiVoice 0.1.0" }), "native-status-menu-real-actions-version-and-input-devices")
+    try check(menu.items.contains(where: { $0.action == #selector(ApplicationController.addDictionaryTerm) }) && menu.items.contains(where: { $0.action == #selector(ApplicationController.copyLatestTranscription) }) && microphoneMenu?.items.count == Hardware.devices().filter({ $0.input }).count + 1 && menu.items.contains(where: { $0.title == "ZiVoice 0.1.0" }), "native-status-menu-real-actions-version-and-input-devices")
     let fixtureMic = AudioDevice(id: 424242, name: "Fixture microphone", input: true, output: false, builtIn: false, bluetooth: false, isDefaultInput: false, isDefaultOutput: false)
     let originalMic = restored.state.preferences.microphone
     restored.state.preferences.microphone = String(fixtureMic.id)
@@ -820,6 +891,36 @@ final class FixtureProtocol: URLProtocol {
     try check(!ui.window.isVisible && ui.compactResult?.window?.isVisible == true && ui.store.state.records.contains(where:{$0.id==external.id && $0.finalText=="公开结果"}),"external-paste-failure-preserves-result-without-opening-the-home-window")
     ui.current = external; ui.failRun(ZiError("fixture external failure"))
     try check(!ui.window.isVisible && ui.current?.error.contains("external failure") == true,"external-processing-error-keeps-target-app-and-recovery-history")
+    ui.compactResult?.close()
+    var unverified = VoiceRecord()
+    unverified.mode = "dictation"; unverified.startSource = "shortcut"
+    unverified.finalText = "公开的完整转写"; unverified.status = "completed"
+    unverified.delivery = "unconfirmed"
+    let quietDelivery = TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:"readback_not_confirmed")
+    unverified.deliveryRun = quietDelivery
+    try ui.store.upsert(unverified)
+    ui.presentDelivery(quietDelivery,record:unverified)
+    try check(ui.deliveryRecovery?.window?.isVisible != true && ui.compactResult?.window?.isVisible != true && !ui.window.isVisible && hud.label.stringValue == "已尝试输入",
+              "posted-paste-with-unreadable-provider-keeps-focus-and-avoids-recovery-popup")
+    let storedUnverified = ui.store.state.records.first { $0.id == unverified.id }
+    try check(storedUnverified?.delivery == "unconfirmed" && storedUnverified?.finalText == unverified.finalText && ui.latestTranscription?.id == unverified.id,
+              "quiet-paste-preserves-unconfirmed-state-and-complete-latest-copy")
+    let copyLatest = NSMenuItem(title:"复制最近转写",action:#selector(ApplicationController.copyLatestTranscription),keyEquivalent:"")
+    try check(ui.validateMenuItem(copyLatest), "latest-transcription-menu-enables-for-complete-saved-text")
+    ui.phase = "recording"
+    try check(!ui.validateMenuItem(copyLatest), "latest-transcription-copy-disabled-during-recording")
+    ui.phase = "idle"
+    var deletedLatest = unverified
+    deletedLatest.id = UUID().uuidString; deletedLatest.createdAt = unverified.createdAt.addingTimeInterval(1); deletedLatest.deleted = true
+    try ui.store.upsert(deletedLatest)
+    try check(ui.latestTranscription?.id == unverified.id, "latest-copy-skips-deleted-records")
+    for reason in ["focus_changed_after_attempt","direct_input_interrupted"] {
+        let unsafe = TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:reason)
+        try check(!ApplicationController.usesQuietDeliveryFeedback(unsafe,record:unverified), "actual-interruption-keeps-actionable-recovery-" + reason)
+    }
+    ui.presentDelivery(TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:"focus_changed_after_attempt"),record:unverified)
+    try check(ui.deliveryRecovery?.window?.isVisible == true, "focus-change-after-paste-still-shows-recovery")
+    ui.deliveryRecovery?.close(); ui.hideRecordingHUD()
     external.mode = "ask"
     ui.presentDelivery(TextDeliveryResult(status:"card",method:"none",reason:"answer_card"),record:external)
     try check(!ui.window.isVisible && ui.resultCard?.window?.isVisible == true,"explicit-question-mode-presents-detached-card-without-opening-main-window")
@@ -848,6 +949,7 @@ final class FixtureProtocol: URLProtocol {
     try check(ui.generation==retryGeneration && retryResult?.status=="completed" && retryResult?.finalText==retryFixture.rawText && retryResult?.deliveryRun?.method=="none" && retryResult?.delivery=="card","retry-duplicates-refresh-one-recovered-result-without-automatic-paste")
     ui.store.state.preferences = retryPreferences
     passed += try await failureRecoveryChecks(owner:ui)
+    passed += try await deliveryTargetChecks(owner:ui)
     ui.current = nil
     let originalASR = restored.state.preferences.asr
     restored.state.preferences.asr = ServiceConfig(provider:"apple",model:"Apple Speech")

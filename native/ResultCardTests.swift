@@ -144,21 +144,28 @@ import WebKit
     record.deleted=false;try owner.store.upsert(record)
     let automatic=DictionaryCorrection(original:"智能启悟",replacement:"智能起舞")
     owner.store.state.preferences.useDictionary=true;owner.store.state.preferences.learnDictionary=false
-    owner.receiveDictionaryEdit(automatic)
+    owner.commitDictionaryEdit(automatic)
     try check(!owner.store.state.terms.contains(where:{$0.text == automatic.replacement}),"disabled-learning-does-not-persist-correction")
-    owner.store.state.preferences.learnDictionary=true;owner.receiveDictionaryEdit(automatic)
+    owner.store.state.preferences.learnDictionary=true;owner.commitDictionaryEdit(automatic)
     guard let learned=owner.store.state.terms.first(where:{$0.text == automatic.replacement}),let noticeRoot=owner.dictionaryNotice?.window?.contentView else { throw ZiError("自动添加未生成真实词条和面板") }
     try check(learned.source == "auto" && learned.aliases == [automatic.original] && owner.window.isVisible == mainVisible && NSWorkspace.shared.frontmostApplication?.processIdentifier == foreground,"auto-learning-persists-source-and-alias-without-activating-main")
     guard let undo=views(noticeRoot).compactMap({$0 as? NSButton}).first(where:{$0.title == "撤销添加"}) else { throw ZiError("撤销入口缺失") }
     undo.performClick(nil)
     try check(owner.store.state.terms.first(where:{$0.id == learned.id})?.deleted == true && undo.title == "已撤销" && owner.dictionaryNotice?.window?.isVisible == true,"automatic-term-undo-is-real-soft-delete")
-    let uncertain=DictionaryCorrection(original:"Coddex",replacement:"Codex")
-    owner.receiveDictionaryEdit(uncertain)
-    try check(!owner.store.state.terms.contains(where:{$0.text == uncertain.replacement}),"uncertain-correction-not-saved-before-approval")
-    guard let approve=views(noticeRoot).compactMap({$0 as? NSButton}).first(where:{$0.title == "确认添加"}) else { throw ZiError("候选确认按钮缺失") }
-    approve.performClick(nil)
-    let approved=owner.store.state.terms.first(where:{$0.text == uncertain.replacement})
-    try check(approved?.source == "manual" && approved?.aliases == [uncertain.original] && approve.title == "已添加","candidate-confirmation-writes-explicit-alias")
+    owner.commitDictionaryEdit(automatic)
+    try check(owner.store.state.terms.filter({$0.text == automatic.replacement}).count == 1 && owner.store.state.terms.first(where:{$0.id == learned.id})?.deleted == true,"undone-term-cannot-be-automatically-readded")
+    let approvedEdit=DictionaryCorrection(original:"Coddex",replacement:"Codex")
+    owner.commitDictionaryEdit(approvedEdit)
+    let approved=owner.store.state.terms.first(where:{$0.text == approvedEdit.replacement})
+    try check(approved?.source == "auto" && approved?.aliases == [approvedEdit.original],"model-approved-english-correction-needs-no-confirmation-popup")
+    let aliasesBefore=approved?.aliases
+    owner.commitDictionaryEdit(DictionaryCorrection(original:"Codeex",replacement:"CODEX"))
+    try check(owner.store.state.terms.first(where:{$0.id == approved?.id})?.aliases == aliasesBefore,"case-folded-existing-word-is-not-mutated-by-auto-learning")
+    owner.stopDictionaryLearning()
+    owner.presentDelivery(TextDeliveryResult(status:"dispatched",method:"native_paste",reason:"paste_event_posted"),record:record)
+    try check(owner.dictionaryNotice?.window?.isVisible != true && !compact.isVisible && !recovery.isVisible,"plain-dispatch-has-no-readback-warning-or-learning-popup")
+    let dispatchedDescription=try await owner.web.evaluateJavaScript("deliveryDescription({delivery:'dispatched',deliveryRun:{status:'dispatched'}})") as? String
+    try check(dispatchedDescription == "已发送粘贴 · 可复制最近转写","history-dispatch-does-not-claim-readback-confirmation")
     _ = try await owner.web.evaluateJavaScript("document.querySelector('#textModel').value=window.resultCardDraftBefore;editing=window.resultCardEditingBefore;delete window.resultCardDraftBefore;delete window.resultCardEditingBefore;")
     return passed
 }
