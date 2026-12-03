@@ -333,19 +333,28 @@ enum NaturalEditCertificate {
     // drops a list connector or the introducing phrase.
     private static func questionUses(_ parts: [Clause]) -> [String: [QuestionUse]] {
         var uses: [String: [QuestionUse]] = [:]
+        let introduction = #"^(?:(?:那么|另外|还有就是|那))?(?:请问|我(?:现在|还|主要|也)?想(?:问|知道|弄清楚|确认)|(?:请|麻烦)(?:你)?(?:告诉我|说说)|你(?:们)?(?:能|可以)告诉我)"#
         var listing = false
+        var asking = false
         for part in parts {
             let words = part.text as NSString
             if let wh = interrogative.firstMatch(in: part.text, range: NSRange(location: 0, length: words.length)) {
                 let prefix = words.substring(to: wh.range.location)
                 let body = words.substring(from: wh.range.location)
-                let asksDirectly = matches(part.text, #"^(?:(?:另外|还有就是|那么|那|请问)[，, ]*)?(?:请问|我(?:现在|还|主要|也)?想(?:问|知道|弄清楚|确认)|你(?:们)?(?:知不知道|是否知道|能不能告诉我))"#) ||
-                    matches(part.text, #"[吗么呢]$"#)
+                // A knowledge verb inside a noun modifier is not the main
+                // predicate: “你知道的那家店在哪里” asks for the location.
+                let matrix = prefix.replacingOccurrences(
+                    of: #"(?:知道|了解|记得|学会|列着|写着|标明|提到)(?:过)?的(?=[这那][家个位份所件种张本名]|人|老师|同事)"#,
+                    with: "", options: .regularExpression)
+                let polar = #"知不知道|清不清楚|明不明白|记不记得|了不了解|是(?:不是|否)知道|想不想知道"#
+                let asksDirectly = asking || matches(part.text, introduction) || matches(matrix, polar) ||
+                    matches(part.text, #"[吗么]$"#)
                 let assertedAfter = matches(body, #"(?:心里有数|我(?:已经|很|都|也)?(?:知道|清楚|明白)|还(?:要|得)等通知|还没公布|才会公布)$"#)
                 let embedded = assertedAfter || (!asksDirectly &&
-                    (listing || matches(prefix, listed) || matches(prefix, indirect)))
+                    (listing || matches(matrix, listed) || matches(matrix, indirect)))
                 uses[body, default: []].append(QuestionUse(indirect: embedded, marked: part.markedQuestion))
             }
+            asking = part.joinsNext && (asking || matches(part.text, introduction + #"(?:一下|下|的是)?$"#))
             listing = part.joinsNext && (listing || matches(part.text, listed))
         }
         return uses
