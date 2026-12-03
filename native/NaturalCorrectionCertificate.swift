@@ -234,12 +234,53 @@ enum NaturalCorrectionCertificate {
     private static let echoedValue = #"^(?:呃|啊|欸|哦|哎|嗯)?我(?:怎么|竟然|怎么会)?(?:又|老是|总是)(?:说|讲|报|念)(?:成|了)?(.{1,20}?)(?:了)?$"#
     private static let bareRetraction = #"^(?:(?:呃|啊|哦|哎|欸)?不对){1,2}$"#
 
+    // A unit here is a duration. Calendar dates, quantities, units of distance,
+    // and rates per unit are not interchangeable with elapsed time.
+    private static let digits = #"[零〇一两二三四五六七八九十百千万0-9]+"#
+    private static let durationAtom = "(?:" + digits + #"(?:个)?半(?:小时|钟头|星期|月)|半(?:个)?(?:小时|钟头|分钟|秒钟|天|年|月)|"# + digits + #"(?:个)?(?:小时|钟头|分钟|秒钟|秒|天|日|周|星期|月|年)(?:半)?)"#
+    private static let duration = "(?:" + durationAtom + "){1,3}"
+    private static let fromOrigin = #"^从([\p{Han}A-Za-z0-9]{1,16}?)(开始计时|开始算|开始计|来算|算起|起算|起计|算)$"#
+    private static let unmeasured = #"没|不|未|别|差|多|少|至少|至多|仅|只|才|能|要|须|必|可能|应该|估|大约|大概|近|以内|超过|顶多|起码|将|正好|足足|扣|减|另|约|左右|假如|如果|倘若|万一|除非|声称|以为|认为|听说|是不是|或|规定|上限|下限|[零〇一两二三四五六七八九十百千万0-9]"#
+
+    /// The speaker names the erroneous measurement origin, repeats a new
+    /// origin with the same governing operation and exact duration, and leaves
+    /// every other part of the original event in place.
+    private static func correctedOrigin(_ source: String, _ parts: [Clause], at i: Int, echo: String) -> [String] {
+        let old = parts[i-1], new = parts[i+1]
+        guard let before = capture(echo, fromOrigin), old.text.components(separatedBy:echo).count == 2,
+              let site = old.text.range(of:echo), !matches(String(old.text[..<site.lowerBound]),unmeasured),
+              !matches(before[0],#"如果|要是|除非|或者|不|没|未|可能|大概|至少|必须|仅在|只要|另起|扣除"#) else { return [] }
+        let operatorText = NSRegularExpression.escapedPattern(for:before[1])
+        let pattern = "^从([\\p{Han}A-Za-z0-9]{1,16}?)" + operatorText + "(.+)$"
+        guard let after = capture(introduced(new.text),pattern), before[0] != after[0],
+              !matches(after[0],#"如果|要是|除非|或者|不|没|未|可能|大概|至少|必须|仅在|只要|另起|扣除"#) else { return [] }
+        // Parsing both full tails prevents e.g. "十一小时" from being treated
+        // as a copy of "一小时" on account of a matching suffix.
+        let tail = "^([\\p{Han}]{0,12}?)(" + duration + ")$"
+        guard let a = capture(String(old.text[site.upperBound...]),tail), let b = capture(after[1],tail),
+              a[1] == b[1], (b[0].isEmpty || a[0] == b[0]),
+              !matches(a[0]+b[0],unmeasured) else { return [] }
+        let base = String(source[..<old.start]) + old.text[..<site.lowerBound] + "从" + after[0] + before[1] + old.text[site.upperBound...]
+        let suffix = String(source[new.end...])
+        let plain = String(base) + suffix
+        // The hard stop may also be a comma only in this specifically
+        // witnessed two-phase construction. Both phase durations and the
+        // explicit exclusion of the second from the first remain verbatim.
+        guard i+4 == parts.count, suffix.hasPrefix("。"),
+              let later = capture(parts[i+2].text,"^[\\p{Han}]{1,12}(?:以后|之后)([\\p{Han}]{0,20}?)(" + duration + ")$"),
+              a[1] != later[1],
+              !matches(parts[i+2].text,#"如果|要是|倘若|假如|可能|只要|只有|除非|才会"#),
+              matches(parts[i+3].text,"^那" + NSRegularExpression.escapedPattern(for:later[1]) + "(?:没|没有|不)(?:算进|算入|计入|计进|包括在|包含在)(?:这|前面这|刚才这)?" + NSRegularExpression.escapedPattern(for:a[1]) + "(?:里|里面|内)?$") else { return [plain] }
+        return [plain, String(base) + "，" + suffix.dropFirst()]
+    }
+
     /// A scalar interval ("周三午休") may annotate the previous complete event.
     /// Keep the location and participant phrase untouched; moving an adjunct
     /// across a negation, modal, nested event, or another time is unsupported.
     private static func timeEcho(_ source: String, _ parts: [Clause], at i: Int) -> [String] {
         guard i > 0, i + 1 < parts.count,
               let echo = capture(parts[i].text, echoedValue)?.first else { return [] }
+        if capture(echo,fromOrigin) != nil { return correctedOrigin(source,parts,at:i,echo:echo) }
         let old = parts[i-1], next = parts[i+1], new = introduced(next.text)
         guard slots(old.text).filter({ $0.value == echo }).count == 1,
               !new.contains(echo), let fixed = filledSlots(old: old.text,repair:new), !fixed.contains(echo), fixed == new ||
@@ -388,7 +429,19 @@ enum NaturalCorrectionCertificate {
             let currentValues = Set(slots(parts[finish].text).map(\.value))
             let laterValues = Set(slots(later).map(\.value))
             let repeatsOld = !originalValues.subtracting(currentValues).isDisjoint(with:laterValues)
-            if repeatsOld || matches(later,backReference) {
+            // The first value can still belong to the measured package or
+            // class named in the explanation when the new value is restricted
+            // to a different class. Keeping the old value prevents an
+            // unwarranted global replacement across those entities.
+            let restrictedRate = finish > i+1 &&
+                changedRate(parts[start].text,introduced(parts[finish].text)) &&
+                matches(parts[i+1].text,#"看|读|查|抄|听|认|量|翻|念"#) &&
+                matches(later,#"(?:只|仅|仅仅|单)(?:适用于?|用于|针对|对.{1,14}生效|限于?|算在|属于)|(?:仅限|限于).{1,15}"#)
+            let oldOrigin = capture(text,echoedValue)?.first.flatMap { capture($0,fromOrigin)?.first }
+            let refersToOldOrigin = oldOrigin.map { origin in
+                later.contains(origin) || matches(later,#"原(?:先的?)?(?:起点|基准|口径|算法)|旧(?:的)?(?:起点|基准|口径|算法)|起点差|中间差了|先说的那段|前一段|前一截|这两段|那两段"#)
+            } ?? false
+            if repeatsOld || restrictedRate || refersToOldOrigin || matches(later,backReference) {
                 // Keep the sentence including any earlier scope governor.
                 while start > 0 {
                     let gap = source[parts[start-1].end..<parts[start].start]

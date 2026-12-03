@@ -36,6 +36,8 @@ extension RefinementPlan {
         if permitsSpokenComposition,
            let draft = NaturalCorrectionCertificate.correctedDraft(source: source),
            certifiedCorrection(draft) { return draft }
+        if permitsSpokenComposition, let location = BoundLocation.draft(source: source),
+           naturalDeliveryVeto(location) == nil, keepsResponse(location) { return location }
         guard let draft = NaturalRestatement.draft(source: source), keepsResponse(draft),
               NaturalRestatement.permits(source: source, candidate: draft) else { return nil }
         return draft
@@ -74,6 +76,13 @@ extension RefinementPlan {
         guard permitsSpokenComposition, !candidate.isEmpty, candidate.utf16.count <= 2200,
               source != candidate else { return nil }
         if certifiedCorrection(candidate) { return (true, "explicit_correction_checked") }
+        if ambiguityNote == nil, BoundLocation.permits(source: source, candidate: candidate) {
+            return (true, "corrected_location_checked")
+        }
+        if ambiguityNote == nil, keepsResponse(candidate),
+           ClarificationAdmission.permits(source: source, candidate: candidate) {
+            return (true, "retained_item_and_delivery_checked")
+        }
         guard keepsResponse(candidate), Self.identifiers(in: source) == Self.identifiers(in: candidate), !NaturalVerifiedEdits.losesSpeechFrame(source, candidate),
               NaturalDictation.preservesPolarityBreaks(source, candidate),
               NaturalDictation.preservesReferencedRepetition(source, candidate),
@@ -110,6 +119,12 @@ extension RefinementPlan {
     }
 
     func alignedRecovery(_ candidate: String) -> (text: String, restored: Int)? {
+        if permitsSpokenComposition, ambiguityNote == nil,
+           let repair = ClarificationAdmission.recover(source: source, candidate: candidate),
+           keepsResponse(repair), naturalDeliveryVeto(repair) == nil,
+           ClarificationAdmission.permits(source: source, candidate: repair) {
+            return (repair, 1)
+        }
         guard permitsSpokenComposition,
               let rebuilt = NaturalLexicalProof.recover(source: source, candidate: candidate) ?? NaturalAlignedDraft.recover(source: source, candidate: candidate),
               keepsResponse(rebuilt),

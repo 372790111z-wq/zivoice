@@ -434,5 +434,25 @@ func refinementPolicyTests() throws -> [String] {
         throw ZiError("自然整理丢失了后续指令引用的原日期。")
     }
     passed.append("keep-retracted-value-used-by-later-instruction")
+    let handedSeparately = "你跟店里说蛋糕不用插蜡烛，不是不用给蜡烛啊，蜡烛还是要的，单独装给我，到地方我自己插。"
+    let handover = try RefinementPlan(source: handedSeparately, level: .natural)
+    let handoverDraft = "你跟店里说蛋糕不用插蜡烛，单独装给我，到地方我自己插。"
+    let addressed = "你跟店里说蛋糕不用插蜡烛，把蜡烛单独装给我，到地方我自己插。"
+    let swappedRecipient = handoverDraft.replacingOccurrences(of: "装给我", with: "装给他")
+    guard handover.alignedRecovery(handoverDraft)?.text == addressed,
+          handover.newMeaningDecision(addressed)?.accepted == true,
+          ClarificationAdmission.recover(source: handedSeparately, candidate: swappedRecipient) == nil,
+          handover.newMeaningDecision(swappedRecipient)?.accepted != true else {
+        throw ZiError("单独交付物品的澄清未绑定收件人。")
+    }
+    passed.append("keep-the-item-and-recipient-in-separate-handover")
+    let correctedStart = "我那锅汤从下锅算熬了一小时，我怎么又说从下锅算，是从水开算一小时。关火以后还在灶上搁了十分钟，那十分钟没算进这一小时。"
+    let timing = try RefinementPlan(source: correctedStart, level: .natural)
+    let timingDraft = "我那锅汤从水开算熬了一小时。关火以后还在灶上搁了十分钟，那十分钟没算进这一小时。"
+    guard timing.newMeaningDecision(timingDraft)?.accepted == true,
+          timing.newMeaningDecision(timingDraft.replacingOccurrences(of: "没算进", with: "也算进"))?.accepted != true else {
+        throw ZiError("更正计量起点时丢失了计量边界。")
+    }
+    passed.append("apply-corrected-start-while-preserving-measure-and-exclusion")
     return passed
 }
