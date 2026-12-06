@@ -4,7 +4,7 @@ import Foundation
 /// event is expressed, but its actors, complements and qualifications remain text
 /// in the comparison; an unmatched token never earns credit by appearing elsewhere.
 enum NaturalEditCertificate {
-    private struct Rule {
+    struct Rule {
         let regex: NSRegularExpression
         let replacement: String
         init(_ pattern: String, _ replacement: String) {
@@ -17,12 +17,16 @@ enum NaturalEditCertificate {
         }
     }
 
-    private struct Clause: Equatable {
+    struct Clause: Equatable {
         var text: String
         var question: Bool
         var joinsNext: Bool = false
         var guardedBreak = false
         var markedQuestion = false
+        /// Set when a first-person question frame was removed in front of
+        /// this direct question. A candidate may drop such a frame, but may
+        /// not introduce one the source lacked ("想问他…" names an addressee).
+        var framed = false
         static func == (lhs: Self, rhs: Self) -> Bool {
             lhs.text == rhs.text && lhs.question == rhs.question && lhs.guardedBreak == rhs.guardedBreak
         }
@@ -66,18 +70,21 @@ enum NaturalEditCertificate {
         Rule(#"(边角|边缘|角落|底部|口子|开口|边上)(如果)?(已经|都|还)?裂开了"#, "$1$2$3裂了"),
         Rule(#"(?<=有点)搞不清楚|(?<=有点)弄不清楚"#, "弄不清楚"),
         Rule(#"^(?:怎么说呢|怎么说好呢|怎么讲好呢)$"#, "怎么说呢"),
-        Rule(#"^麻烦你(?=把|先|再|有空|帮我|给我|看|拿|收|寄|送|放|订|查|找|别|不要)"#, "请你")
+        Rule(#"^麻烦你(?=把|先|再|有空|帮我|给我|看|拿|收|寄|送|放|订|查|找|别|不要)"#, "请你"),
+        // Rescheduling verbs share one reading only before an explicit time target.
+        Rule(#"(?:挪|调|换|改)(?:到|成)(?="# + NaturalEditCertificate.timePoint + #")"#, "改到")
     ]
+    static let timePoint = #"(?:今天|明天|后天|大后天|今晚|明晚|明早|下周[一二三四五六日天]?|这周[一二三四五六日天]|周[一二三四五六日天末]|星期[一二三四五六日天]|礼拜[一二三四五六日天]|[0-9一二三四五六七八九十]{1,3}[号日])(?:早上|上午|中午|下午|傍晚|晚上)?(?:[0-9一二三四五六七八九十]{1,3}点半?)?"#
 
     private static let filler = Set(["怎么说呢", "怎么讲呢", "该怎么说呢", "这个怎么说呢"])
-    private static let qword = #"吗$|么$|哪[个里儿天]|多少|几点|多久|什么时候|要不要|能不能|有没有|是不是|可不可以|谁|怎么"#
-    private static let reported = #"没问|不问|问过|问了|告诉|不知道|还不知道|还没定|还没决定|不清楚|不确定|也行|都行|不管|无论|随便|谁都|谁也|怎么都|怎么也|哪里都|哪里也|没说|他问|她问|你问|说过|听说|有人说|他说|她说|曾经|我记得|我以为"#
+    static let qword = #"吗$|么$|哪[个里儿天]|多少|几点|多久|什么时候|要不要|能不能|有没有|是不是|可不可以|谁|怎么"#
+    static let reported = #"没问|不问|问过|问了|告诉|不知道|还不知道|还没定|还没决定|不清楚|不确定|也行|都行|不管|无论|随便|谁都|谁也|怎么都|怎么也|哪里都|哪里也|没说|他问|她问|你问|说过|听说|有人说|他说|她说|曾经|我记得|我以为"#
 
-    private static func matches(_ text: String, _ pattern: String) -> Bool {
+    static func matches(_ text: String, _ pattern: String) -> Bool {
         text.range(of: pattern, options: .regularExpression) != nil
     }
 
-    private static func capture(_ text: String, _ pattern: String) -> [String]? {
+    static func capture(_ text: String, _ pattern: String) -> [String]? {
         guard let re = try? NSRegularExpression(pattern: pattern),
               let match = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
         else { return nil }
@@ -311,6 +318,10 @@ enum NaturalEditCertificate {
     private static func canonical(_ text: String) -> [Clause]? {
         guard var parts = clauses(text) else { return nil }
         parts = conditionClauses(sensoryReport(requestWithRestatedObject(strippedDiscourse(directQuestions(parts)))))
+        // A "那天/当天" in the next clause stays literal. Dropping it from the
+        // canonical form let a draft omit the time of that event, so such a
+        // draft now fails the comparison instead.
+        parts = bookedTopic(polarQuestions(questionFrames(parts)))
         if parts.count == 2, !parts.contains(where: \.question),
            let pair = markedCause(parts[0].text, parts[1].text) {
             parts = [Clause(text:"\u{F8FE}"+pair.0,question:false), Clause(text:pair.1,question:false)]
@@ -425,14 +436,104 @@ enum NaturalEditCertificate {
     }
 
     static func permits(source: String, candidate: String) -> Bool {
+        proof(source: source, candidate: candidate) != nil
+    }
+
+    /// The reason names the proof that admitted the draft; nil rejects it.
+    /// Ordered clause equality comes first. A draft whose clauses changed their
+    /// surface needs a whole-draft alignment of every clause instead.
+    static func proof(source: String, candidate: String) -> String? {
         guard !NaturalNamedData.changed(in: source, proposal: candidate),
               source != candidate, (5...900).contains(source.count), (3...900).contains(candidate.count),
               !source.contains("\u{F8FE}"), !candidate.contains("\u{F8FE}"),
               !matches(source+candidate,"[⟦⟧¦]"),
               !matches(source,literal), !matches(candidate,literal),
-              let original=canonical(source), let rewritten=canonical(candidate) else { return false }
+              let original=canonical(source), let rewritten=canonical(candidate) else { return nil }
         let asks = #"我(?:就|主要)?想(?:知道|弄清楚|问|确认)"#
-        if matches(source,asks), !matches(candidate,asks), !candidate.contains("？") && !candidate.contains("?") { return false }
-        return original == rewritten
+        if matches(source,asks), !matches(candidate,asks), !candidate.contains("？") && !candidate.contains("?") { return nil }
+        guard !source.contains("\u{F8FD}"), !candidate.contains("\u{F8FD}") else { return nil }
+        if original == rewritten {
+            return zip(original, rewritten).contains { !$0.framed && $1.framed } ? nil : "ordered_edits_checked"
+        }
+        return NaturalPropositionAlignment.aligns(original, rewritten) ? "proposition_alignment_checked" : nil
+    }
+}
+
+// Source-grounded paraphrase operations. Each maps two surface forms of the
+// *same* proposition to one canonical clause; every argument (subject, verb,
+// object, time, polarity, question force) stays literal inside the canonical
+// text, so a changed role or value still fails the ordered comparison.
+extension NaturalEditCertificate {
+    static let otherQuestion = #"谁|怎么|如何|为什么|为何|什么|哪|几|多少|多久|还是|吗|呢|吧"#
+    private static let standaloneFrame = #"^我?(?:就|主要|其实|也|还)?想(?:问|请问|确认)(?:一下|下)?$"#
+    private static let prefixFrame = #"^我?(?:就|主要|其实|也|还)?想(?:问|请问|确认)(?:一下|下)?(?=\p{Han})"#
+
+    private static func directlyAsked(_ part: Clause) -> Bool {
+        part.markedQuestion && matches(part.text, qword) && !matches(part.text, reported)
+    }
+
+    /// "我就想问一下，X？" / "想问X？" / "X？" ask the same direct question X.
+    /// The removed frame is recorded so a candidate cannot add one.
+    private static func questionFrames(_ input: [Clause]) -> [Clause] {
+        var result: [Clause] = []
+        var index = 0
+        while index < input.count {
+            var part = input[index]
+            if part.joinsNext, !part.markedQuestion, matches(part.text, standaloneFrame),
+               index + 1 < input.count, directlyAsked(input[index+1]) {
+                var next = input[index+1]
+                next.framed = true
+                result.append(next)
+                index += 2
+                continue
+            }
+            if part.markedQuestion, let r = part.text.range(of: prefixFrame, options: .regularExpression) {
+                let rest = String(part.text[r.upperBound...])
+                var probe = part; probe.text = rest
+                if rest.count >= 2, directlyAsked(probe) { part.text = rest; part.framed = true }
+            }
+            result.append(part)
+            index += 1
+        }
+        return result
+    }
+
+    /// A marked A-not-A question and its 吗 form share head, polarity and
+    /// arguments. Unmarked, embedded or multi-interrogative clauses stay literal.
+    private static func polarQuestions(_ input: [Clause]) -> [Clause] {
+        let heads = ["能不能":"能","要不要":"要","会不会":"会","可不可以":"可以","有没有":"有","是不是":"是",
+                     "该不该":"该","用不用":"用","需不需要":"需要","需要不需要":"需要"]
+        return input.map { part in
+            guard part.markedQuestion, !matches(part.text, reported),
+                  let m = capture(part.text, #"^(.{0,30}?)(能不能|要不要|会不会|可不可以|有没有|是不是|该不该|用不用|需不需要|需要不需要)(.{1,30})$"#),
+                  let head = heads[m[1]],
+                  !matches(m[0] + m[2], otherQuestion), !matches(m[2], #"^(?:不|没)"#),
+                  !matches(m[0] + m[2], #"能不能|要不要|会不会|可不可以|有没有|是不是|该不该|用不用|需不需要"#)
+            else { return part }
+            var out = part
+            out.text = m[0] + head + m[2] + "吗"
+            return out
+        }
+    }
+
+    /// "我约的那个场是周三晚上的" and "我约了周三晚上的场" state the same
+    /// booking. Subject, booking verb, object and time remain separate fields.
+    private static func bookedTopic(_ input: [Clause]) -> [Clause] {
+        let subject = #"(我|你|他|她|我们|你们|他们|她们|咱们)"#
+        let verb = #"(订|约|报|买|租|定|预约|预订|报名|挂|抢|选)"#
+        let object = #"([\p{Han}]{1,8}?)"#
+        let time = "(" + timePoint + ")"
+        let relative = "^" + subject + verb + #"的(?:那个|那块|那间|那张|那节|那门|那场|那家|那趟|那班|这个|那)?"# + object + "是" + time + "的$"
+        let attributive = "^" + subject + verb + "了" + time + "的" + object + "$"
+        return input.map { part in
+            guard !part.markedQuestion else { return part }
+            var fields: [String]?
+            if let m = capture(part.text, relative) { fields = [m[0], m[1], m[2], m[3]] }
+            else if let m = capture(part.text, attributive) { fields = [m[0], m[1], m[3], m[2]] }
+            guard let f = fields, !matches(f[2], #"的|不|没|了|是|那|这|个"#) else { return part }
+            var out = part
+            out.text = "\u{F8FD}" + f.joined(separator: "|")
+            return out
+        }
     }
 }

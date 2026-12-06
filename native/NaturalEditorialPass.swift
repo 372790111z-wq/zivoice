@@ -7,6 +7,35 @@ extension RefinementPlan {
         corrections.isEmpty && !parts.allSatisfy(\.literal) && source.utf16.count <= 1800
     }
 
+    /// An explicit correction is proved from the source's own spans: the cue,
+    /// the withdrawn clause and the replacement. That proof needs no open
+    /// word-edit permission, so it also holds for speech made only of clauses
+    /// with amounts, dates or identifiers. Everything else stays as above.
+    private var permitsCertifiedCorrection: Bool {
+        level == .natural && protectedSpeechRanges.isEmpty && corrections.isEmpty &&
+        !parts.allSatisfy(\.literal) && source.utf16.count <= 1800
+    }
+
+    /// Structural edits (restart overlaps, repeated topics, closed meta
+    /// frames, positioned demonstratives) are proved from contiguous source
+    /// spans alone, so they need no open word-edit permission either.
+    private var permitsStructuralComposition: Bool {
+        level == .natural && protectedSpeechRanges.isEmpty && corrections.isEmpty &&
+        !parts.allSatisfy(\.literal) && source.utf16.count <= 1800
+    }
+
+    /// The certificate may also sit on top of an explicitly corrected
+    /// reading, so one winding utterance can carry both licences at once.
+    private func structuralComposition(_ candidate: String) -> Bool {
+        guard permitsStructuralComposition, ambiguityNote == nil, keepsResponse(candidate),
+              NaturalDictation.preservesReferencedRepetition(source, candidate) else { return false }
+        if NaturalSpeechStructureCertificate.permits(source: source, candidate: candidate) { return true }
+        guard let corrected = NaturalCorrectionCertificate.correctedDraft(source: source),
+              corrected != candidate,
+              NaturalCorrectionCertificate.permits(source: source, candidate: corrected) else { return false }
+        return NaturalSpeechStructureCertificate.permits(source: corrected, candidate: candidate)
+    }
+
     /// A separate affirmative before a contrast or fresh subject can answer
     /// a previous question. An ASR comma alone cannot classify it as a filler.
     func keepsResponse(_ text: String) -> Bool {
@@ -26,20 +55,139 @@ extension RefinementPlan {
     /// This witness checks the complete before/after assignment, including the
     /// operand that the speaker withdrew. It applies only outside literal speech.
     func certifiedCorrection(_ candidate: String) -> Bool {
-        permitsSpokenComposition && ambiguityNote == nil && keepsResponse(candidate) &&
+        permitsCertifiedCorrection && ambiguityNote == nil && keepsResponse(candidate) &&
             NaturalDictation.preservesReferencedRepetition(source, candidate) &&
             NaturalCorrectionCertificate.permits(source: source, candidate: candidate)
     }
 
+    /// A source-proven structural cleanup, optionally on top of the
+    /// correction certificate's reading, so a rejected first draft still
+    /// delivers real tidying instead of punctuation-only organisation.
+    private func structuralRepairDraft() -> String? {
+        var best: String? = NaturalSpeechStructureCertificate.sourceDraft(source: source)
+        if let corrected = NaturalCorrectionCertificate.correctedDraft(source: source),
+           NaturalCorrectionCertificate.permits(source: source, candidate: corrected),
+           let chained = NaturalSpeechStructureCertificate.sourceDraft(source: corrected),
+           RefinementPlan.wordCost(chained) < RefinementPlan.wordCost(best ?? source) {
+            best = chained
+        }
+        return best
+    }
+
     func sourceRepairAfterRejection() -> String? {
         guard level == .natural, !parts.allSatisfy(\.literal), ambiguityNote == nil else { return nil }
-        if permitsSpokenComposition,
+        if permitsCertifiedCorrection,
            let draft = NaturalCorrectionCertificate.correctedDraft(source: source),
-           certifiedCorrection(draft) { return draft }
+           certifiedCorrection(draft) { return correctedReadingDraft() ?? draft }
+        if permitsStructuralComposition, let draft = structuralRepairDraft(),
+           naturalDeliveryVeto(draft) == nil, keepsResponse(draft) { return draft }
         if permitsSpokenComposition, let location = BoundLocation.draft(source: source),
            naturalDeliveryVeto(location) == nil, keepsResponse(location) { return location }
         guard let draft = NaturalRestatement.draft(source: source), keepsResponse(draft),
+              naturalDeliveryVeto(draft) == nil,
               NaturalRestatement.permits(source: source, candidate: draft) else { return nil }
+        return draft
+    }
+
+    /// Clause boundaries carry actors. Removing one may silently hand the
+    /// second clause's action to the wrong subject ("我先联系陈老师，陈老师
+    /// 再联系你"), even when the edit reads as punctuation-only cleanup, so
+    /// every admission route — structure, correction, contextual-edit,
+    /// lattice, repair and recovery — passes this check against the original
+    /// source before delivery. A junction whose second clause re-subjects the
+    /// first clause's closing material may only fuse on the structure
+    /// certificate's own positive restart evidence; licensed stutter
+    /// restarts still merge, punctuation is not frozen globally.
+    func preservesClauseSubjects(source: String, candidate: String) -> Bool {
+        guard candidate != source else { return true }
+        // Every break ends a clause. A sentence-final stop already closed the
+        // proposition before it ("先收好车票。出门的时候，出门的时候记得带
+        // 伞"), so the material before a restart head is only that head's own
+        // sentence, never the finished sentence standing in front of it.
+        let units = source.split(omittingEmptySubsequences: true, whereSeparator: { "，,；;。！？!?\n".contains($0) }).map(String.init)
+        guard units.count >= 2 else { return true }
+        for i in 0..<(units.count - 1) {
+            let a = Array(units[i]), b = Array(units[i+1])
+            guard b.count >= 3, a.count >= 2 else { continue }
+            let cap = min(12, a.count, b.count - 1)
+            var shared = 0
+            if cap >= 2 {
+                for l in stride(from: cap, through: 2, by: -1)
+                where Array(a[(a.count-l)...]) == Array(b[..<l]) { shared = l; break }
+            }
+            guard shared >= 2 else { continue }
+            // One clause survives whole and the other loses its copy of the
+            // overlap. The junction may keep a mark ("…陈老师，再联系你") or
+            // lose it ("…陈老师再联系你"); both drop the second subject. Keeping
+            // both clauses but no mark at all ("…接王经理王经理去接你") fuses
+            // the two actions just the same. A connective slipped into the
+            // second clause ("…陈老师，然后再联系你") drops it no less.
+            let tail = String(b[shared...]), head = String(a[..<(a.count-shared)])
+            let fused = Self.fuses(units[i], tail, in: candidate) || Self.fuses(head, units[i+1], in: candidate) ||
+                candidate.contains(units[i] + units[i+1]) ||
+                Self.orphansActor(clause: units[i], actor: String(a[(a.count-shared)...]), continuation: tail, in: candidate)
+            guard fused else { continue }
+            if !NaturalSpeechStructureCertificate.licensesBoundaryMerge(units[i], units[i+1]) { return false }
+        }
+        return true
+    }
+
+    /// `left` then `right` sit adjacent in the candidate, with at most a run
+    /// of pause marks where the overlap used to be.
+    private static func fuses(_ left: String, _ right: String, in candidate: String) -> Bool {
+        guard let re = try? NSRegularExpression(
+            pattern: NSRegularExpression.escapedPattern(for: left) + "(?:[，,、；;：:\\s]*)" + NSRegularExpression.escapedPattern(for: right)) else { return false }
+        return re.firstMatch(in: candidate, range: NSRange(location: 0, length: (candidate as NSString).length)) != nil
+    }
+
+    /// The first clause ends at a pause and the material its re-uttered actor
+    /// introduced follows after a few words that name no actor: the actor is
+    /// gone and that material opens a clause of its own. The actor survives
+    /// when the noun itself, or a pronoun, stands anywhere before the material.
+    private static func orphansActor(clause: String, actor: String, continuation: String, in candidate: String) -> Bool {
+        let words = "[^，,。；;！？!?\\s]"
+        guard continuation.count >= 2,
+              let re = try? NSRegularExpression(
+                pattern: NSRegularExpression.escapedPattern(for: clause) + "[，,。；;！？!?\\s]+(" + words + "{1,10}?)" +
+                    NSRegularExpression.escapedPattern(for: continuation)),
+              let m = re.firstMatch(in: candidate, range: NSRange(location: 0, length: (candidate as NSString).length)),
+              let range = Range(m.range(at: 1), in: candidate) else { return false }
+        let gap = candidate[range]
+        return !gap.contains(where: { "你我他她它您谁".contains($0) }) && !gap.contains(actor) &&
+            !gap.contains("对方") && !gap.contains("后者") && !gap.contains("人家")
+    }
+
+    /// The corrected reading's own plan: the same lattice, restart and
+    /// structure licences that read any source ("会议改到周五，楼下那那个指示
+    /// 牌" → "楼下那个指示牌"), standing on the certified correction.
+    private var correctedReading: RefinementPlan? {
+        guard permitsCertifiedCorrection, ambiguityNote == nil,
+              let corrected = NaturalCorrectionCertificate.correctedDraft(source: source),
+              NaturalCorrectionCertificate.permits(source: source, candidate: corrected) else { return nil }
+        return try? RefinementPlan(source: corrected, level: .natural)
+    }
+
+    /// What the corrected reading proves about a proposal. Every guard here
+    /// still reads the original source: the reading only supplies the edit
+    /// licence for what the correction itself left as spoken.
+    func correctedReadingAdmits(_ candidate: String) -> Bool {
+        guard let repaired = correctedReading, candidate != source, candidate != repaired.source,
+              keepsResponse(candidate), Self.identifiers(in: source) == Self.identifiers(in: candidate),
+              NaturalDictation.preservesPolarityBreaks(source, candidate),
+              NaturalDictation.preservesReferencedRepetition(source, candidate),
+              !NaturalVerifiedEdits.losesSpeechFrame(source, candidate),
+              !NaturalQuestions.reinterpretsUnmarkedClause(source, candidate),
+              questions?.collapsesQuestions(candidate) != true,
+              !NaturalQuestions.requiresBoundaryProof(source, candidate) else { return false }
+        return (try? repaired.accepts(candidate)) == true || repaired.newMeaningDecision(candidate)?.accepted == true
+    }
+
+    /// The corrected reading's checked draft, when it tidies more than the
+    /// correction alone and still passes the original source's guards.
+    private func correctedReadingDraft() -> String? {
+        guard let repaired = correctedReading, let draft = try? repaired.checkedNaturalInput(),
+              draft != repaired.source, draft != source, naturalDeliveryVeto(draft) == nil,
+              correctedReadingAdmits(draft) else { return nil }
         return draft
     }
 
@@ -52,6 +200,9 @@ extension RefinementPlan {
         }
         if NaturalNamedData.changed(in: source, proposal: proposal) {
             return ("recorded_value_changed", "整理稿改变了名称或记录值，已保留原话。")
+        }
+        if !preservesClauseSubjects(source: source, candidate: proposal) {
+            return ("subject_boundary_changed", "整理稿合并了带独立动作主体的分句，已保留原话。")
         }
         if !NaturalCorrectionCertificate.preservesReferencedCorrection(source: source, candidate: proposal) {
             return ("referenced_correction_changed", "后文仍需引用改口前的内容，已保留原话。")
@@ -70,12 +221,20 @@ extension RefinementPlan {
            NaturalRestatement.permits(source: source, candidate: candidate) {
             return (true, "source_restatement_checked")
         }
+        // Span-witnessed structure edits stand on the source alone: they admit
+        // the model's cleanup of restarts and repeated topics even when the
+        // sensitive-clause guards below would otherwise demand boundary proof.
+        if structuralComposition(candidate) {
+            return (true, "source_structure_certificate")
+        }
         if admitsEditsOutsideProtectedSentences(candidate) {
             return (true, "protected_sentence_preserved")
         }
+        // The correction certificate stands on source spans alone and does not
+        // need the open word-edit permission the proofs below rely on.
+        if certifiedCorrection(candidate) { return (true, "explicit_correction_checked") }
         guard permitsSpokenComposition, !candidate.isEmpty, candidate.utf16.count <= 2200,
               source != candidate else { return nil }
-        if certifiedCorrection(candidate) { return (true, "explicit_correction_checked") }
         if ambiguityNote == nil, BoundLocation.permits(source: source, candidate: candidate) {
             return (true, "corrected_location_checked")
         }
@@ -91,8 +250,8 @@ extension RefinementPlan {
               !NaturalQuestions.requiresBoundaryProof(source, candidate) else {
             return (false, "protected_speech_relation")
         }
-        if NaturalEditCertificate.permits(source: source, candidate: candidate) {
-            return (true, "ordered_edits_checked")
+        if let proof = NaturalEditCertificate.proof(source: source, candidate: candidate) {
+            return (true, proof)
         }
         // The source may need two edits: resolve the speaker's explicit
         // correction first, then check the proposal against that full reading.
@@ -100,15 +259,22 @@ extension RefinementPlan {
            NaturalEditCertificate.permits(source: repair, candidate: candidate) {
             return (true, "repaired_source_edit_checked")
         }
+        if correctedReadingAdmits(candidate) {
+            return (true, "corrected_reading_edit_checked")
+        }
         if NaturalLexicalProof.accepts(source: source, candidate: candidate) {
             return (true, "source_token_edits_checked")
         }
         return NaturalMeaningEvidence.assess(source: source, candidate: candidate)
     }
 
+    /// The derivation licence is relative to the working text; the delivery
+    /// veto still stands on the original source, so a subject boundary cannot
+    /// be dissolved by way of an already checked intermediate draft.
     func permitsDerivation(of candidate: String, from checked: String) throws -> Bool {
         guard permitsSpokenComposition, checked != source, candidate != source,
               candidate.utf16.count <= 1500, keepsResponse(candidate),
+              naturalDeliveryVeto(candidate) == nil,
               !NaturalVerifiedEdits.losesSpeechFrame(source, candidate),
               NaturalDictation.preservesPolarityBreaks(source, candidate),
               NaturalDictation.preservesReferencedRepetition(source, candidate),
@@ -118,6 +284,21 @@ extension RefinementPlan {
         return try intermediate.accepts(candidate) || intermediate.newMeaningDecision(candidate)?.accepted == true
     }
 
+    /// The projection rebuilt from `base`, a text that differs from the source
+    /// only by edits the source itself proved. Every gate still reads the
+    /// original source: the base only lends the wording of what it cleaned.
+    private func alignedProjection(_ candidate: String, from base: String) -> String? {
+        guard let rebuilt = NaturalLexicalProof.recover(source: base, candidate: candidate) ?? NaturalAlignedDraft.recover(source: base, candidate: candidate),
+              keepsResponse(rebuilt),
+              naturalDeliveryVeto(rebuilt) == nil,
+              !NaturalVerifiedEdits.losesSpeechFrame(source, rebuilt),
+              NaturalDictation.preservesPolarityBreaks(source, rebuilt),
+              NaturalDictation.preservesReferencedRepetition(source, rebuilt),
+              !NaturalQuestions.reinterpretsUnmarkedClause(source, rebuilt),
+              questions?.collapsesQuestions(rebuilt) != true else { return nil }
+        return rebuilt
+    }
+
     func alignedRecovery(_ candidate: String) -> (text: String, restored: Int)? {
         if permitsSpokenComposition, ambiguityNote == nil,
            let repair = ClarificationAdmission.recover(source: source, candidate: candidate),
@@ -125,14 +306,14 @@ extension RefinementPlan {
            ClarificationAdmission.permits(source: source, candidate: repair) {
             return (repair, 1)
         }
-        guard permitsSpokenComposition,
-              let rebuilt = NaturalLexicalProof.recover(source: source, candidate: candidate) ?? NaturalAlignedDraft.recover(source: source, candidate: candidate),
-              keepsResponse(rebuilt),
-              !NaturalVerifiedEdits.losesSpeechFrame(source, rebuilt),
-              NaturalDictation.preservesPolarityBreaks(source, rebuilt),
-              NaturalDictation.preservesReferencedRepetition(source, rebuilt),
-              !NaturalQuestions.reinterpretsUnmarkedClause(source, rebuilt),
-              questions?.collapsesQuestions(rebuilt) != true else { return nil }
+        guard permitsSpokenComposition else { return nil }
+        // The checked working draft has already removed filler the source
+        // proved ("楼下那那个指示牌" → "楼下那个指示牌"). A recovery rebuilt from
+        // the raw source would put that stutter back, so the same projection
+        // is first run from the draft's wording.
+        if let draft = try? checkedNaturalInput(), draft != source,
+           let rebuilt = alignedProjection(candidate, from: draft) { return (rebuilt, 1) }
+        guard let rebuilt = alignedProjection(candidate, from: source) else { return nil }
         return (rebuilt, 1)
     }
 
@@ -155,6 +336,7 @@ extension RefinementPlan {
         let transforms: [(String) -> String?] = [
             NaturalTechnicalSpeech.rewrite, NaturalMeaningEvidence.evidencedRewrite,
             NaturalSourceComposition.rewrite, NaturalEditGraph.rewrite,
+            { NaturalSpeechStructureCertificate.rewrite(source: source, seed: $0) },
             { let form = NaturalConversationStructure.edit($0); return form == $0 ? nil : form }
         ]
         var head = 0
@@ -163,7 +345,8 @@ extension RefinementPlan {
             head += 1
             for rule in transforms {
                 guard let text = rule(seed), seen.insert(text).inserted,
-                      keepsResponse(text), Self.identifiers(in: source) == Self.identifiers(in: text),
+                      keepsResponse(text), naturalDeliveryVeto(text) == nil,
+                      Self.identifiers(in: source) == Self.identifiers(in: text),
                       NaturalDictation.preservesPolarityBreaks(source, text),
                       NaturalDictation.preservesReferencedRepetition(source, text),
                       !NaturalVerifiedEdits.losesSpeechFrame(source, text),

@@ -454,5 +454,359 @@ func refinementPolicyTests() throws -> [String] {
         throw ZiError("更正计量起点时丢失了计量边界。")
     }
     passed.append("apply-corrected-start-while-preserving-measure-and-exclusion")
+    let crateBox = "你把木箱搬进仓库，把椅子也一起搬进去。"
+    let crateBoxPlan = try RefinementPlan(source: crateBox, level: .natural)
+    let crateBoxDraft = "你把木箱和椅子一起搬进仓库。"
+    guard crateBoxPlan.newMeaningDecision(crateBoxDraft)?.accepted == true,
+          crateBoxPlan.newMeaningDecision(crateBoxDraft.replacingOccurrences(of: "你", with: "他"))?.accepted != true,
+          crateBoxPlan.newMeaningDecision(crateBoxDraft.replacingOccurrences(of: "搬进", with: "搬出"))?.accepted != true,
+          crateBoxPlan.newMeaningDecision(crateBoxDraft.replacingOccurrences(of: "椅子", with: "桌子"))?.accepted != true else {
+        throw ZiError("并列宾语的合并未守住角色、方向与原对象。")
+    }
+    passed.append("merge-parallel-objects-without-losing-role-direction-or-object")
+    let bagPlan = try RefinementPlan(source: "包先放桌上啊，别拆。", level: .natural)
+    guard bagPlan.newMeaningDecision("包先放桌上，别拆。")?.accepted == true else {
+        throw ZiError("语气词脱落后未承认同义交付稿。")
+    }
+    passed.append("admit-particle-shed-keep-dont-unpack")
+    let feePlan = try RefinementPlan(source: "这单运费是二十，我说错了，是十二。", level: .natural)
+    guard feePlan.newMeaningDecision("这单运费是十二。")?.accepted == true,
+          feePlan.newMeaningDecision("这单运费是二十。")?.accepted != true else {
+        throw ZiError("费用更正未绑定更正后的数值。")
+    }
+    passed.append("apply-fee-correction-only-to-corrected-value")
+    // A named field makes its bare number a value: the cue withdraws that one
+    // value and nothing else. A unit, an identifier or a later use of the old
+    // value keeps the transcript as spoken.
+    for (source, draft, accepted, name) in [
+        ("运费是二十元，我说错了，是十二元。", "运费是十二元。", true, "fee-with-unit"),
+        ("运费是二十块，我说错了，是十二块。", "运费是十二块。", true, "colloquial-fee-unit"),
+        ("这单的费用我说错了，我刚才说的是二十，其实是十二。", "这单的费用我说错了，其实是十二。", true, "named-property-bare-value"),
+        ("这单运费是二十，不对，我说错了，是十二。", "这单运费是十二。", true, "adjacent-cues-withdraw-one-clause"),
+        ("这单运费是二十，哦不对，等等，我说错了，是十二。", "这单运费是十二。", true, "adjacent-cues-and-stop-words"),
+        ("这单运费是二十，我说错了，是十二。", "这单运费是二十。", false, "withdrawn-fee-value"),
+        ("运费是二十元，我说错了，是十二。", "运费是十二。", false, "unit-frame-not-discarded-by-certificate"),
+        ("编号是二十，我说错了，是十二。", "编号是十二。", false, "identifier-is-not-a-quantity-field"),
+        ("这单运费是二十，不对，我说错了，是十二。", "这单运费是二十。", false, "adjacent-cues-keep-withdrawn-value-out"),
+        ("这单运费是二十，不对，我说错了，是十二。这两个数都记一下。", "这单运费是十二。这两个数都记一下。", false, "adjacent-cues-with-later-reference"),
+        ("这单运费是二十，我说错了，是十二。运费是二十才包邮。", "这单运费是十二。运费是二十才包邮。", false, "later-clause-still-uses-withdrawn-fee")
+    ] {
+        let plan = try RefinementPlan(source: source, level: .natural)
+        // A rejection may answer nil (no proof applies) or false (a veto).
+        guard (plan.newMeaningDecision(draft)?.accepted == true) == accepted else {
+            throw ZiError("费用改口未按源证据绑定数值：" + name)
+        }
+        passed.append("fee-correction-" + name)
+    }
+    // A 就 inside 就近/就餐 is no connective. Dropping the antecedent's only
+    // "的话" then leaves two assertions; it may go only behind an explicit
+    // "如果", or when the draft itself adds the connective before a modal.
+    let nearby = try RefinementPlan(source: "你愿意的话，我们就近找一家。", level: .natural)
+    let meal = try RefinementPlan(source: "你能来的话，我们就餐前见一面。", level: .natural)
+    let nightShift = try RefinementPlan(source: "本人当天要值夜班的话，家里人可以代领一次哈。", level: .natural)
+    let redundant = try RefinementPlan(source: "如果你愿意的话，我们就近找一家。", level: .natural)
+    guard nearby.newMeaningDecision("你愿意，我们就近找一家。")?.accepted != true,
+          meal.newMeaningDecision("你能来，我们就餐前见一面。")?.accepted != true,
+          nearby.newMeaningDecision("你愿意，我们就可以找一家。")?.accepted != true,
+          nightShift.newMeaningDecision("本人当天要值夜班，家里人就可以代领一次哈。")?.accepted == true,
+          nightShift.newMeaningDecision("本人当天要值夜班，家里人可以代领一次哈。")?.accepted != true,
+          redundant.newMeaningDecision("如果你愿意，我们就近找一家。")?.accepted == true,
+          // The source-side repair reaches the same proofs without open word edits.
+          try RefinementPlan(source: "这单运费是二十，我说错了，是十二。", level: .natural)
+              .sourceRepairAfterRejection() == "这单运费是十二。" else {
+        throw ZiError("条件承接词未按位置与后继动词证明。")
+    }
+    passed.append("connective-jiu-must-be-located-before-a-modal")
+    let cycleRules = [NaturalEditCertificate.Rule("甲", "乙"), NaturalEditCertificate.Rule("乙", "甲")]
+    guard NaturalPropositionAlignment.stable("甲", rules: cycleRules) == nil else {
+        throw ZiError("回到原文的循环未拒绝稳定形。")
+    }
+    let growRules = [NaturalEditCertificate.Rule("长", "长长")]
+    guard NaturalPropositionAlignment.stable("长", rules: growRules) == nil else {
+        throw ZiError("持续增长的改写未拒绝稳定形。")
+    }
+    guard NaturalPropositionAlignment.stable("包先放桌上啊", rules: [NaturalEditCertificate.Rule("包先放桌上啊", "包先放桌上")]) == "包先放桌上" else {
+        throw ZiError("一步收敛的改写未返回稳定形。")
+    }
+    passed.append("stable-rejects-cycle-and-growth-admits-convergence")
+    // Source-structure certificate: span-witnessed cleanup of restarts,
+    // repeated topics and closed meta frames, with hard negatives for roles,
+    // negation, conditions, times, quantities, quotes and speech acts.
+    for (source, draft, name) in [
+        ("那个就是我想说的是周六的课，周六的课先别急着取消，等我问过教练再说，别自己就做主取消了。",
+         "那个就是周六的课，先别急着取消，等我问过教练再说，别自己就做主取消了。", "topic-restart-frame"),
+        ("我昨天去了一趟那个，去了一趟城东的旧货市场，看到一台缝纫机，缝纫机挺新的，就是不知道能不能用。",
+         "我昨天去了一趟城东的旧货市场，看到一台缝纫机挺新的，不知道能不能用。", "mid-sentence-restart-and-repeat"),
+        ("别把小澍的病历给邻居看，就是那个，那个诊断书也不要拍照发给任何人，家里人都知道就行。",
+         "别把小澍的病历给邻居看，诊断书也不要拍照发给任何人，家里人都知道就行。", "filler-restart-continuation"),
+        ("我想问一下，就是借书证怎么办，要带照片吗，还有那个押金退不退，我想问的是这两件事。",
+         "我想问一下，就是借书证怎么办？要带照片吗？押金退不退？", "question-list-keeps-all-questions"),
+        ("明天那个借梯子的事，先别去找老岑，他这几天不在家，你问问周叔家的那架还在不在，不在的话就等老岑回来再说。",
+         "明天借梯子的事，先别去找老岑，他这几天不在家，你问问周叔家的那架还在不在，不在的话就等老岑回来再说。", "positioned-demonstrative-before-nominalisation"),
+        ("我想说的是下周二交房租，别再拖了。",
+         "下周二交房租，别再拖了。", "assertion-frame-collapses-when-topic-survives")
+    ] {
+        let plan = try RefinementPlan(source: source, level: .natural)
+        guard plan.newMeaningDecision(draft)?.accepted == true,
+              plan.sourceRepairAfterRejection() != nil else {
+            throw ZiError("结构证书未放行带源见证的整理稿：" + name)
+        }
+        passed.append("structure-certificate-" + name)
+    }
+    for (source, bad, name) in [
+        ("那个就是说红的文件袋给陈姐，蓝的给小马，别拿反了。",
+         "那个就是说蓝的文件袋给陈姐，红的给小马，别拿反了。", "roles-swapped"),
+        ("我想说的是体检报告不用复印，原件收好就行。",
+         "我想说的是体检报告需要复印，原件收好就行。", "negation-flipped"),
+        ("经理签字的那个验收单，要是周五前拿不到，就先别给供应商结算。",
+         "经理签字的那个验收单，先别给供应商结算。", "condition-dropped"),
+        ("我想问一下，你帮我问一下前台wifi密码是多少，谢谢。",
+         "我想问一下，前台wifi密码是多少？谢谢。", "delegated-question-made-direct"),
+        ("那个周四的体检，我想说的是别吃早饭。",
+         "那个周五的体检，我想说的是别吃早饭。", "time-changed"),
+        ("我买了三箱苹果，三箱苹果分给同事了。",
+         "我买了两箱苹果，两箱苹果分给同事了。", "quantity-changed"),
+        ("我哥哥说，人人都得签到。",
+         "我说，人都得签到。", "word-internal-repeat-protected"),
+        ("那个编号七七零三的包裹，七七零三别写错。",
+         "那个编号七零三的包裹，七零三别写错。", "repeated-identifier-digits-protected"),
+        ("嗯嗯，剩下的我今晚整理。",
+         "剩下的我今晚整理。", "affirmative-kept"),
+        ("他念了一遍“到货到货”，让我记下来。",
+         "他念了一遍“到货”，让我记下来。", "quote-repeat-protected"),
+        ("快回来，快回来，家里门锁坏了。",
+         "快回来，家里门锁坏了。", "full-clause-emphasis-kept"),
+        ("我问，我问了吗？",
+         "我问了吗？", "assertion-not-collapsed-into-question"),
+        ("我想问一下，柜台的发票几点开，我想问的是这两件事。",
+         "我想问一下，柜台的发票几点开？", "closure-frame-counts-and-keeps-topics")
+    ] {
+        let plan = try RefinementPlan(source: source, level: .natural)
+        guard plan.newMeaningDecision(bad)?.accepted != true else {
+            throw ZiError("结构证书放行了无见证的改写：" + name)
+        }
+        passed.append("structure-certificate-rejects-" + name)
+    }
+    // Mirrors the service for a response that stands: accepted directly or by
+    // a source-proved decision, never vetoed, and not superseded by the draft.
+    func delivers(_ source: String, _ candidate: String, _ name: String) throws {
+        let p = try RefinementPlan(source: source, level: .natural)
+        let directly = try p.accepts(candidate)
+        let accepted = directly || p.newMeaningDecision(candidate)?.accepted == true
+        let superseded = directly ? try p.keepsCheckedDraft(over: candidate, draft: try p.checkedNaturalInput()) : false
+        guard accepted, p.naturalDeliveryVeto(candidate) == nil, !superseded else {
+            throw ZiError("自然整理未交付已核验的整理稿：" + name)
+        }
+        passed.append(name)
+    }
+    // A clause whose head re-utters the noun the previous clause closed on is
+    // that noun's own action ("陈老师再联系你"). Every route reads the boundary
+    // from the original source: admission, decision, derivation from a checked
+    // working text, both recoveries, drafting, composition and repair. The
+    // second subject may not go with the boundary kept, dropped, replaced by a
+    // connective or swapped for other marks; both clauses with no mark at all
+    // fuse the two actions just the same.
+    for (source, actor) in [
+        ("我先联系陈老师，陈老师再联系你，别弄反了。", "陈老师"),
+        ("我先联系那位陈老师，陈老师再联系你，别弄反了。", "陈老师"),
+        ("你先找门口的刘师傅，刘师傅再来找我，别弄反了。", "刘师傅"),
+        ("你先别找刘师傅，刘师傅再来找我，别弄反了。", "刘师傅"),
+        ("我去接王经理，王经理去接你，别弄反了。", "王经理"),
+        ("你先通知三楼的设计部，设计部再通知客服，别通知错了。", "设计部"),
+        ("我让小周问一下采购，采购再回复财务，别跳过采购。", "采购"),
+        ("要是你先联系陈老师，陈老师再联系你，别弄反了。", "陈老师"),
+        ("我明天先联系陈老师，陈老师后天再联系你，别弄反了。", "陈老师")
+    ] as [(String, String)] {
+        let parts = source.components(separatedBy: "，")
+        guard parts.count == 3, parts[1].hasPrefix(actor) else { throw ZiError("主语交接样例分句不符：" + source) }
+        let act = String(parts[1].dropFirst(actor.count))
+        let plan = try RefinementPlan(source: source, level: .natural)
+        func keepsActors(_ text: String) -> Bool { text.contains(actor + act) }
+        for (wrong, name) in [
+            (parts[0] + "，" + act + "，" + parts[2], "subject-dropped-comma-kept"),
+            (parts[0] + act + "，" + parts[2], "subject-and-comma-dropped"),
+            (parts[0] + "，然后" + act + "，" + parts[2], "connective-replaces-subject"),
+            (parts[0] + parts[1] + "，" + parts[2], "boundary-removed-subjects-kept"),
+            (parts[0] + "；" + act + "；" + parts[2], "other-marks-keep-the-bypass")
+        ] as [(String, String)] {
+            let aligned = plan.alignedRecovery(wrong)?.text
+            let recovered = try plan.bestRecovery(for: wrong)?.text
+            guard try !plan.accepts(wrong), plan.newMeaningDecision(wrong)?.accepted != true,
+                  plan.naturalDeliveryVeto(wrong)?.reason == "subject_boundary_changed",
+                  try !plan.permitsDerivation(of: wrong, from: "呃，" + source),
+                  aligned.map(keepsActors) != false, recovered.map(keepsActors) != false else {
+                throw ZiError("主语交接被绕过：" + name + " " + source)
+            }
+            passed.append("actor-handoff-" + name + "-" + actor)
+        }
+        // What the source itself sends down those routes keeps the actor too.
+        let draft = try plan.checkedNaturalInput()
+        guard keepsActors(draft), plan.composeForDelivery(draft).map(keepsActors) != false,
+              plan.sourceRepairAfterRejection().map(keepsActors) != false else {
+            throw ZiError("源端底稿丢失了第二个主语：" + source)
+        }
+        passed.append("actor-handoff-source-routes-keep-actors-" + actor)
+    }
+    // A slice is judged against the whole source: the second clause of a
+    // later sentence may not lose the actor the previous sentence named.
+    let splitHandoff = try RefinementPlan(source: "我去接王经理。王经理去接你，别弄反了。", level: .natural)
+    for wrong in ["我去接王经理。再去接你，别弄反了。", "我去接王经理。然后去接你，别弄反了。"] {
+        let recovered = try splitHandoff.bestRecovery(for: wrong)?.text
+        guard splitHandoff.naturalDeliveryVeto(wrong)?.reason == "subject_boundary_changed",
+              recovered.map({ !$0.contains("王经理去接你") }) != true else {
+            throw ZiError("按句恢复越过了句子边界丢失第二个主语。")
+        }
+    }
+    passed.append("actor-handoff-across-sentence-boundary-survives-recovery")
+    try check("他说：“我先联系陈老师，陈老师再联系你。”", .natural, "他说：“我先联系陈老师再联系你。”", false, "quoted-actor-handoff-stays-verbatim")
+    try check("嗯，我先联系陈老师，陈老师再联系你。", .natural, "嗯，我先联系陈老师再联系你。", false, "affirmative-response-before-actor-handoff")
+    // A real stutter restart still merges: the start is re-uttered whole, or
+    // a bare subject continues into the re-uttered material. The structure
+    // certificate admits each and the subject guard never vetoes it.
+    for (source, clean, name) in [
+        ("周六，周六我要上课。", "周六我要上课。", "two-character-start"),
+        ("我在，我在公司楼下等你。", "我在公司楼下等你。", "pronoun-and-preposition-start"),
+        ("那台，那台机器又坏了。", "那台机器又坏了。", "demonstrative-and-classifier-start"),
+        ("我周六，周六要陪孩子打疫苗。", "我周六要陪孩子打疫苗。", "bare-pronoun-before-re-uttered-time"),
+        ("猫跑进院子，跑进院子躲在花盆后面。", "猫跑进院子躲在花盆后面。", "bare-subject-serial-action")
+    ] as [(String, String, String)] {
+        let plan = try RefinementPlan(source: source, level: .natural)
+        guard plan.naturalDeliveryVeto(clean) == nil,
+              NaturalSpeechStructureCertificate.permits(source: source, candidate: clean) else {
+            throw ZiError("口吃重启被主语保护误拦：" + source)
+        }
+        passed.append("stutter-restart-is-licensed-and-never-vetoed-" + name)
+    }
+    try delivers("周六，周六我要上课。", "周六我要上课。", "stutter-restart-still-merges-two-character-start")
+    try delivers("我周六，周六要陪孩子打疫苗。", "我周六要陪孩子打疫苗。", "stutter-restart-still-merges-bare-pronoun-before-re-uttered-time")
+    try delivers("猫跑进院子，跑进院子躲在花盆后面。", "猫跑进院子躲在花盆后面。", "stutter-restart-still-merges-bare-subject-serial-action")
+    // Only an explicit copula left unfinished merges on a short overlap.
+    try delivers("这根线是，线是接到左边的，右边那个口别插。", "这根线是接到左边的，右边那个口别插。", "short-copula-restart-merges")
+    try delivers("那台打印机是，是上周刚修好的，别急着换新的。", "那台打印机是上周刚修好的，别急着换新的。", "bare-copula-start-merges")
+    try check("这根线是好的。线是接到左边的，右边那个口别插。", .natural, "这根线是好的接到左边的，右边那个口别插。", false, "finished-copula-clause-keeps-its-boundary")
+    try check("这根线是，接到左边的，右边那个口别插。", .natural, "这根线是接左边的，右边那个口别插。", false, "single-character-loss-without-restart")
+    try check("这根线是，线是我昨天换的，右边那个口别插。", .natural, "这根线是我昨天换的，右边那个口别插。", false, "copula-restart-bringing-a-new-actor")
+    // A comment on the repeated noun merges ("旧风扇，风扇还挺结实"); an act
+    // of its own keeps the noun as its subject. The licence is this positive
+    // evidence, never a tagger failing to find a verb in the head.
+    let fanSturdy = try RefinementPlan(source: "我在仓库看到一台旧风扇，风扇还挺结实，就是不知道转不转。", level: .natural)
+    let fanTurns = try RefinementPlan(source: "我在仓库看到一台旧风扇，风扇还能转，就是噪音大。", level: .natural)
+    guard fanSturdy.newMeaningDecision("我在仓库看到一台旧风扇还挺结实，就是不知道转不转。")?.accepted == true,
+          fanSturdy.naturalDeliveryVeto("我在仓库看到一台旧风扇还挺结实，就是不知道转不转。") == nil,
+          fanTurns.newMeaningDecision("我在仓库看到一台旧风扇还能转，就是噪音大。")?.accepted != true,
+          fanTurns.naturalDeliveryVeto("我在仓库看到一台旧风扇还能转，就是噪音大。")?.reason == "subject_boundary_changed",
+          NaturalSpeechStructureCertificate.licensesBoundaryMerge("我在仓库看到一台旧风扇", "风扇还挺结实"),
+          NaturalSpeechStructureCertificate.licensesBoundaryMerge("我周六", "周六要陪孩子打疫苗"),
+          !NaturalSpeechStructureCertificate.licensesBoundaryMerge("我先联系那位陈老师", "陈老师再联系你"),
+          !NaturalSpeechStructureCertificate.licensesBoundaryMerge("你先找门口的刘师傅", "刘师傅再来找我"),
+          !NaturalSpeechStructureCertificate.licensesBoundaryMerge("我碰到老王", "老王来了") else {
+        throw ZiError("同主题补述与主语交接未按正向证据区分。")
+    }
+    passed.append("descriptive-comment-merges-while-actor-handoff-keeps-actors")
+    // A clause the next one re-utters whole merges only when it was an
+    // unfinished start: a cognitive frame kept once before its content, a
+    // time frame or a demonstrative topic. A complete command repeated with
+    // its reason attached keeps its boundary: neither the decision nor the
+    // rejected draft's repair may fuse it.
+    for (start, continuation, name) in [
+        ("我记得", "我记得小陆今天没来", "cognitive-frame-remember"),
+        ("我觉得", "我觉得这个方案还行", "cognitive-frame-opinion"),
+        ("她平时", "她平时都带着钥匙", "pronoun-before-time"),
+        ("出门的时候", "出门的时候记得带伞", "time-frame"),
+        ("那台机器", "那台机器有一颗螺丝松了", "demonstrative-topic")
+    ] as [(String, String, String)] {
+        guard NaturalSpeechStructureCertificate.licensesBoundaryMerge(start, continuation) else {
+            throw ZiError("未完成起始的整段重启被误拦：" + name)
+        }
+        passed.append("unfinished-start-re-uttered-whole-merges-" + name)
+    }
+    for (source, fused, name) in [
+        ("慢点开，慢点开路上结冰了。", "慢点开路上结冰了。", "slow-down"),
+        ("认真核对，认真核对数字错一次都不行。", "认真核对数字错一次都不行。", "check-carefully"),
+        ("快回来，快回来家里门锁坏了。", "快回来家里门锁坏了。", "come-back")
+    ] as [(String, String, String)] {
+        let parts = source.split(separator: "，", maxSplits: 1).map { String($0) }
+        let plan = try RefinementPlan(source: source, level: .natural)
+        guard !NaturalSpeechStructureCertificate.licensesBoundaryMerge(parts[0], String(parts[1].dropLast())),
+              plan.newMeaningDecision(fused)?.accepted != true,
+              plan.sourceRepairAfterRejection() != fused else {
+            throw ZiError("完整命令的强调被结构证书粘连：" + name)
+        }
+        passed.append("complete-command-emphasis-keeps-its-boundary-" + name)
+    }
+    try check("我记得，我记得小陆今天没来，明天能不能来得再问，不是说他已经答应了。", .natural,
+              "我记得小陆今天没来，明天能不能来得再问，不是说他已经答应了。", true, "cognitive-frame-restart-keeps-embedded-statements")
+    try check("我觉得，我觉得这个方案还行，就是预算有点紧。", .natural,
+              "我觉得这个方案还行，就是预算有点紧。", true, "cognitive-frame-restart-merges-before-opinion")
+    // Closed first-person question frames in several word orders: both
+    // questions survive and the draft never answers one.
+    for (source, clean, name) in [
+        ("我就是想问一下那个，那个车位要怎么申请，搬走以后押金能不能退，这就是我想问的这两件事。",
+         "车位要怎么申请？搬走以后押金能不能退？", "frame-with-demonstrative"),
+        ("我想问问就是那个，那个会议室周末能不能用，超时了怎么收费，就想弄清楚这两点。",
+         "会议室周末能不能用？超时了怎么收费？", "doubled-verb-and-point-frame"),
+        ("那个车位要怎么申请，搬走以后押金能不能退，我就想问清楚这两件事。",
+         "车位要怎么申请？搬走以后押金能不能退？", "closing-frame-after-questions")
+    ] as [(String, String, String)] {
+        let answered = clean.replacingOccurrences(of: "能不能退？", with: "能退。").replacingOccurrences(of: "能不能用？", with: "能用。")
+        let first = String(clean.prefix { $0 != "？" }) + "？"
+        let plan = try RefinementPlan(source: source, level: .natural)
+        guard plan.newMeaningDecision(clean)?.accepted == true, plan.naturalDeliveryVeto(clean) == nil,
+              plan.newMeaningDecision(answered)?.accepted != true,
+              plan.newMeaningDecision(first)?.accepted != true else {
+            throw ZiError("闭合问句框架未保留两个问题：" + name)
+        }
+        try delivers(source, clean, "closed-question-frame-keeps-both-questions-" + name)
+        passed.append("closed-question-frame-is-never-answered-" + name)
+    }
+    // Consecutive time words are one starting adverbial, so a start re-uttered
+    // whole ("我们今天下午") merges on the same positive evidence as "我周六".
+    // A head that went on to act is still no start and keeps its boundary.
+    try delivers("我们今天下午，我们今天下午先看两份图纸，别把昨天那份混进去。",
+                 "我们今天下午先看两份图纸，别把昨天那份混进去。", "compound-time-start-re-uttered-whole-merges")
+    guard NaturalSpeechStructureCertificate.licensesBoundaryMerge("我们今天下午", "我们今天下午先看两份图纸"),
+          !NaturalSpeechStructureCertificate.licensesBoundaryMerge("我们今天下午看完图纸", "我们今天下午看完图纸再讨论") else {
+        throw ZiError("连续时间状语的正向形状未被如实区分。")
+    }
+    passed.append("compound-time-start-licence-still-needs-an-unfinished-head")
+    // A demonstrative on the corrected field ("那个时间") points back at the
+    // withdrawn value, and so does an instruction to keep both versions. The
+    // old date then stays on every route: admission, decision, recovery,
+    // working draft, composition and repair.
+    let liveTime = "会议改到周四，不对，是周五，那个时间也记进备忘录，别只留改好的。"
+    let droppedTime = "会议改到周五，那个时间也记进备忘录，别只留改好的。"
+    let timePlan = try RefinementPlan(source: liveTime, level: .natural)
+    guard try !timePlan.accepts(droppedTime), timePlan.newMeaningDecision(droppedTime)?.accepted != true,
+          timePlan.naturalDeliveryVeto(droppedTime)?.reason == "referenced_correction_changed",
+          try timePlan.bestRecovery(for: droppedTime).map { !$0.text.contains("周四") } != true,
+          timePlan.sourceRepairAfterRejection().map({ !$0.contains("周四") }) != true,
+          timePlan.composeForDelivery(liveTime).map({ !$0.contains("周四") }) != true,
+          try timePlan.checkedNaturalInput().contains("周四"),
+          NaturalCorrectionCertificate.correctedDraft(source: liveTime) == nil else {
+        throw ZiError("后文回指改口前的时间时丢失了旧日期。")
+    }
+    passed.append("time-field-demonstrative-keeps-the-withdrawn-date-on-every-route")
+    let keptBoth = try RefinementPlan(source: "会议改到周四，不对，是周五，那个日程也记进备忘录，别只留改好的。", level: .natural)
+    guard keptBoth.naturalDeliveryVeto("会议改到周五，那个日程也记进备忘录，别只留改好的。")?.reason == "referenced_correction_changed",
+          keptBoth.sourceRepairAfterRejection().map({ !$0.contains("周四") }) != true else {
+        throw ZiError("只留改后内容的禁止语未能保住改口前的值。")
+    }
+    passed.append("keep-both-instruction-keeps-the-withdrawn-value")
+    // Another object named after the correction ("那个指示牌", "那个纸箱") is
+    // not the withdrawn value: the correction is delivered on its own.
+    try delivers("会议改到周四，不对，是周五，楼下那那个指示牌也换一下。",
+                 "会议改到周五，楼下那个指示牌也换一下。", "object-demonstrative-after-correction-still-delivers")
+    try delivers("快递改到周三，不对，是周四，那个纸箱也顺便带上来。",
+                 "快递改到周四，那个纸箱也顺便带上来。", "another-object-demonstrative-keeps-correction-delivery")
+    // A model draft that dropped the demonstrative is recovered from the
+    // checked working draft's wording: the stutter that draft had already
+    // removed ("楼下那那个指示牌") is not put back, and the source's gates hold.
+    let signPlan = try RefinementPlan(source: "会议改到周四，不对，是周五，楼下那那个指示牌也换一下。", level: .natural)
+    guard let signRecovered = try signPlan.bestRecovery(for: "会议改到周五，楼下指示牌也换一下。")?.text,
+          signRecovered == "会议改到周五，楼下那个指示牌也换一下。",
+          signPlan.naturalDeliveryVeto(signRecovered) == nil else {
+        throw ZiError("恢复把已核验去重的口吃带回了整理稿。")
+    }
+    passed.append("recovery-reuses-checked-draft-wording-without-the-stutter")
     return passed
 }

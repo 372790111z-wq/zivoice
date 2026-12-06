@@ -285,6 +285,12 @@ enum NaturalDictation {
             if first.contains("的"), first.range(of: #"^[这那](?:张|份|台|个|本|条|块|辆|把|盏|扇|箱|套|幅)"#, options: .regularExpression) != nil,
                result.components(separatedBy: first).count < source.components(separatedBy: first).count { return false }
             guard nounTopic.firstMatch(in: first, range: NSRange(first.startIndex..., in: first)) != nil else { continue }
+            // "我记得，我记得小陆今天没来": a bare start — a pronoun before one
+            // verb or preposition, or a demonstrative before its classifier —
+            // that the next clause re-utters and then completes is a restart
+            // the structure certificate licenses, not a noun split by a pause.
+            // An imperative or a noun repeated ("慢点开，慢点开路上…") is not.
+            if isBareStart(first), NaturalSpeechStructureCertificate.licensesBoundaryMerge(first, next) { continue }
             // Look at the original continuation in situ. “车票申请表” may be a
             // single token, or segmented as “车票/申请表”. Both are noun compounds.
             let boundary = next.index(next.startIndex, offsetBy: first.count)
@@ -297,6 +303,29 @@ enum NaturalDictation {
             guard tag == .noun || word.lowerBound < boundary || mentionedAsProposition else { continue }
             if result.components(separatedBy: first).count < source.components(separatedBy: first).count { return false }
         }
+        return true
+    }
+
+    /// A start that cannot stand as a clause of its own: one pronoun and one
+    /// verb or preposition ("我记得", "我在"), or a demonstrative and its
+    /// classifier ("那台"). The tagger only reads these two shapes; anything
+    /// longer, or any other class, is not a bare start.
+    static func isBareStart(_ text: String) -> Bool {
+        let g = Array(text)
+        if (1...2).contains(g.count), "这那哪".contains(g[0]),
+           g.dropFirst().allSatisfy({ "张份台个本条块辆把盏扇箱套幅种些位点".contains($0) }) { return true }
+        let tagger = NLTagger(tagSchemes: [.lexicalClass])
+        tagger.string = text
+        let range = text.startIndex..<text.endIndex
+        tagger.setLanguage(.simplifiedChinese, range: range)
+        var words: [(NLTag?, String)] = []
+        tagger.enumerateTags(in: range, unit: .word, scheme: .lexicalClass,
+                             options: [.omitWhitespace, .omitPunctuation]) { tag, span in
+            words.append((tag, String(text[span])))
+            return true
+        }
+        guard words.count == 2, words[0].0 == .pronoun, words[1].0 == .verb || words[1].0 == .preposition,
+              !"别不没无非莫".contains(words[1].1.first ?? "x") else { return false }
         return true
     }
 

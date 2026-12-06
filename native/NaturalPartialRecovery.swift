@@ -68,8 +68,11 @@ extension RefinementPlan {
     /// what may be restored. Candidate punctuation only locates corresponding text.
     func recoverIndependentEdits(in candidate: String) throws -> (text: String, restored: Int)? {
         guard level == .natural, !NaturalVerifiedEdits.losesSpeechFrame(source, candidate) else { return nil }
+        // A slice is checked against itself alone; actors spanning two slices
+        // ("…联系陈老师。陈老师再联系你") are judged here against the whole source.
         if let existing = try recoverByClause(in: candidate),
-           keepsResponse(existing.text), NaturalDictation.preservesReferencedRepetition(source, existing.text) { return existing }
+           keepsResponse(existing.text), preservesClauseSubjects(source: source, candidate: existing.text),
+           NaturalDictation.preservesReferencedRepetition(source, existing.text) { return existing }
         guard !candidate.isEmpty, candidate.utf16.count <= 3000,
               let text = verifiedSourceEdits?.recover(candidate),
               try accepts(text) else { return nil }
