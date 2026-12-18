@@ -22,7 +22,12 @@ import CryptoKit
     let automaticallyRequired: Bool
     var onChange: (() -> Void)?
     init(owner: ApplicationController) { self.owner = owner; visible = owner.store.state.needsAutomaticLocalSetup == true; automaticallyRequired = visible || owner.store.state.preferences.asr.provider == "qwen3" || owner.store.state.preferences.localDictation == true }
-    var permissions: [String: Bool] { FnGate.currentPermissions() }
+    var permissions: [String: Bool] {
+        let actual = FnGate.currentPermissions()
+        // In-app trial needs only microphone. AX/input monitoring are neither requested nor installed.
+        if ZiVoicePaths.isPreviewBuild { return ["microphone": actual["microphone"] == true, "accessibility": true, "inputMonitoring": true] }
+        return actual
+    }
     var canRecord: Bool { (!automaticallyRequired && !visible) || (modelsReady && permissions.values.allSatisfy { $0 }) }
     var snapshot: [String: Any] {
         ["shortcut":owner.store.state.preferences.shortcuts["dictation"]?.first ?? "Fn", "visible":visible,"phase":phase,"downloaded":downloaded,"total":total,"file":file,
@@ -31,10 +36,11 @@ import CryptoKit
     }
     func changed() { onChange?() }
     func refreshPermissions() {
-        if modelsReady { phase = canRecord ? "ready" : "permissions"; message = canRecord ? "准备好了，试试第一句口述。" : "最后，允许 ZiVoice 录音并在当前应用输入。" }
+        if modelsReady { phase = canRecord ? "ready" : "permissions"; message = canRecord ? "准备好了，试试第一句口述。" : (ZiVoicePaths.isPreviewBuild ? "请允许试用版录音，结果仅在试用版预览。" : "最后，允许 ZiVoice 录音并在当前应用输入。") }
         changed()
     }
     func start() {
+        if ZiVoicePaths.isPreviewBuild { startExistingOnly(); return }
         guard task == nil else { return }
         checkingExisting = false
         modelsReady = false; phase = "checking"; errorCode = ""; message = "正在检查运行环境与本机资源…"
@@ -183,9 +189,10 @@ import CryptoKit
     func stop() { ticket = UUID(); task?.cancel(); if let child, child.isRunning { child.terminate() }; task = nil }
     func complete() throws {
         guard canRecord else { throw ZiError("模型或必要系统授权尚未就绪。") }
-        visible = false; owner.shortcutsEnabled = owner.shortcuts.start(); changed()
+        visible = false; owner.shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && owner.shortcuts.start(); changed()
     }
-    nonisolated static func validateRuntime(_ root:URL) throws {
+    nonisolated static func validateRuntime(_ inputRoot:URL) throws {
+        let root = inputRoot.resolvingSymlinksInPath().standardizedFileURL
         struct Entry: Decodable { let bytes:Int64; let sha256:String }
         struct Manifest: Decodable { let schema:Int; let files:[String:Entry]; let links:[String:String] }
         let value = try JSONDecoder().decode(Manifest.self,from:Data(contentsOf:root.appendingPathComponent("self-use-runtime.json")))

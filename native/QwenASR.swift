@@ -50,7 +50,7 @@ enum QwenASRModel {
         return RecognitionOutput(text:main,run:run,note:note,sourceText:reason == "source_changed" ? first : nil)
     }
     static var support: URL { ZiVoicePaths.support }
-    static var directory: URL { support.appendingPathComponent("Models/Qwen3-ASR-0.6B-8bit") }
+    static var directory: URL { ZiVoicePaths.models.appendingPathComponent("Qwen3-ASR-0.6B-8bit") }
     static var runtime: URL { support.appendingPathComponent("Runtimes/qwen3-asr") }
     static var python: URL {
         let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Python/bin/python3.12")
@@ -77,9 +77,9 @@ extension ModelServices {
         if qwenASRRuntime == nil { qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3); qwenASRRuntime?.onChange = { [weak self] in self?.onASRStateChange?() } }
         qwenASRRuntime?.warm(model:model)
     }
-    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String,numericContext:Bool = false,terms:[String] = []) async throws -> RecognitionOutput {
+    @MainActor func transcribeQwenASR(url:URL,config:ServiceConfig,locale:String,numericContext:Bool = false,terms:[String] = [],audio:RecognitionAudioOptions = .init()) async throws -> RecognitionOutput {
         let started = Date(), model = try QwenASRModel.validate(config)
-        let (pcm,signal) = try await Task.detached(priority:.userInitiated) { try WhisperInput.pcm(url) }.value
+        let (pcm,signal) = try await Task.detached(priority:.userInitiated) { try WhisperInput.pcm(url, audio:audio) }.value
         try Task.checkCancellation()
         guard (signal["peak"] ?? 0) > 0 else { throw NoSpeechDetected() }
         if qwenASRRuntime == nil { qwenASRRuntime = LocalSpeechRuntime(backend:.qwen3); qwenASRRuntime?.onChange = { [weak self] in self?.onASRStateChange?() } }

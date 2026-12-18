@@ -22,6 +22,10 @@ struct Preferences: Codable {
     var preferBuiltIn = true
     var sound = false
     var muteWhileRecording = false
+    var audioNoiseSuppression: Bool? = nil
+    var audioAutomaticGain: Bool? = nil
+    var audioEchoCancellation: Bool? = nil
+    var audioMicrophoneMonitoring: Bool? = nil
     var theme = "light"
     var showDock = true
     var audioRetention = "discard"
@@ -29,6 +33,14 @@ struct Preferences: Codable {
     var learnDictionary: Bool? = nil
     var learnStyle: Bool? = nil
     var shortcuts: [String: [String]] = ["dictation": ["Fn"], "translation": ["Fn + Left Shift"], "ask": ["Fn + Space"], "command": ["Cmd + Shift + K"]]
+    var recognitionAudio: RecognitionAudioOptions {
+        RecognitionAudioOptions(suppress:audioNoiseSuppression==true, limit:audioAutomaticGain==true)
+    }
+    mutating func applyMusicProtection() {
+        asr=QwenASRModel.config; text=ServiceConfig(); localDictation=true
+        sound=false; muteWhileRecording=false
+        audioEchoCancellation=false; audioMicrophoneMonitoring=false
+    }
     var styleLearningEnabled: Bool { learnStyle == true }
 }
 struct ModelRun: Codable {
@@ -72,6 +84,7 @@ struct VoiceRecord: Codable, Identifiable {
     var error = ""
     var audioPath: String?
     var audioRetention: String?
+    var recognitionAudioLabel: String?
     var audioCapture: AudioCaptureInfo?
     var asrRun: ModelRun?
     var textRun: ModelRun?
@@ -121,6 +134,10 @@ final class StateStore {
             do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: file)) }
             catch { throw ZiError("本地数据读取失败。原文件已保留，请先备份后检查；应用不会覆盖损坏的数据。") }
         } else { state = DiskState(); state.preferences.refinementLevel = RefinementLevel.natural.rawValue; if ZiVoicePaths.isSelfUsePackage { state.needsAutomaticLocalSetup = true } }
+        if ZiVoicePaths.isPreviewBuild {
+            state.preferences.applyMusicProtection()
+            state.needsAutomaticLocalSetup=false
+        }
     }
     func save() throws {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -225,7 +242,7 @@ final class StateStore {
 }
 
 enum Credentials {
-    static let service = "com.zivoice.desktop.credentials"
+    static let service = ZiVoicePaths.isPreviewBuild ? "local.zivoice.b3.audio.trial.credentials" : "com.zivoice.desktop.credentials"
     static func has(_ account: String) -> Bool {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account, kSecMatchLimit as String: kSecMatchLimitOne]
         return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess

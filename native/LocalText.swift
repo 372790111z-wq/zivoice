@@ -77,7 +77,7 @@ enum LocalTextModel {
                 guard let executable = Bundle.main.executableURL else { throw ZiError("找不到 ZiVoice 模型管理程序。") }
                 let process = Process(); process.executableURL = executable
                 process.arguments = ["--local-text-host", String(ProcessInfo.processInfo.processIdentifier), String(port)]
-                if let root = ZiVoicePaths.validationRoot { process.arguments! += ["--validation-data-root", root.path] }
+                if !ZiVoicePaths.isPreviewBuild, let root = ZiVoicePaths.validationRoot { process.arguments! += ["--validation-data-root", root.path] }
                 process.environment = ["HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
                 process.standardInput = FileHandle.nullDevice; process.standardOutput = FileHandle.nullDevice; process.standardError = FileHandle.nullDevice
                 process.terminationHandler = { [weak self] process in

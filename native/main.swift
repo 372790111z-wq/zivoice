@@ -11,6 +11,13 @@ if CommandLine.arguments.dropFirst().contains(where: {
     exit(64)
 }
 
+// Production previews have no diagnostic switches. Only their private local
+// model host may supply arguments. In particular, tests cannot reuse the GUI profile.
+if ZiVoicePaths.isPreviewBuild {
+    let args=Array(CommandLine.arguments.dropFirst())
+    let host=args.count == 3 && args[0]=="--local-text-host" && Int32(args[1])==getppid() && UInt16(args[2]) != nil
+    guard args.isEmpty || host else { exit(64) }
+}
 do { try ZiVoicePaths.prepareValidationProfile() } catch { fputs("Invalid validation profile: \(error.localizedDescription)\n", stderr); exit(2) }
 
 if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-host" {
@@ -147,6 +154,7 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-h
         app.delegate = controller
         withExtendedLifetime(controller) { app.run() }
     } catch {
+        if ZiVoicePaths.quietUpgrade { fputs("ZiVoice startup failed\n",stderr); exit(1) }
         let alert = NSAlert(); alert.messageText = "ZiVoice 无法启动"; alert.informativeText = error.localizedDescription; alert.runModal()
     }
     }

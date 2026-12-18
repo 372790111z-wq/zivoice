@@ -175,7 +175,7 @@ extension ApplicationController {
     }
 
     func recheckListeningAfterActivation() {
-        guard phase == "idle", !shortcutCapture.isActive else { return }
+        guard !ZiVoicePaths.isPreviewBuild, phase == "idle", !shortcutCapture.isActive else { return }
         shortcutsEnabled = shortcuts.recoverListening()
         scheduleShortcutRecoveryIfNeeded()
     }
@@ -183,7 +183,7 @@ extension ApplicationController {
     // A failed listener cannot receive a key to repair itself. Retry quietly
     // with backoff until both routes are available, without touching recording.
     func scheduleShortcutRecoveryIfNeeded() {
-        guard shortcutRecoveryTask == nil, !shortcuts.listenersReady else { return }
+        guard !ZiVoicePaths.isPreviewBuild, shortcutRecoveryTask == nil, !shortcuts.listenersReady else { return }
         shortcutRecoveryTask = Task { @MainActor [weak self] in
             var delay: UInt64 = 2
             while !Task.isCancelled {

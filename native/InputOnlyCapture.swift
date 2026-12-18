@@ -22,7 +22,27 @@ final class InputOnlyCapture {
     var onBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onFailure: ((OSStatus) -> Void)?
 
+    private let lastFrameNS = Atomic<UInt64>(0)
+    static func healthyInput(bound: Bool, available: Bool, last: UInt64, now: UInt64) -> Bool {
+        // First frame has its own startup deadline. Silence still yields frames.
+        bound && available && (last == 0 || now <= last || now - last < 750_000_000)
+    }
+    var inputHealthy: Bool {
+        guard ZiVoicePaths.protectsMusic else { return true }
+        return Self.healthyInput(bound:boundDeviceID==requestedInput, available:Hardware.musicSafeInput(requestedInput),
+                                 last:lastFrameNS.load(ordering:.acquiring), now:DispatchTime.now().uptimeNanoseconds)
+    }
+    private let requestedInput: UInt32
+    private func confirmInputOnly(_ instance:AudioUnit) throws {
+        guard ZiVoicePaths.protectsMusic else { return }
+        var output:UInt32=1, size:UInt32=4
+        guard boundDeviceID==requestedInput, Hardware.musicSafeInput(requestedInput),
+              ioEnabled(input:true),
+              AudioUnitGetProperty(instance,kAudioOutputUnitProperty_EnableIO,kAudioUnitScope_Output,0,&output,&size)==noErr,
+              size==4,output==0 else { throw ZiError("无法确认纯输入采集，已停止本次录音。") }
+    }
     init(deviceID: UInt32) throws {
+        requestedInput=deviceID
         consumer.setSpecific(key:consumerKey,value:true)
         var description = AudioComponentDescription(componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
         guard let component = AudioComponentFindNext(nil, &description) else { throw ZiError("系统不支持纯输入采集。") }
@@ -58,7 +78,9 @@ final class InputOnlyCapture {
     deinit { close() }
     func start() throws {
         guard let unit, !running else { throw ZiError("采集单元状态无效。") }
+        try confirmInputOnly(unit)
         try Self.check(AudioUnitInitialize(unit), "初始化麦克风")
+        do { try confirmInputOnly(unit) } catch { AudioUnitUninitialize(unit); throw error }
         let timer = DispatchSource.makeTimerSource(queue: consumer)
         timer.schedule(deadline: .now(), repeating: .milliseconds(2), leeway: .milliseconds(1))
         timer.setEventHandler { [weak self] in self?.drain() }
@@ -98,6 +120,7 @@ final class InputOnlyCapture {
         buffer.frameLength = frames
         let status = AudioUnitRender(unit, flags, time, 1, frames, buffer.mutableAudioBufferList)
         guard status == noErr else { return fail(status) }
+        if frames > 0 { lastFrameNS.store(DispatchTime.now().uptimeNanoseconds,ordering:.releasing) }
         frameIntegrity.observe(sampleTime: time.pointee.mFlags.contains(.sampleTimeValid) ? time.pointee.mSampleTime : nil, frames: frames)
         guard pending?.enqueue(buffer) == true else { return fail(Self.bufferOverflow) }
         return noErr

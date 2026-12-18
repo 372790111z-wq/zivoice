@@ -134,10 +134,11 @@ import Darwin
 }
 
 extension WhisperInput {
-    static func pcm(_ url:URL) throws -> (Data, [String:Double]) {
+    static func pcm(_ url:URL, audio:RecognitionAudioOptions = .init()) throws -> (Data, [String:Double]) {
         let file = try AVAudioFile(forReading:url,commonFormat:.pcmFormatFloat32,interleaved:false)
         guard file.processingFormat.sampleRate == 16000, file.processingFormat.channelCount == 1, file.length > 0, file.length <= 16000 * 1800 else { throw ZiError("本机识别需要完整的16kHz单声道录音，最多30分钟；未继续识别。") }
         guard let buffer = AVAudioPCMBuffer(pcmFormat:file.processingFormat,frameCapacity:8192) else { throw ZiError("无法读取录音。") }
+        let processor=ZiVoiceAudioDSP(sampleRate:16000,noiseSuppression:audio.suppress,automaticGain:audio.limit)
         var data = Data(), squares = 0.0, peak = 0.0, clipped = 0, count = 0
         while file.framePosition < file.length {
             try Task.checkCancellation(); try file.read(into:buffer)
@@ -146,6 +147,8 @@ extension WhisperInput {
                 let x = Double(samples[i]); guard x.isFinite, abs(x) <= 1.01 else { throw ZiError("录音包含无效采样。") }
                 squares += x*x; peak = max(peak,abs(x)); if abs(x) >= 0.999 { clipped += 1 }; count += 1
             }
+            // Measure the source, then process only the transient decoder input.
+            processor.process(samples,count:Int(buffer.frameLength))
             data.append(UnsafeBufferPointer(start:samples,count:Int(buffer.frameLength)))
         }
         guard count == file.length else { throw ZiError("录音帧数不完整。") }

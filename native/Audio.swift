@@ -32,8 +32,20 @@ enum Hardware {
             return AudioDevice(id: id, name: value as String, input: channelCount(id, scope: kAudioDevicePropertyScopeInput) > 0, output: channelCount(id, scope: kAudioDevicePropertyScopeOutput) > 0, builtIn: transport == kAudioDeviceTransportTypeBuiltIn, bluetooth: [kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE].contains(transport), isDefaultInput: id == defaultInput, isDefaultOutput: id == defaultOutput)
         }
     }
+    static func musicSafeInput(_ id:UInt32) -> Bool {
+        guard let transport=uint(id,kAudioDevicePropertyTransportType),
+              uint(id,kAudioDevicePropertyDeviceIsAlive)==1 else { return false }
+        if transport==kAudioDeviceTransportTypeBuiltIn { return true }
+        // Do not activate a Bluetooth hands-free profile, shared USB interface,
+        // remote or unknown input. Missing channel information is not proof of safety.
+        guard transport==kAudioDeviceTransportTypeUSB else { return false }
+        var property=AudioObjectPropertyAddress(mSelector:kAudioDevicePropertyStreams,mScope:kAudioDevicePropertyScopeOutput,mElement:0)
+        var bytes:UInt32=0
+        return AudioObjectGetPropertyDataSize(id,&property,0,nil,&bytes)==noErr && bytes==0
+    }
     static func muted(_ device: UInt32) -> Bool? { uint(device, kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput).map { $0 != 0 } }
     static func setMute(_ device: UInt32, _ value: Bool) -> Bool {
+        guard !ZiVoicePaths.protectsMusic else { return false }
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute, mScope: kAudioDevicePropertyScopeOutput, mElement: 0); var settable = DarwinBoolean(false)
         guard AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue else { return false }
         var data: UInt32 = value ? 1 : 0
@@ -61,6 +73,7 @@ final class Recorder {
     var onSpeechBuffer: ((AVAudioPCMBuffer) -> Void)?
     var onReady: (() -> Void)?
     private var readySent = false
+    private var healthTimer: DispatchSourceTimer?
     private var startupWatchdog: DispatchWorkItem?
     var outputMute = OutputMuteLease()
     private let writeLock = NSLock()
@@ -71,12 +84,16 @@ final class Recorder {
     var diagnostics: AudioCaptureInfo?
     func start(preferences: Preferences, directory: URL, id: String) throws {
         guard capture == nil else { throw ZiError("已有录音任务正在运行。") }
-        let available = Hardware.devices().filter { $0.input }
-        let selected: AudioDevice?
+        diagnostics=nil; sourceURL=nil; frames=0; startedAt=nil; sampleRate=0
+        let available = Hardware.devices().filter { $0.input && (!ZiVoicePaths.protectsMusic || Hardware.musicSafeInput($0.id)) }
+        var selected: AudioDevice?
         if preferences.microphone != "auto" {
             selected = available.first { String($0.id) == preferences.microphone }
             guard selected != nil else { throw ZiError("选择的麦克风不可用，请重新选择设备。") }
         } else { selected = preferences.preferBuiltIn ? available.first { $0.builtIn } ?? available.first { $0.isDefaultInput } : available.first { $0.isDefaultInput } }
+        if ZiVoicePaths.protectsMusic && selected == nil && preferences.microphone == "auto" {
+            selected=available.first(where: { $0.builtIn }) ?? available.first
+        }
         guard let device = selected else { throw ZiError("没有可用的麦克风。") }
         // Configure the selected device before initializing hardware. Creating an
         // AVAudioEngine inputNode first can activate the system-default BT mic.
@@ -119,18 +136,31 @@ final class Recorder {
             if stalled { self.onFailure?("麦克风未返回音频帧，请检查设备后重试。") }
         }
         startupWatchdog = watchdog; DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: watchdog)
+        if ZiVoicePaths.protectsMusic {
+            let timer=DispatchSource.makeTimerSource(queue:.main)
+            timer.schedule(deadline:.now() + .milliseconds(250),repeating:.milliseconds(250))
+            timer.setEventHandler { [weak self, weak capture] in
+                guard let self, let capture, self.capture === capture, !capture.inputHealthy else { return }
+                self.diagnostics?.incompleteReason="input_lost"
+                self.onFailure?("麦克风中途断开或停顿，未交付。重试只可恢复已保存部分。")
+            }
+            healthTimer=timer; timer.resume()
+        }
         outputMute = OutputMuteLease()
-        if preferences.muteWhileRecording { outputMute.begin(deviceID: Hardware.devices().first(where: { $0.isDefaultOutput })?.id) }
+        if !ZiVoicePaths.protectsMusic, preferences.muteWhileRecording { outputMute.begin(deviceID: Hardware.devices().first(where: { $0.isDefaultOutput })?.id) }
         diagnostics?.temporaryMute = outputMute.result
     }
     func stop(onInputEnded: () -> Void = {}) throws -> (URL, Double) {
         guard let capture, let source = sourceURL else { throw ZiError("没有正在进行的录音。") }
+        healthTimer?.cancel(); healthTimer=nil
+        let lostInput = !capture.inputHealthy
         capture.close(); self.capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
         diagnostics?.frameIntegrity = capture.frameIntegrity
         writeLock.lock(); self.file = nil; let failed = writeFailed; writeLock.unlock()
-        diagnostics?.incompleteReason = failed ? "file_write_failed" : capture.captureError != noErr ? "capture_failed" : capture.frameIntegrity.discontinuities > 0 ? "timeline_gap" : nil
+        diagnostics?.incompleteReason = lostInput ? "input_lost" : failed ? "file_write_failed" : capture.captureError != noErr ? "capture_failed" : capture.frameIntegrity.discontinuities > 0 ? "timeline_gap" : nil
         onInputEnded()
         restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0)
+        guard !lostInput else { throw ZiError("麦克风中断，录音可能不全。重试只可恢复已保存部分。") }
         guard !failed else { throw ZiError("录音未完整写入。") }
         guard capture.captureError == noErr else { throw ZiError("麦克风采集已中断，可重试已保存部分。") }
         guard capture.frameIntegrity.discontinuities == 0 else { throw ZiError("录音时间线出现中断，本次未交付；请重试。") }
@@ -141,9 +171,11 @@ final class Recorder {
         return (output, duration)
     }
     func cancel() {
+        healthTimer?.cancel(); healthTimer=nil
         if let capture {
             capture.close(); diagnostics?.frameIntegrity = capture.frameIntegrity
-            diagnostics?.incompleteReason = writeFailed ? "file_write_failed" : capture.captureError != noErr ? "capture_failed" : capture.frameIntegrity.discontinuities > 0 ? "timeline_gap" : nil
+            let latched = diagnostics?.incompleteReason
+            diagnostics?.incompleteReason = latched ?? (writeFailed ? "file_write_failed" : capture.captureError != noErr ? "capture_failed" : capture.frameIntegrity.discontinuities > 0 ? "timeline_gap" : nil)
         }
         capture = nil; onSpeechBuffer = nil; startupWatchdog?.cancel(); startupWatchdog = nil
         writeLock.lock(); file = nil; writeLock.unlock(); restoreMute(); diagnostics?.outputAfter = Hardware.outputState(); onLevel?(0)
