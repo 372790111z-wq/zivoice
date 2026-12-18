@@ -17,6 +17,7 @@ struct Preferences: Codable {
     var locale = "zh-CN"
     var targetLanguages = ["English"]
     var translationTarget = "English"
+    var translationMode: String? // nil preserves legacy profile information until explicitly selected
     var microphone = "auto"
     var preferBuiltIn = true
     var sound = false
@@ -26,7 +27,9 @@ struct Preferences: Codable {
     var audioRetention = "discard"
     var useDictionary = false
     var learnDictionary: Bool? = nil
+    var learnStyle: Bool? = nil
     var shortcuts: [String: [String]] = ["dictation": ["Fn"], "translation": ["Fn + Left Shift"], "ask": ["Fn + Space"], "command": ["Cmd + Shift + K"]]
+    var styleLearningEnabled: Bool { learnStyle == true }
 }
 struct ModelRun: Codable {
     var provider: String
@@ -82,6 +85,7 @@ struct VoiceRecord: Codable, Identifiable {
     var publicSampleMs: Int?
     var deliveryMs: Int?
     var postStopElapsedMs: Int?
+    var translation: TranslationRoute?
     var delivery = "pending"
     var dictionaryApplied = false
     var dictionaryCorrections: [DictionaryCorrection]?
@@ -101,7 +105,7 @@ struct Term: Codable, Identifiable {
     var source: String? = nil
     var aliases: [String]? = nil
 }
-struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var needsAutomaticLocalSetup: Bool? }
+struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var styleProfile: LocalStyleProfile? = nil; var needsAutomaticLocalSetup: Bool? }
 struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
 struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
 
@@ -204,6 +208,19 @@ final class StateStore {
         if !deleted { _ = try validatedTerm(state.terms[index].text, excluding: id) }
         let previous = state.terms; state.terms[index].deleted = deleted
         do { try save() } catch { state.terms = previous; throw error }
+    }
+    var effectiveStyleProfile: LocalStyleProfile { state.styleProfile ?? LocalStyleProfile() }
+    func recordStyleObservation(scenario: StyleScenario, dimension: StyleDimension, direction: StyleDirection) throws {
+        let previous = state.styleProfile
+        var profile = state.styleProfile ?? LocalStyleProfile()
+        profile.record(scenario: scenario, dimension: dimension, direction: direction)
+        state.styleProfile = profile
+        do { try save() } catch { state.styleProfile = previous; throw error }
+    }
+    func resetStyleProfile() throws {
+        let previous = state.styleProfile
+        state.styleProfile = LocalStyleProfile()
+        do { try save() } catch { state.styleProfile = previous; throw error }
     }
 }
 

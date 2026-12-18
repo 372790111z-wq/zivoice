@@ -74,23 +74,43 @@ import WebKit
         passed.append(name)
     }
     _ = try await web.evaluateJavaScript("editing=false;settingsOpen('模型与服务')")
-    try await check("document.querySelectorAll('[data-purpose]').length===3&&document.querySelector('[data-purpose=refinement] [data-annotation-id=zv-refinement-levels]')!==null&&document.querySelectorAll('#saveSettings').length===1", "model-three-purposes-refinement-contained-and-single-save")
-    try await check("refinementData.examples.length===17&&document.querySelectorAll('input[name=refinementLevel]').length===4", "model-layout-keeps-approved-examples-and-four-levels")
+    try await check("document.querySelectorAll('[data-purpose]').length===3&&document.querySelector('[data-purpose=refinement] [data-annotation-id=zv-refinement-levels]')!==null&&document.querySelectorAll('#saveSettings,#settingsCancel,#refinementDiscard').length===0", "model-three-purposes-no-manual-save")
+    try await check("document.querySelectorAll('#smartDictation').length===1&&document.querySelectorAll('input[name=refinementLevel]').length===0", "model-layout-single-smart-toggle")
     _ = try await web.evaluateJavaScript("document.querySelector('#asrProvider').value='remote';document.querySelector('#asrProvider').dispatchEvent(new Event('change'));document.querySelector('#asrEndpoint').value='https://example.invalid/v1';document.querySelector('#asrModel').value='fixture-one';document.querySelector('#asrConsent').checked=true;document.querySelector('#asrModel').value='fixture-two';document.querySelector('#asrModel').dispatchEvent(new Event('input'))")
     try await check("!document.querySelector('#asrConsent').checked&&editing", "model-identity-change-revokes-draft-remote-consent")
-    _ = try await web.evaluateJavaScript("document.querySelector('[data-settings-tab=设置]').click();document.querySelector('#refinementSaveLeave').click()")
-    for _ in 0..<100 {
-        if (try? await web.evaluateJavaScript("!document.querySelector('#discardError').hidden")) as? Bool == true { break }
-        try await Task.sleep(nanoseconds:20_000_000)
+    func waitSaved() async throws {
+        for _ in 0..<150 {
+            if try await web.evaluateJavaScript("!settingsSaving") as? Bool == true { return }
+            try await Task.sleep(nanoseconds:20_000_000)
+        }
+        throw ZiError("设置未完成")
     }
-    try await check("!document.querySelector('#refinementDiscard').hidden&&document.querySelector('#asrModel').value==='fixture-two'&&editing", "save-leave-failure-keeps-dialog-draft-and-current-page")
-    _ = try await web.evaluateJavaScript("document.querySelector('#refinementDiscardChanges').click();document.querySelector('#theme').value='dark';document.querySelector('#theme').dispatchEvent(new Event('input'));document.querySelector('[data-settings-tab=关于]').click()")
-    try await check("!document.querySelector('#refinementDiscard').hidden&&document.querySelector('#theme').value==='dark'", "general-settings-unsaved-navigation-is-protected")
-    _ = try await web.evaluateJavaScript("document.querySelector('#refinementKeep').click();document.querySelector('#settingsCancel').click()")
-    try await check("!editing&&document.querySelector('#theme').value===state.preferences.theme", "general-cancel-restores-saved-value-without-writing")
+    _ = try await web.evaluateJavaScript("""
+        document.querySelector('[data-settings-tab=设置]').click()
+        const savedTheme=state.preferences.theme
+        const otherTheme=savedTheme==='light'?'dark':'light'
+        const themeField=document.querySelector('#theme')
+        themeField.value=otherTheme;themeField.dispatchEvent(new Event('change'))
+        document.querySelector('[data-settings-tab=模型与服务]').click()
+        """)
+    try await waitSaved()
+    try await check("state.preferences.theme===otherTheme && document.querySelector('#asrModel').value==='fixture-two' && state.preferences.asr.model!=='fixture-two'", "theme-saved-independently-from-incomplete-model")
+    _ = try await web.evaluateJavaScript("close('#settingsModal');settingsOpen('设置')")
+    try await check("!editing&&document.querySelector('#theme').value===otherTheme", "general-navigation-shows-saved-value")
+    _ = try await web.evaluateJavaScript("""
+        const restoreTheme=document.querySelector('#theme')
+        for(const value of [savedTheme,otherTheme,savedTheme]){
+          restoreTheme.value=value;restoreTheme.dispatchEvent(new Event('change'))
+        }
+        """)
+    try await waitSaved()
+    try await check("state.preferences.theme===savedTheme && document.querySelector('#theme').value===savedTheme","rapid-saves-last-value-wins")
+    _ = try await web.evaluateJavaScript("document.querySelector('#theme').add(new Option('Invalid','invalid'));document.querySelector('#theme').value='invalid';document.querySelector('#theme').dispatchEvent(new Event('change'))")
+    try await waitSaved()
+    try await check("!document.querySelector('#settingsError').hidden && state.preferences.theme===savedTheme && document.querySelector('#theme').value===savedTheme","invalid-autosave-rolls-back")
     try await check("state.loginItem.eligible||document.querySelector('[data-login-enable]').disabled", "development-login-path-is-not-presented-as-actionable")
     _ = try await web.evaluateJavaScript("state.phase='processing_text';refreshRefinementLock()")
-    try await check("document.querySelector('#theme').disabled&&document.querySelector('#saveSettings').disabled", "general-settings-lock-during-task")
+    try await check("document.querySelector('#theme').disabled&&document.querySelector('#translationMode').disabled", "general-settings-lock-during-task")
     _ = try await web.evaluateJavaScript("state.phase='idle';refreshRefinementLock();editing=false;navigate('history');state.records=[{id:'public-copy-final',deleted:false,createdAt:new Date().toISOString(),mode:'dictation',status:'completed',delivery:'unconfirmed',duration:1,rawText:'识别原文',finalText:'请不要转账。'},{id:'public-copy-raw',deleted:false,createdAt:new Date().toISOString(),mode:'dictation',status:'failed',duration:1,rawText:'保留原文',finalText:''},{id:'public-copy-empty',deleted:false,createdAt:new Date().toISOString(),mode:'dictation',status:'failed',duration:1,rawText:'',finalText:''}];document.querySelector('#historySearch').value='';document.querySelector('#showDeleted').checked=false;renderHistory()")
     try await check("document.querySelectorAll('.history-copy').length===3&&document.querySelector('.history-copy[data-copy=public-copy-raw]').getAttribute('aria-label')==='复制原文'&&document.querySelector('.history-copy[data-copy=public-copy-raw] svg')!==null&&document.querySelector('.history-copy[data-copy=public-copy-raw]').textContent===''&&document.querySelector('.history-copy[data-copy=public-copy-empty]').disabled", "history-copy-icon-with-accessible-raw-label-and-disabled-empty-branch")
     _ = try await web.evaluateJavaScript("state.retryableRecordIDs=['public-copy-empty'];renderHistory()")

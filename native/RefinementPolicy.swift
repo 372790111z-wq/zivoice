@@ -10,7 +10,7 @@ struct RefinementEvidence: Codable {
     var ruleVersion: String
     init(level: String, status: String, reason: String, validationMs: Int?, corrections: [RefinementCorrection]) {
         self.level = level
-        self.ruleVersion = level == "natural" ? "natural-admission-v1" : "refinement-v0.3-10"
+        self.ruleVersion = level == "natural" ? "smart-dictation-v1" : "refinement-v0.3-10"
         self.status = status
         self.reason = reason
         self.validationMs = validationMs

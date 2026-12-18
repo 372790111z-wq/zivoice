@@ -116,6 +116,35 @@ struct DictionaryObservation {
               let span=Range(range,in:baseline),String(baseline[span]) == inserted else { return nil }
         prefix=String(baseline[..<span.lowerBound]);suffix=String(baseline[span.upperBound...])
     }
+    /// Proves that `inserted` was newly added to `prior` to produce `baseline`
+    /// at a single unique location, preventing pre-existing identical text from
+    /// masquerading as a newly dispatched insertion.
+    init?(prior: String, baseline: String, inserted: String) {
+        guard !inserted.isEmpty, prior.count <= 6000, baseline.count <= 6000, baseline != prior else { return nil }
+        if prior == "\n", baseline == inserted {
+            prefix = ""
+            suffix = ""
+            return
+        }
+        let old = Array(prior), new = Array(baseline), ins = Array(inserted)
+        guard new.count == old.count + ins.count else { return nil }
+        var p = 0, s = 0
+        while p < old.count && old[p] == new[p] { p += 1 }
+        while s < old.count && old[old.count - 1 - s] == new[new.count - 1 - s] { s += 1 }
+        let lower = old.count - s
+        let upper = min(p, old.count)
+        guard lower <= upper else { return nil }
+        var matchIndex: Int?
+        for k in lower...upper {
+            if Array(new[k..<(k + ins.count)]) == ins {
+                guard matchIndex == nil else { return nil }
+                matchIndex = k
+            }
+        }
+        guard let k = matchIndex else { return nil }
+        prefix = String(old[0..<k])
+        suffix = String(old[k..<old.count])
+    }
     @MainActor static func verifiedDelivery(before:EditorSnapshot,after:EditorSnapshot,inserted:String) -> Self? {
         guard before.verifiable,after.verifiable,let baseline=after.value,let selection=before.selection else {return nil}
         let exact=TextDelivery.expectedValue(before:before,text:inserted) == baseline
@@ -154,6 +183,42 @@ extension FocusTarget: DictionaryFieldReader {}
                 do { try await pause(50_000_000) } catch { return }
                 guard !Task.isCancelled, let value = target.dictionaryFieldValue() else { return }
                 if let found = DictionaryObservation(baseline: value, inserted: inserted) {
+                    baseline = found
+                    break
+                }
+            }
+            guard let baseline, !Task.isCancelled else { return }
+            var last = inserted
+            var stable = 0
+            for _ in 0..<30 {
+                do { try await pause(500_000_000) } catch { return }
+                guard !Task.isCancelled, let value = target.dictionaryFieldValue(),
+                      let edited = baseline.text(in: value),
+                      !edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                if edited == last {
+                    stable += 1
+                } else {
+                    stable = 0
+                    last = edited
+                }
+                if edited != inserted, stable >= 3 {
+                    receive(inserted, edited, { baseline.text(in: target.dictionaryFieldValue() ?? "") == edited })
+                    return
+                }
+            }
+        }
+    }
+
+    /// Verifies that `inserted` actually appeared relative to `priorValue`
+    /// before observing stable in-place edits within ~15 seconds.
+    func startBackgroundVerified(target: any DictionaryFieldReader, inserted: String, priorValue: String, receive: @escaping (String, String, @escaping @MainActor () -> Bool) -> Void) {
+        stop()
+        task = Task { @MainActor in
+            var baseline: DictionaryObservation?
+            for _ in 0..<10 {
+                do { try await pause(50_000_000) } catch { return }
+                guard !Task.isCancelled, let value = target.dictionaryFieldValue() else { return }
+                if let found = DictionaryObservation(prior: priorValue, baseline: value, inserted: inserted) {
                     baseline = found
                     break
                 }

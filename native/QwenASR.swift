@@ -28,6 +28,27 @@ enum QwenASRModel {
         if expected.prefix == 0 { return selected == 0 && round == 1 && attempts == (recovered ? 2 : 1) }
         return selected == 80 && (round == 1 || round == 2) || selected == 0 && round == 2
     }
+    static func review(_ reply:[String:Any],language:UInt32,numericContext:Bool,hasHints:Bool,elapsed:Int) throws -> RecognitionOutput {
+        let profile=inputProfile(language:language,numericContext:numericContext)
+        guard hasHints, reply["status"] as? String == "review",
+              reply["recognitionProfile"] as? String == profile.name,
+              reply["audioPrefixSamples"] as? Int == profile.prefix,
+              let count=reply["asrAttempts"] as? Int, (2...4).contains(count),
+              let reason=reply["reviewReason"] as? String,
+              let main=(reply["text"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines), !main.isEmpty,
+              let first=(reply["hintedText"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines), !first.isEmpty,
+              reason == "source_changed" ? main != first : main == first else { throw ZiError("词典复核结果不完整，未自动输入。") }
+        let note:String
+        switch reason {
+        case "source_changed": note="两次识别有分歧。当前为无词典稿，可展开对照首次识别。未自动输入。"
+        case "truncated","no_speech","runtime_error","boundary_disagreement":
+            note="未能确认无词典稿。仅保留首次识别，可能混入词典内容，请核对。未自动输入。"
+        default: throw ZiError("无法确认词典复核结果，未自动输入。")
+        }
+        var run=ModelRun(provider:"qwen3",endpoint:directory.path,configuredModel:name,requestedModel:repository + "@" + revision,reportedModel:nil,status:"review",elapsedMs:elapsed)
+        run.recognitionProfile=profile.name+"/glossary-review/"+reason
+        return RecognitionOutput(text:main,run:run,note:note,sourceText:reason == "source_changed" ? first : nil)
+    }
     static var support: URL { ZiVoicePaths.support }
     static var directory: URL { support.appendingPathComponent("Models/Qwen3-ASR-0.6B-8bit") }
     static var runtime: URL { support.appendingPathComponent("Runtimes/qwen3-asr") }
@@ -70,6 +91,10 @@ extension ModelServices {
             try await runtime.transcribe(pcm:pcm,language:language | (numericContext ? 4 : 0),model:model,hotwords:terms)
         }, onCancel: { Task { @MainActor in if self.qwenASRRequestID == request { runtime.stop() } } })
         try Task.checkCancellation()
+        if reply["status"] as? String == "review" {
+            if reply["reviewReason"] as? String == "runtime_error" { runtime.stop() }
+            return try QwenASRModel.review(reply,language:language,numericContext:numericContext,hasHints:!terms.isEmpty || numericContext,elapsed:Int(Date().timeIntervalSince(started)*1000))
+        }
         if reply["status"] as? String == "no_speech" { throw NoSpeechDetected() }
         if reply["code"] as? String == "truncated" { throw ZiError("本机语音识别未完整生成文字，录音已保留，本次没有自动输入。请分段重试。") }
         if reply["code"] as? String == "boundary_disagreement" { throw ZiError("识别的数字或运算边界存在分歧，录音已保留，本次没有自动输入。请核对后重试。") }

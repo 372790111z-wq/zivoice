@@ -14,7 +14,7 @@ import AppKit
     let ui = try ApplicationController(store: store, services: ModelServices(configuration: configuration), credentialReader: { _ in nil })
     ui.buildWindow(); ui.buildFloating(); ui.window.orderOut(nil)
     defer {
-        ui.compactResult?.close(); ui.resultCard?.close(); ui.failureRecovery?.close()
+        ui.translationPanel.close(); ui.compactResult?.close(); ui.resultCard?.close(); ui.failureRecovery?.close()
         ui.deliveryRecovery?.close(); ui.floating.close(); ui.window.close()
         ui.services.cancel(); FixtureProtocol.route = "success"
     }
@@ -105,7 +105,10 @@ import AppKit
     try check(captures == 0 && ui.target === old && saved(retry)?.deliveryRun?.reason == "retry_preview",
               "delivery-target-retry-preview-never-recaptures-or-automatically-pastes")
     for mode in ["translation", "command", "ask"] {
-        let other = record(mode); ui.target = old; ui.current = other; captures = 0
+        let other = record(mode)
+        FixtureProtocol.route = mode == "translation" ? "translation" : "success"
+        if mode == "translation" {try check(TranslationRoute.identify(other.rawText)==TranslationRoute.zh,"chinese-full-stop-never-requests-manual-direction")}
+        ui.target = old; ui.current = other; captures = 0
         await ui.process(record: other, url: url, preferences: refinedPreferences, ticket: ui.generation, captureDeliveryTarget: capture)
         try check(captures == 0 && ui.target === old && saved(other)?.status == "completed" && saved(other)?.targetApplication == old.application,
                   "delivery-target-preserves-existing-target-policy-" + mode)

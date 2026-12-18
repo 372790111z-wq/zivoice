@@ -95,7 +95,7 @@ import AVFoundation
     // Warm and establish a same-audio baseline through the actual local models.
     let baselineASR=try await ui.services.transcribeQwenASR(url:publicAudio,config:QwenASRModel.config,locale:"zh-CN")
     let local=try await ui.localText.ready()
-    let baseline=try await ui.localText.services.process(text:baselineASR.text,selected:"",mode:"dictation",language:"English",config:local.config,key:local.key,terms:[],refinementLevel:"natural")
+    let baseline=try await ui.localText.services.dailyDictation(baselineASR.text,language:"English",config:local.config,key:local.key,terms:[],level:"natural")
     var record=VoiceRecord(); record.startSource="shortcut"; record.audioRetention="discard"; record.refinementLevel="natural"
     let retained=ui.recordings.appendingPathComponent(record.id+".caf")
     try FileManager.default.copyItem(at:publicAudio,to:retained); record.audioPath=retained.path
@@ -110,6 +110,66 @@ import AVFoundation
     button.performClick(nil); await ui.activeTask?.value
     let elapsed=Int((ProcessInfo.processInfo.systemUptime-start)*1000)
     guard let result=store.state.records.first(where:{$0.id==record.id}), result.status=="completed",result.textRun?.status=="success",result.deliveryRun?.reason=="retry_preview",result.finalText==baseline.text,ui.compactResult?.window?.isVisible==true,!ui.window.isVisible,NSPasteboard.general.changeCount==clipboard,!FileManager.default.fileExists(atPath:retained.path) else { throw ZiError("公开重试检查未全部通过；记录保留在隔离目录。") }
-    let report:[String:Any]=["scope":"Actual local ASR and full natural refinement, public synthetic audio, injected failure metadata, native retry button; no live microphone interruption or music-listening claim", "baselineRaw":baselineASR.text,"baselineFinal":baseline.text,"retryRaw":result.rawText,"retryFinal":result.finalText,"retryElapsedMs":elapsed,"asrRun":jsonObject(result.asrRun),"textRun":jsonObject(result.textRun),"refinement":jsonObject(result.refinement),"warningPreserved":result.processingNote?.contains("可能不完整")==true,"mainWindowHidden":!ui.window.isVisible,"automaticPaste":false,"clipboardUnchanged":true,"successfulAudioCleanup":true]
+    guard let card = ui.compactResult?.window?.contentView,
+          let warning = result.processingNote, warning.contains("可能不完整"),
+          views(card).compactMap({$0 as? NSTextField}).contains(where:{!$0.isHidden && $0.stringValue == warning}) else {
+        throw ZiError("重试提示未展示")
+    }
+    var risk = result
+    risk.processingNote = DirectSemanticAudit.note(source:"金额七百元",output:"金额七千元")
+    risk.startSource = "shortcut"
+    let preview = TextDeliveryResult(status:"card",method:"none",reason:"no_target")
+    ui.presentDelivery(preview,record:risk)
+    guard let issue = risk.processingNote, let previewCard = ui.compactResult?.window?.contentView,
+          views(previewCard).compactMap({$0 as? NSTextField}).contains(where:{!$0.isHidden && $0.stringValue == issue}),
+          views(previewCard).compactMap({$0 as? NSTextView}).contains(where:{$0.string == result.finalText}) else {
+        throw ZiError("预览风险与正文分离检查失败")
+    }
+    final class Injected: AppleRecognitionSession {
+        let output:RecognitionOutput
+        init(_ value:RecognitionOutput) { output=value }
+        var audioHandler: (AVAudioPCMBuffer) -> Void { { _ in } }
+        func endAudio() {}
+        func cancel() {}
+        func finish(timeoutNanoseconds:UInt64) async throws -> RecognitionOutput { output }
+    }
+    var prefs=store.state.preferences; prefs.asr.provider="apple"
+    let profile=QwenASRModel.inputProfile(language:1,numericContext:false)
+    for mode in ["ask","command","translation","dictation"] {
+        var sample=VoiceRecord(); sample.mode=mode; sample.audioRetention="discard"
+        let recording=ui.recordings.appendingPathComponent(sample.id+".caf")
+        try FileManager.default.copyItem(at:publicAudio,to:recording)
+        sample.audioPath=recording.path
+        let pair=mode != "ask"
+        var reply:[String:Any]=["status":"review","recognitionProfile":profile.name,"audioPrefixSamples":80,"asrAttempts":2,"text":pair ? "核对结果" : "带词典稿","hintedText":"带词典稿","reviewReason":pair ? "source_changed" : "runtime_error"]
+        let value=try QwenASRModel.review(reply,language:1,numericContext:false,hasHints:true,elapsed:12)
+        reply["asrAttempts"]=1
+        guard (try? QwenASRModel.review(reply,language:1,numericContext:false,hasHints:true,elapsed:12)) == nil else {throw ZiError("复核校验失败")}
+        ui.current=sample
+        var captured=false
+        await ui.process(record:sample,url:publicAudio,preferences:prefs,ticket:ui.generation,liveApple:Injected(value),captureDeliveryTarget:{captured=true;return nil})
+        guard !captured, ui.phase=="idle", ui.latestTranscription?.id != sample.id,
+              let saved=store.state.records.first(where:{$0.id==sample.id}), saved.deliveryRun?.reason=="glossary_review",
+              saved.status=="failed",saved.audioPath==recording.path,FileManager.default.fileExists(atPath:recording.path),
+              saved.textRun==nil, saved.finalText==value.text, saved.asrSourceText==value.sourceText,
+              let body=ui.resultCard?.window?.contentView, ui.resultCard?.window?.isVisible==true,
+              views(body).compactMap({$0 as? NSTextField}).contains(where:{$0.stringValue==value.note}),
+              views(body).compactMap({$0 as? NSTextView}).contains(where:{$0.string==value.text}),
+              NSPasteboard.general.changeCount==clipboard else {throw ZiError("待核对稿隔离测试失败")}
+    }
+    guard let pending=store.state.records.first(where:{$0.mode=="dictation" && $0.asrRun?.status=="review"}) else {throw ZiError("未找到核对记录")}
+    try ui.retryRecord(id:pending.id)
+    await ui.activeTask?.value
+    guard let retried=store.state.records.first(where:{$0.id==pending.id}),
+          ui.resultCard?.window?.isVisible != true,retried.status=="completed",retried.asrRun?.status=="success",retried.deliveryRun?.reason=="retry_preview",
+          retried.finalText==baseline.text,retried.audioPath==nil,NSPasteboard.general.changeCount==clipboard else {throw ZiError("核对后重试未隔离")}
+    var stale=pending; stale.id=UUID().uuidString; stale.audioPath=nil
+    ui.current=stale
+    var tooLong=baselineASR; tooLong.text=String(repeating:"字",count:3001)
+    await ui.process(record:stale,url:publicAudio,preferences:prefs,ticket:ui.generation,liveApple:Injected(tooLong),recoveryPreview:true)
+    guard let failed=store.state.records.first(where:{$0.id==stale.id}),failed.status=="failed",
+          failed.rawText==tooLong.text,failed.asrRun?.status=="success",failed.finalText.isEmpty,
+          failed.deliveryRun==nil, failed.textRun?.status=="failed", NSPasteboard.general.changeCount==clipboard else {throw ZiError("重试整理失败后旧稿残留")}
+    let report:[String:Any]=["retryStaleGuard":true,"reviewRetry":true,"reviewModesChecked":4,"riskPreviewChecked":true,"scope":"Actual local ASR and full natural refinement, public synthetic audio, injected failure metadata, native retry button; no live microphone interruption or music-listening claim", "baselineRaw":baselineASR.text,"baselineFinal":baseline.text,"retryRaw":result.rawText,"retryFinal":result.finalText,"retryElapsedMs":elapsed,"asrRun":jsonObject(result.asrRun),"textRun":jsonObject(result.textRun),"refinement":jsonObject(result.refinement),"warningPreserved":result.processingNote?.contains("可能不完整")==true,"mainWindowHidden":!ui.window.isVisible,"automaticPaste":false,"clipboardUnchanged":true,"successfulAudioCleanup":true]
     print(String(decoding:try JSONSerialization.data(withJSONObject:report,options:[.prettyPrinted,.sortedKeys]),as:UTF8.self))
 }

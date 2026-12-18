@@ -3,10 +3,10 @@ import CryptoKit
 import Darwin
 
 enum LocalTextModel {
-    static let name = "Qwen2.5-1.5B-Instruct Q4_K_M"
-    static let alias = "zivoice-qwen2.5-1.5b-q4km"
-    static let bytes: UInt64 = 1_117_320_736
-    static let sha256 = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    static let name = "Qwen3-4B-Instruct-2507 Q4_K_M · B3"
+    static let alias = "zivoice-qwen3-4b-instruct-2507-q4km"
+    static let bytes: UInt64 = 2_497_281_120
+    static let sha256 = "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
     static var runtime: URL {
         let bundled = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/llama-server")
         if ZiVoicePaths.isSelfUsePackage || FileManager.default.isExecutableFile(atPath: bundled.path) { return bundled }
@@ -14,7 +14,7 @@ enum LocalTextModel {
         // their pinned server and do not use a global Homebrew version.
         return URL(fileURLWithPath: "/opt/homebrew/bin/llama-server")
     }
-    static var file: URL { ZiVoicePaths.support.appendingPathComponent("Models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
+    static var file: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Qwen3-4B-Instruct-2507-Q4_K_M.gguf") }
     static var available: Bool {
         FileManager.default.isExecutableFile(atPath: runtime.path) && ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value == bytes)
     }

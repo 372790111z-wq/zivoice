@@ -86,10 +86,21 @@ enum ResultCardPresentation {
         titleLabel.stringValue = ["ask":"问答结果", "translation":"翻译结果", "command":"改写结果"][record.mode] ?? "录入结果"
         window?.title = "ZiVoice · " + titleLabel.stringValue
         statusLabel.stringValue = ResultCardPresentation.status(record)
+        if record.refinement?.status == "model_direct", let note = record.processingNote {
+            statusLabel.stringValue += " " + note
+        }
         let model = record.textRun?.reportedModel ?? record.textRun?.requestedModel ?? "模型未回报"
         let location = ["remote":"云端", "local":"本机"][record.textRun?.provider ?? ""] ?? "位置未记录"
         let elapsed = record.postStopElapsedMs.map { String(format: " · 停录到处理结束 %.2f 秒", Double($0)/1000) } ?? ""
         modelLabel.stringValue = model + " · " + location + elapsed
+        let review=record.asrRun?.status == "review"
+        rawToggle.title=review ? "查看带词典的首次识别" : "查看原始识别"
+        rawToggle.isHidden=review && record.asrSourceText == nil
+        if review {
+            titleLabel.stringValue="识别待核对"; window?.title="ZiVoice · 识别待核对"
+            statusLabel.stringValue=record.processingNote ?? "请核对识别内容。未自动输入。"
+            modelLabel.stringValue=QwenASRModel.name + " · 本机"
+        }
         resultText.string = record.finalText
         rawText.string = record.asrSourceText ?? record.rawText
         rawToggle.state = .off; rawScroll.isHidden = true

@@ -28,6 +28,7 @@ final class FixtureProtocol: URLProtocol {
     static var paths: [String] = []
     static var loopRequestBodies: [[String:Any]] = []
     static var lastRequest: URLRequest?
+    static var translationMessages = [[String:String]]()
     private var work: DispatchWorkItem?
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -74,6 +75,13 @@ final class FixtureProtocol: URLProtocol {
             else if Self.route == "balance-error" { object = ["error": ["code": "1113", "message": "fixture-secret-must-not-appear"]] }
             else if Self.route == "invalid" { object = ["unexpected": true] }
             else if path.hasSuffix("audio/transcriptions") { object = ["text": Self.route == "empty-asr" ? " \n" : "契约测试文字", "model": "fixture-reported-asr"] }
+            else if Self.route == "translation" {
+                let data = self.request.httpBody ?? (try? self.request.httpBodyStream?.readAllFixtureData()) ?? Data()
+                let json = (try? JSONSerialization.jsonObject(with:data)) as? [String:Any]
+                Self.translationMessages = json?["messages"] as? [[String:String]] ?? []
+                let english = Self.translationMessages.first?["content"]?.contains("into English") == true
+                object = ["model":"translation-fixture","choices":[["message":["content":english ? "How is the weather today?" : "今天天气怎么样？"],"finish_reason":"stop"]]]
+            }
             else if Self.route == "no-finish" { object = ["model":"fixture-reported-text","choices":[["message":["content":"今天上午10点开会。"]]]] }
             else if path.hasSuffix("chat/completions") {
                 let local = Self.route.hasPrefix("local-")
@@ -97,6 +105,7 @@ final class FixtureProtocol: URLProtocol {
     passed += try await dictionaryDeliveryObserverChecks()
     passed += try await dictionaryLearningJudgeChecks()
     passed += try settingsIntegrationTests()
+    passed += try smartDictationChecks()
     passed += try await runTextDeliveryChecks()
     passed += try runPublicASRCorpusChecks()
     passed += try audioIntegrityChecks()
@@ -617,10 +626,10 @@ final class FixtureProtocol: URLProtocol {
     try check(qwenForm,"qwen-asr-selector-uses-installed-model-and-disables-key-and-remote-consent")
     let qwenLocalNote = try await ui.web.evaluateJavaScript("document.querySelector('#asrEndpoint').closest('.model-form').textContent.includes('音频不上传')") as? Bool ?? false
     try check(qwenLocalNote,"qwen-asr-settings-explain-local-audio-without-claiming-a-real-connection")
-    _ = try await ui.web.evaluateJavaScript("document.querySelector('#asrProvider').value='local';document.querySelector('#asrProvider').dispatchEvent(new Event('change'));document.querySelector('#asrEndpoint').value='https://example.com/v1';document.querySelector('#asrModel').value='fixture';document.querySelector('#saveSettings').click()")
+    _ = try await ui.web.evaluateJavaScript("document.querySelector('#asrProvider').value='local';document.querySelector('#asrProvider').dispatchEvent(new Event('change'));document.querySelector('#asrEndpoint').value='https://example.com/v1';document.querySelector('#asrModel').value='fixture';document.querySelector('#asrModel').dispatchEvent(new Event('change'))")
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("!document.querySelector('#settingsError').hidden")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     try check(restored.state.preferences.asr.provider == "none", "invalid-native-model-settings-not-saved")
-    _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-settings-tab=音频]').click();document.querySelector('#refinementDiscardChanges').click()")
+    _ = try await ui.web.evaluateJavaScript("close('#settingsModal');settingsOpen('音频')")
     let disabled = try await ui.web.evaluateJavaScript("['echo','noise','agc','monitor'].every(id=>document.getElementById(id).disabled)") as? Bool ?? false
     try check(disabled, "unsupported-audio-processing-disabled")
     _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-settings-tab=设置]').click()")
@@ -632,7 +641,6 @@ final class FixtureProtocol: URLProtocol {
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("document.querySelector('#shortcutValue')?.readOnly===false")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     _ = try await ui.web.evaluateJavaScript("document.querySelector('#shortcutValue').value='Cmd + Shift + D';document.querySelector('[data-confirm-shortcut]').click()")
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("!document.querySelector('#shortcutValue')")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
-    _ = try await ui.web.evaluateJavaScript("document.querySelector('#saveSettings').click()")
     for _ in 0..<100 { if restored.state.preferences.shortcuts["dictation"]?.contains("Cmd + Shift + D") == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     let savedShortcuts = try StateStore(directory: restored.directory)
     try check(savedShortcuts.state.preferences.shortcuts["dictation"] == ["Fn", "Cmd + Shift + D"], "shortcut-add-through-native-bridge-persists")
@@ -641,17 +649,14 @@ final class FixtureProtocol: URLProtocol {
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("document.querySelector('#shortcutValue')?.readOnly===false")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     _ = try await ui.web.evaluateJavaScript("document.querySelector('#shortcutValue').value='Fn';document.querySelector('[data-confirm-shortcut]').click()")
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("!document.querySelector('#shortcutValue')")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
-    _ = try await ui.web.evaluateJavaScript("document.querySelector('#saveSettings').click()")
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("!document.querySelector('#settingsError').hidden")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     let duplicateError = try await ui.web.evaluateJavaScript("document.querySelector('#settingsError').textContent.includes('重复')") as? Bool ?? false
     try check(duplicateError && restored.state.preferences.shortcuts["ask"] == ["Fn + Space"], "shortcut-conflict-feedback-does-not-overwrite-valid-settings")
     _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-edit-shortcut=ask]').click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
     let firstEscape = try await ui.web.evaluateJavaScript("!document.querySelector('#settingsModal').hidden && !document.querySelector('#shortcutValue') && document.querySelector('.shell').inert") as? Bool ?? false
     _ = try await ui.web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
-    let dirtyEscape = try await ui.web.evaluateJavaScript("!document.querySelector('#refinementDiscard').hidden && !document.querySelector('#settingsModal').hidden") as? Bool ?? false
-    _ = try await ui.web.evaluateJavaScript("document.querySelector('#refinementDiscardChanges').click()")
     let secondEscape = try await ui.web.evaluateJavaScript("document.querySelector('#settingsModal').hidden && !document.querySelector('.shell').inert") as? Bool ?? false
-    try check(firstEscape && dirtyEscape && secondEscape, "escape-cancels-inline-edit-then-protects-unsaved-draft-before-closing-dialog")
+    try check(firstEscape && secondEscape, "escape-cancels-inline-edit-then-closes-without-save-dialog")
     _ = try await ui.web.evaluateJavaScript("document.querySelector('button[aria-label=设置]').click();document.querySelector('[data-settings-tab=关于]').click();document.querySelector('[data-info=privacy]').click()")
     let nestedBefore = try await ui.web.evaluateJavaScript("document.querySelector('#settingsModal').inert && !document.querySelector('#infoModal').inert && !document.querySelector('#infoModal').hidden") as? Bool ?? false
     _ = try await ui.web.evaluateJavaScript("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))")
@@ -950,6 +955,7 @@ final class FixtureProtocol: URLProtocol {
     ui.store.state.preferences = retryPreferences
     passed += try await failureRecoveryChecks(owner:ui)
     passed += try await deliveryTargetChecks(owner:ui)
+    passed += try await translationChecks(owner:ui)
     ui.current = nil
     let originalASR = restored.state.preferences.asr
     restored.state.preferences.asr = ServiceConfig(provider:"apple",model:"Apple Speech")
@@ -993,6 +999,7 @@ final class FixtureProtocol: URLProtocol {
     try check(unconfirmedUI,"delivery-ui-distinguishes-unconfirmed-attempts-and-legacy-unverified-marks")
     passed += try await recordingEscapeChecks(owner:ui)
     passed += try await settingsPageChecks(ui.web)
+    passed += try await localStyleChecks(owner:ui)
     ui.floating.close(); ui.web.stopLoading(); ui.window.close(); if let item = ui.statusItem { NSStatusBar.system.removeStatusItem(item) }
     let setupRoot = root.appendingPathComponent("bootstrap-profile")
     let setupStore = try StateStore(directory:setupRoot)
