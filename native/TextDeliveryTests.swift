@@ -47,8 +47,13 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         if let value = TextDelivery.expectedValue(before:prior,text:text), let selection = prior.selection { state = EditorSnapshot(value:value,selection:NSRange(location:selection.location+text.utf16.count,length:0)) }
     }
     func replaceAX(_ text: String) -> Int32 { axCalls += 1; if unexpectedAXValue { state.value = "partial-unexpected" } else if axChangesValue { apply(text) }; return 0 }
-    func allowsDispatch() -> Bool { canPaste }
-    func beginDispatch(_ text:String) -> PasteAttempt { beginPaste(text,before:state) }
+    var route = DictationRoute.paste
+    func dispatchRoute() -> DictationRoute { canPaste ? route : .copyOnly }
+    var changedRoute: DictationRoute?
+    func beginDispatch(_ text:String, expecting route: DictationRoute) -> PasteAttempt {
+        guard (changedRoute ?? dispatchRoute()) == route else { return .notPosted("dispatch_unavailable") }
+        return beginPaste(text,before:state)
+    }
     func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt {
         pasteCalls += 1
         if let pasteFailure { if changeBeforeFailedPaste { state.value = "concurrent user edit" }; return .notPosted(pasteFailure) }
@@ -68,11 +73,32 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         guard value else { throw ZiError("输入检查失败："+name) }; passed.append(name)
         if ProcessInfo.processInfo.environment["ZIVOICE_TEST_TRACE"] == "1" { fputs("PASS \(name)\n",stderr) }
     }
-    try check(TextDelivery.allowsDispatch(role:"AXTextArea",subrole:"") && TextDelivery.allowsDispatch(role:"AXGroup",subrole:""),"dispatch-accepts-standard-and-custom-editor-without-settable-text")
-    try check(!TextDelivery.allowsDispatch(role:"AXButton",subrole:"") && !TextDelivery.allowsDispatch(role:"AXMenuItem",subrole:"") && !TextDelivery.allowsDispatch(role:"AXTextField",subrole:"AXSecureTextField"),"dispatch-rejects-known-widgets-and-secure-fields")
+    for role in ["AXGroup","AXWebArea","AXDocument","AXWindow","AXScrollArea","AXStaticText","AXButton","AXMenuItem","unknown"] {
+        let route = TextDelivery.dictationRoute(role:role,subrole:"",editable:nil,textSetter:false,caret:false)
+        let editor = FixtureEditor(); editor.route = route
+        let result = try await TextDelivery.dispatch("保留本次口述",to:editor)
+        try check(result.status == "card" && editor.pasteCalls == 0 && editor.snapshotCalls == 0,"copy-without-caret-"+role)
+    }
+    for role in ["AXTextArea","AXTextField","AXComboBox"] {
+        try check(TextDelivery.dictationRoute(role:role,subrole:"",editable:nil,textSetter:true,caret:true) == .paste,"standard-caret-"+role)
+        try check(TextDelivery.dictationRoute(role:role,subrole:"",editable:nil,textSetter:false,caret:true) == .copyOnly,"readonly-zero-range-"+role)
+        try check(TextDelivery.dictationRoute(role:role,subrole:"",editable:true,textSetter:false,caret:true) == .paste,"explicitly-editable-"+role)
+        try check(TextDelivery.dictationRoute(role:role,subrole:"",editable:false,textSetter:true,caret:true) == .copyOnly,"read-only-"+role)
+        try check(TextDelivery.dictationRoute(role:role,subrole:"AXSecureTextField",editable:true,textSetter:true,caret:true) == .copyOnly,"secure-"+role)
+    }
+    try check(TextDelivery.dictationRoute(role:"AXGroup",subrole:"",editable:nil,textSetter:false,caret:true) == .copyOnly,"range-alone-is-not-editor")
+    let weakened = FixtureEditor(); weakened.changedRoute = .pasteWithCopy
+    let stopped = try await TextDelivery.dispatch("不误贴",to:weakened)
+    try check(stopped.status == "card" && weakened.pasteCalls == 0,"weaker-proof-aborts-before-paste")
+    let customEditor = FixtureEditor()
+    customEditor.route = TextDelivery.dictationRoute(role:"AXGroup",subrole:"",editable:true,textSetter:false,caret:true)
+    let posted = try await TextDelivery.dispatch("自绘编辑器",to:customEditor)
+    try check(posted.status == "dispatched" && posted.offerCopy && customEditor.pasteCalls == 1 && customEditor.snapshotCalls == 0,"customEditor-one-paste-with-copy")
+    try check(TextDelivery.dictationRoute(role:"AXTextArea",subrole:"",editable:true,textSetter:false,caret:false) == .pasteWithCopy,"opaque-editable-copy")
+    try check(TextDelivery.dictationRoute(role:"AXGroup",subrole:"",editable:nil,textSetter:false,caret:true,canvas:true) == .pasteWithCopy,"verified-native-canvas")
     let dispatched = FixtureEditor(); dispatched.state = EditorSnapshot(value:nil,selection:nil)
     let dispatchResult = try await TextDelivery.dispatch("一次发送",to:dispatched)
-    try check(dispatchResult.status == "dispatched" && dispatched.pasteCalls == 1 && dispatched.axCalls == 0 && dispatched.snapshotCalls == 0 && dispatched.restoreCalls == 1 && dispatched.restoreConfirmed == false,"plain-dictation-dispatches-once-with-zero-text-readback")
+    try check(dispatchResult.status == "dispatched" && !dispatchResult.offerCopy && dispatched.pasteCalls == 1 && dispatched.axCalls == 0 && dispatched.snapshotCalls == 0 && dispatched.restoreCalls == 1 && dispatched.restoreConfirmed == false,"plain-dictation-dispatches-once-with-zero-text-readback")
     let changedDispatch = FixtureEditor(); changedDispatch.current = false
     let changedDispatchResult = try await TextDelivery.dispatch("不能发送",to:changedDispatch)
     try check(changedDispatchResult.status == "card" && changedDispatch.pasteCalls == 0 && changedDispatch.snapshotCalls == 0,"dispatch-focus-change-prevents-post")
@@ -612,7 +638,10 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     lease.restore(); lease.restore()
     try check(board.string(forType:.string) == "old fixture" && board.data(forType:custom) == Data([0,1,255]),"pasteboard-restoration-is-idempotent-and-retains-nontext-formats")
     let replacement = try TemporaryPasteboard(text:"temporary",board:board)
-    board.clearContents(); board.setString("new user copy",forType:.string); replacement.restore()
+    try check(replacement.ownsContents && !lease.ownsContents,"active-lease-only")
+    board.clearContents(); board.setString("new user copy",forType:.string)
+    try check(!replacement.ownsContents,"external-copy-vetoes-paste")
+    replacement.restore()
     try check(board.string(forType:.string) == "new user copy","pasteboard-lease-never-overwrites-a-later-user-copy")
     let delayed = try TemporaryPasteboard(text:"queued paste fixture",board:board)
     delayed.restore(after:0.03)

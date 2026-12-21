@@ -36,12 +36,15 @@ final class RecordingHUD: NSView {
     let label = NSTextField(labelWithString: "")
     private(set) var phase = "idle"
     private(set) var processingFraction: CGFloat = 0
-    private(set) var levels = [Double](repeating: 0, count: 20)
-    private(set) var displayLevels = [Double](repeating: 0, count: 10)
-    private var waveMotion = [WaveformMotion](repeating: WaveformMotion(), count: 10)
-    private var lastLevelUpdate: TimeInterval = 0
-    private var heldLevel = 0.0
-    private var peakUntil: TimeInterval = 0
+    // Slower outer taps carry the syllable away from the centre. Sampling by
+    // elapsed time keeps motion independent of the device's buffer cadence.
+    private static let delays: [Double] = [0.192,0.153,0.119,0.085,0.053,0.026,0,0.018,0.043,0.072,0.103,0.137,0.174]
+    private static let weights: [Double] = [0.22,0.40,0.66,0.41,0.89,0.62,1,0.55,0.85,0.45,0.68,0.36,0.21]
+    private(set) var levels: [Double] = []
+    private var sampleTimes: [TimeInterval] = []
+    private(set) var displayLevels = [Double](repeating: 0, count: RecordingHUD.delays.count)
+    private var waveMotion = [WaveformMotion](repeating: WaveformMotion(), count: RecordingHUD.delays.count)
+    private var reduceMotion = false
     private var lastAnimationFrame: TimeInterval = 0
     private var animation: Timer?
     private var phaseStart = Date()
@@ -127,7 +130,14 @@ final class RecordingHUD: NSView {
         label.textColor=NSColor(white:processing ? 0.65 : 0.95,alpha:1)
         label.stringValue = Self.processingLabel(for:phase,mode:mode) ?? ""
         setAccessibilityValue(["recording": "正在录音", "starting": "正在启动", "processing_asr": "正在识别", "processing_text": "正在处理文字", "delivering": "正在输入"][phase] ?? "就绪")
-        if !recording { levels = Array(repeating: 0, count: 20); displayLevels = Array(repeating: 0, count: 10); waveMotion = Array(repeating: WaveformMotion(), count: 10); lastLevelUpdate = 0; heldLevel = 0; peakUntil = 0 }
+        if !recording {
+            levels.removeAll(keepingCapacity: true)
+            sampleTimes.removeAll(keepingCapacity: true)
+            displayLevels = Array(repeating: 0, count: Self.delays.count)
+            waveMotion = Array(repeating: WaveformMotion(), count: Self.delays.count)
+        } else {
+            reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        }
         if phase == "recording" || phase == "starting" {
             lastAnimationFrame = ProcessInfo.processInfo.systemUptime
             let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in
@@ -148,20 +158,35 @@ final class RecordingHUD: NSView {
         setAccessibilityValue(text)
     }
     func updateLevel(_ level: Double, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        guard phase == "recording" else { return }
+        guard phase == "recording", now.isFinite else { return }
+        if let last = sampleTimes.last, now < last { return }
         let valid = level.isFinite ? min(1, max(0, level)) : 0
-        if valid >= heldLevel || now >= peakUntil {
-            heldLevel = valid; peakUntil = now + 0.06
+        if sampleTimes.last == now {
+            levels[levels.count - 1] = max(levels.last ?? 0,valid)
+            return
         }
-        levels.removeFirst(); levels.append(heldLevel); lastLevelUpdate = now; needsDisplay = true
+        if levels.count == 32 { levels.removeFirst(); sampleTimes.removeFirst() }
+        levels.append(valid)
+        sampleTimes.append(now)
+    }
+    // Retain a short transient through the next few frames, then release it
+    // even when the audio callback goes silent. No oscillator or noise source.
+    private func energy(at time: TimeInterval) -> Double {
+        var peak = 0.0
+        for i in sampleTimes.indices.reversed() {
+            let age = time - sampleTimes[i]
+            if age < 0 { continue }
+            if age > 0.052 { break }
+            peak = max(peak, levels[i])
+        }
+        return peak
     }
     func advanceWaveform(deltaTime: TimeInterval, now: TimeInterval) {
-        let dt = min(0.05, max(0, deltaTime))
+        guard phase == "recording", now.isFinite, deltaTime.isFinite, deltaTime > 0 else { return }
         for index in displayLevels.indices {
-            let distance = max(0, abs(Double(index) - 4.5) - 0.5)
-            let sample = levels[levels.count - 1 - Int(distance / 2)]
-            let target = phase == "recording" && now - lastLevelUpdate <= 0.2 ? sample * (1 - distance * 0.10) : 0
-            waveMotion[index].advance(target: target, deltaTime: dt)
+            let delay = reduceMotion ? 0 : Self.delays[index]
+            let target = energy(at: now - delay) * Self.weights[index]
+            waveMotion[index].advance(target: target, deltaTime: deltaTime)
             displayLevels[index] = waveMotion[index].value
         }
     }
@@ -198,10 +223,13 @@ final class RecordingHUD: NSView {
             rim.move(to: NSPoint(x: pill.midX - 20, y: pill.maxY - 1)); rim.line(to: NSPoint(x: pill.midX + 20, y: pill.maxY - 1)); rim.stroke()
         }
         guard phase == "recording" else { return }
-        NSColor.white.setFill()
+        let centre = CGFloat(displayLevels.count - 1) / 2
         for (index, value) in displayLevels.enumerated() {
-            let height = CGFloat(2 + value * 18)
-            NSBezierPath(roundedRect: NSRect(x: pill.midX - 19 + CGFloat(index) * 4, y: pill.midY - height / 2, width: 2, height: height), xRadius: 1, yRadius: 1).fill()
+            let x = pill.midX + (CGFloat(index) - centre) * 4
+            let height = 2.5 + 20 * CGFloat(value)
+            let rect = NSRect(x: x - 1.25, y: pill.midY - height / 2, width: 2.5, height: height)
+            NSColor.white.withAlphaComponent(min(1, 0.58 + 1.25 * CGFloat(value))).setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 1.25, yRadius: 1.25).fill()
         }
     }
 }

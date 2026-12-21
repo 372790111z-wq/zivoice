@@ -10,7 +10,11 @@ struct WaveformMeter {
         // Fixed dB range: retain quiet speech without amplifying silence to full
         // height. This is not VAD: audible background sound can still animate.
         let db = 20 * log10(rms)
-        return min(1, max(0, (db + 58) / 38))
+        // Keep the old low-level sensitivity, with extra headroom above
+        // -30 dB so louder syllables do not all draw at the same height.
+        let knee = 28.0 / 38.0
+        if db <= -30 { return max(0, (db + 58) / 38) }
+        return min(1, knee + (1 - knee) * (db + 30) / 24)
     }
     mutating func consume(_ samples: UnsafePointer<Float>, count: Int, now: TimeInterval) -> Double? {
         guard count > 0, now.isFinite else { return nil }

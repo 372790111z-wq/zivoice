@@ -9,7 +9,7 @@ struct WaveformMotion {
         guard deltaTime.isFinite, deltaTime > 0 else { return }
         let dt = min(0.05, deltaTime)
         let target = target.isFinite ? min(1, max(0, target)) : 0
-        let omega = target > value ? 65.0 : 22.0
+        let omega = target > value ? 65.0 : 38.0
         let offset = value - target
         let c = velocity + omega * offset
         let decay = exp(-omega * dt)

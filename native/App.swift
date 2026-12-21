@@ -241,10 +241,17 @@ import ServiceManagement
             report(error)
         }
     }
-    static func usesQuietDeliveryFeedback(_ outcome: TextDeliveryResult, record: VoiceRecord) -> Bool {
-        outcome.status == "unconfirmed" && outcome.method == "native_paste" &&
-        ["readback_not_confirmed", "unexpected_value_change"].contains(outcome.reason) &&
-        record.mode == "dictation" && !record.finalText.isEmpty
+    static func dictationCopyTitle(_ outcome: TextDeliveryResult, record: VoiceRecord) -> String? {
+        guard record.mode == "dictation", !record.deleted,
+              !record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return nil }
+        switch outcome.status {
+        case "card": return "复制最后的转录"
+        case "dispatched" where outcome.offerCopy: return "请先检查原输入框"
+        case "unconfirmed" where outcome.method == "native_paste" &&
+            ["readback_not_confirmed","unexpected_value_change"].contains(outcome.reason):
+            return "请先检查原输入框"
+        default: return nil
+        }
     }
     @objc func openSettings() { showWindow(); emit(["type": "settings", "tab": "设置"]) }
     @objc func about() { showWindow(); emit(["type": "settings", "tab": "关于"]) }
@@ -362,14 +369,25 @@ import ServiceManagement
         guard let record else { return false }
         return record.mode != "ask" && (record.startSource == "shortcut" || record.targetMetadata != nil)
     }
+    private func showCopyResult(_ record: VoiceRecord, title: String) {
+        let panel = compactResult ?? CompactResultPanel()
+        compactResult = panel
+        let note = record.refinement?.status == "model_direct" ? (record.processingNote ?? Self.recoveryWarning(record)) : Self.recoveryWarning(record)
+        panel.configure(title:title,body:record.finalText,closeOnSuccess:true,note:note) { [weak self] in
+            guard let self, let saved = self.store.state.records.first(where: { $0.id == record.id && !$0.deleted }),
+                  saved.finalText == record.finalText else { throw ZiError("记录已变化，请到历史记录查看。") }
+            try HistoryCopy.write(saved)
+        }
+        panel.present()
+    }
     func presentDelivery(_ outcome: TextDeliveryResult, record: VoiceRecord) {
         deliveryRecovery?.close(); failureRecovery?.close()
         visibleTranslation?.close()
-        if ["inserted","displayed","dispatched"].contains(outcome.status) { return }
-        if Self.usesQuietDeliveryFeedback(outcome, record: record) {
-            showTransientNotice("已尝试输入")
+        if let title = Self.dictationCopyTitle(outcome, record:record) {
+            showCopyResult(record, title:title)
             return
         }
+        if ["inserted","displayed","dispatched"].contains(outcome.status) { return }
         if outcome.status == "unconfirmed",record.mode != "ask",!record.finalText.isEmpty {
             let recovery=deliveryRecovery ?? DeliveryRecoveryPanel();deliveryRecovery=recovery
             recovery.present { [weak self] in
@@ -386,12 +404,10 @@ import ServiceManagement
         if record.mode == "translation", outcome.status == "card", !record.finalText.isEmpty {
             presentTranslation(record); return
         }
-        if outcome.status == "card", (outcome.reason == "retry_preview" || (record.mode == "dictation" && keepsExternalFocus(record))), !record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
-            let panel=compactResult ?? CompactResultPanel();compactResult=panel
-            panel.configure(title:"复制最后的转录",body:record.finalText,closeOnSuccess:true,note:record.refinement?.status == "model_direct" ? (record.processingNote ?? Self.recoveryWarning(record)) : Self.recoveryWarning(record)) { [weak self] in
-                guard let self,let saved=self.store.state.records.first(where:{$0.id == record.id}) else { throw ZiError("记录不存在。") }
-                try HistoryCopy.write(saved)
-            };panel.present();return
+        if outcome.status == "card", outcome.reason == "retry_preview",
+           !record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+            showCopyResult(record,title:"复制最后的转录")
+            return
         }
         if ResultCardPresentation.detached(mode: record.mode, delivery: outcome.status) {
             let card = resultCard ?? ResultCard(); resultCard = card

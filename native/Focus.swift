@@ -320,15 +320,27 @@ import Carbon.HIToolbox
         return (value as NSString).substring(with:range)
     }
     func replaceAX(_ text: String) -> Int32 { AXUIElementSetAttributeValue(element,kAXSelectedTextAttribute as CFString,text as CFString).rawValue }
-    func allowsDispatch() -> Bool {
-        guard AXIsProcessTrusted(), !Self.isProtected(element), TextDelivery.allowsDispatch(role:role,subrole:subrole),
+    func dispatchRoute() -> DictationRoute {
+        guard AXIsProcessTrusted(), !Self.isProtected(element), userInputUnchanged,
               Self.attribute(element,kAXEnabledAttribute) as? Bool != false,
-              Self.attribute(element,"AXIsEditable") as? Bool != false else { return false }
-        // Capability is independent of text value, range readability and AX setters.
-        return true
+              Self.attribute(element,kAXFocusedAttribute) as? Bool != false,
+              let currentRole = Self.attribute(element,kAXRoleAttribute) as? String, currentRole == role,
+              Self.range(element) == selectionAtCapture, selectionAtCapture?.location != NSNotFound,
+              (selectionAtCapture?.length ?? 0) == 0 else { return .copyOnly }
+        let editable = Self.attribute(element,"AXIsEditable") as? Bool
+        let caret = selectionAtCapture != nil
+        let standard = TextDelivery.allowsDirectInput(role:role,subrole:subrole) || role == "AXSearchField"
+        let setter = editable == nil && (settable(kAXSelectedTextAttribute) ||
+            (standard && settable(kAXValueAttribute)))
+        if !standard, caret, editable == nil, !setter, canvasCaret == nil {
+            canvasCaret = NativeCanvasCaret.capture(self)
+        }
+        let canvas = canvasCaret?.allows(self,clipboardPrepared:pasteboard != nil) == true
+        return TextDelivery.dictationRoute(role:role,subrole:subrole,editable:editable,
+                                            textSetter:setter,caret:caret,canvas:canvas)
     }
-    func beginDispatch(_ text: String) -> PasteAttempt {
-        guard allowsDispatch(), CGPreflightPostEventAccess() else { return .notPosted("dispatch_unavailable") }
+    func beginDispatch(_ text: String, expecting route: DictationRoute) -> PasteAttempt {
+        guard route != .copyOnly, dispatchRoute() == route, CGPreflightPostEventAccess() else { return .notPosted("dispatch_unavailable") }
         if let reason = pasteFocusFailure() { return .notPosted(reason) }
         guard let source = CGEventSource(stateID:.combinedSessionState),
               let down = CGEvent(keyboardEventSource:source,virtualKey:9,keyDown:true),
@@ -340,10 +352,13 @@ import Carbon.HIToolbox
             pasteboard?.restore(); pasteboard = nil; return .notPosted(reason)
         }
         if Task.isCancelled { return abandon("cancelled_before_paste") }
-        guard allowsDispatch() else { return abandon("dispatch_unavailable") }
+        guard dispatchRoute() == route else { return abandon("dispatch_unavailable") }
         if let reason = pasteFocusFailure() { return abandon(reason) }
         let held = CGEventSource.flagsState(.combinedSessionState).intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift])
         guard held.isEmpty else { return abandon("modifier_held") }
+        // AX calls may have blocked long enough for new user input or a new copy.
+        guard pasteboard?.ownsContents == true, userInputUnchanged, !Task.isCancelled,
+              !IsSecureEventInputEnabled() else { return abandon("dispatch_interrupted") }
         down.flags = .maskCommand; up.flags = .maskCommand
         pasteEventPosted = true
         down.postToPid(pid); up.postToPid(pid)
@@ -352,7 +367,7 @@ import Carbon.HIToolbox
     }
     func dispatch(_ text:String) async throws -> TextDeliveryResult {
         timings = [:]; deliveryStarted = Date(); focusStatus = "not_checked"
-        defer { pasteEventPosted = false }
+        defer { pasteEventPosted = false; canvasCaret = nil }
         var result = try await TextDelivery.dispatch(text,to:self)
         if let deliveryStarted { timings["totalMs"] = Date().timeIntervalSince(deliveryStarted)*1000 }
         result.focusStatus = focusStatus; result.timings = timings
@@ -390,6 +405,9 @@ import Carbon.HIToolbox
             }
         }
         down.flags = .maskCommand; up.flags = .maskCommand
+        guard pasteboard?.ownsContents == true, !Task.isCancelled, !IsSecureEventInputEnabled() else {
+            pasteboard?.restore(); pasteboard = nil; return .notPosted("paste_interrupted")
+        }
         // Product input path, invoked only by the user's dictation action. No
         // Return/Enter, app activation or focus change is generated here.
         pasteEventPosted = true

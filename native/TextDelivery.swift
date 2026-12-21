@@ -102,11 +102,14 @@ struct TextDeliveryResult: Codable {
     // Ephemeral, exact delivered-span context. Never serialize field contents
     // into history or diagnostics, and never reconstruct it from status alone.
     var learningObservation: DictionaryObservation? = nil
+    // UI hint only. A dispatched paste remains unverified in history.
+    var offerCopy: Bool = false
     enum CodingKeys: String, CodingKey {
         case status, method, reason, axStatus, focusStatus, timings, readback, learningEvidence
     }
 }
 struct EditorCapabilities { var canReplaceAX: Bool; var canPaste: Bool }
+enum DictationRoute { case copyOnly, paste, pasteWithCopy }
 enum PasteAttempt { case posted, notPosted(String) }
 enum DirectInputAttempt { case posted, notPosted(String), partiallyPosted(String) }
 enum DirectInputPlan {
@@ -160,18 +163,17 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     func beginPaste(_ text: String, before: EditorSnapshot) -> PasteAttempt
     func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt
     func finishPaste(confirmed: Bool)
-    // Plain dictation. Only permission, secure input and foreground focus may
-    // gate the paste; readable AX value/selection never does.
-    func allowsDispatch() -> Bool
-    func beginDispatch(_ text: String) -> PasteAttempt
+    // Decide from the current editing affordances without reading field text.
+    func dispatchRoute() -> DictationRoute
+    func beginDispatch(_ text: String, expecting route: DictationRoute) -> PasteAttempt
 }
 
 @MainActor extension EditorDeliveryEndpoint {
     var canTypeDirect: Bool { false }
     var hasUnselectedNativeCaret: Bool { false }
     func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt { .notPosted("direct_input_unsupported") }
-    func allowsDispatch() -> Bool { capabilities().canPaste }
-    func beginDispatch(_ text: String) -> PasteAttempt { .notPosted("dispatch_unsupported") }
+    func dispatchRoute() -> DictationRoute { .copyOnly }
+    func beginDispatch(_ text: String, expecting route: DictationRoute) -> PasteAttempt { .notPosted("dispatch_unsupported") }
     func capabilities() -> EditorCapabilities { EditorCapabilities(canReplaceAX:canReplaceAX,canPaste:canPaste) }
     func focusState() -> EditorFocusState { isCurrent() ? .same : .changed }
     func didRetryFocus() {}
@@ -196,9 +198,20 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         return "focus_unavailable"
     }
     static func allowsEditing(role: String, subrole: String) -> Bool { role != "AXSecureTextField" && subrole != "AXSecureTextField" }
-    static func allowsDispatch(role:String,subrole:String) -> Bool {
-        let widgets:Set<String>=["AXButton","AXMenuItem","AXMenuBarItem","AXMenu","AXMenuBar","AXCheckBox","AXRadioButton","AXSlider","AXScrollBar","AXSplitter","AXToolbar"]
-        return allowsEditing(role:role,subrole:subrole) && !widgets.contains(role)
+    static func dictationRoute(role: String, subrole: String, editable: Bool?,
+                               textSetter: Bool, caret: Bool, canvas: Bool = false) -> DictationRoute {
+        guard allowsEditing(role:role, subrole:subrole), editable != false else { return .copyOnly }
+        switch role {
+        case "AXTextArea", "AXTextField", "AXComboBox", "AXSearchField":
+            // A selectable read-only field can also report a zero-length range.
+            guard editable == true || textSetter else { return .copyOnly }
+            return caret ? .paste : .pasteWithCopy
+        case "AXGroup", "AXSplitGroup", "AXScrollArea", "AXLayoutArea", "AXWebArea", "AXDocument":
+            // A range in arbitrary page content does not prove editability.
+            guard caret && (canvas || editable == true || textSetter) else { return .copyOnly }
+            return .pasteWithCopy
+        default: return .copyOnly
+        }
     }
     static func allowsDirectInput(role:String,subrole:String) -> Bool {
         allowsEditing(role:role,subrole:subrole) && ["AXTextArea","AXTextField","AXComboBox"].contains(role)
@@ -310,11 +323,14 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
             try await TemporaryPasteboard.waitForPendingRestores()
             if let reason = try await focusFailure(endpoint) { return TextDeliveryResult(status:"card",method:"none",reason:reason) }
         }
-        guard endpoint.allowsDispatch() else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
+        let route = endpoint.dispatchRoute()
+        guard route != .copyOnly else { return TextDeliveryResult(status:"card",method:"none",reason:"not_editable") }
         // An unconfirmed queued event keeps the short clipboard-restore drain.
         defer { endpoint.finishPaste(confirmed:false) }
-        switch endpoint.beginDispatch(text) {
-        case .posted: return TextDeliveryResult(status:"dispatched",method:"native_paste",reason:"paste_event_posted")
+        switch endpoint.beginDispatch(text, expecting:route) {
+        case .posted:
+            return TextDeliveryResult(status:"dispatched",method:"native_paste",reason:"paste_event_posted",
+                                      offerCopy:route == .pasteWithCopy)
         case .notPosted(let reason): return TextDeliveryResult(status:"card",method:"none",reason:reason)
         }
     }
@@ -476,6 +492,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     private var ownedChange: Int
     private var finished = false
     private var scheduled = false
+    var ownsContents: Bool { !finished && !scheduled && board.changeCount == ownedChange }
     init(text: String, board: NSPasteboard = .general) throws {
         self.board = board
         guard board.accessBehavior != .alwaysDeny else { throw PreparationFailure.readUnavailable }
@@ -498,11 +515,16 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         guard board.changeCount == ownedChange else { throw PreparationFailure.changed }
         let item = NSPasteboardItem()
         item.setString(text,forType:.string)
-        item.setData(Data(),forType:Self.transientType)
+        let marker = Data(id.uuidString.utf8)
+        item.setData(marker,forType:Self.transientType)
         // Publish content and marker together; never briefly expose an
         // unmarked restoration for an image observer to ingest.
-        let wrote = board.writeObjects([item]); ownedChange = board.changeCount
-        if !wrote { restore(); throw PreparationFailure.writeFailed }
+        guard board.writeObjects([item]) else { restore(); throw PreparationFailure.writeFailed }
+        let published = board.changeCount
+        guard board.data(forType:Self.transientType) == marker, board.changeCount == published else {
+            throw PreparationFailure.changed
+        }
+        ownedChange = published
     }
     func restore(after delay: TimeInterval = 0) {
         guard !finished, !scheduled else { return }

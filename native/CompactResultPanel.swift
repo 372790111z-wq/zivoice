@@ -22,7 +22,7 @@ private final class CompactPanel: NSPanel {
     init() {
         let panel=CompactPanel(contentRect:NSRect(x:0,y:0,width:360,height:124),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.isReleasedWhenClosed=false; panel.hidesOnDeactivate=false; panel.becomesKeyOnlyIfNeeded=true
-        panel.isMovableByWindowBackground=true; panel.level = .floating; panel.collectionBehavior=[.moveToActiveSpace]
+        panel.isMovableByWindowBackground=true; panel.level = .floating; panel.collectionBehavior=[.moveToActiveSpace,.fullScreenAuxiliary]
         panel.backgroundColor = .clear; panel.isOpaque=false; panel.hasShadow=true
         super.init(window:panel)
         panel.onHide = { [weak self] in self?.cancelPendingClose() }

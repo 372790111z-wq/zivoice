@@ -755,16 +755,17 @@ final class FixtureProtocol: URLProtocol {
     try check(hud.processingBackground.isHidden,"thinking-background-never-overlays-recording-waveform")
     hud.updateLevel(1, now: 100)
     hud.advanceWaveform(deltaTime: 1.0 / 60, now: 100)
-    let rising = hud.displayLevels[4]
-    try check(rising > 0 && rising < 1 && hud.displayLevels[0] == 0, "hud-waveform-interpolates-real-energy-with-delayed-outer-bars")
+    let rising = hud.displayLevels[hud.displayLevels.count / 2]
+    try check(rising > 0 && rising < 1 && (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || hud.displayLevels[0] == 0), "hud-waveform-interpolates-real-energy-with-delayed-outer-bars")
     for _ in 0..<90 { hud.advanceWaveform(deltaTime: 1.0 / 60, now: 102) }
     try check(hud.displayLevels.allSatisfy { $0 < 0.001 }, "hud-waveform-decays-to-silence-without-fabricated-motion")
     do {
     let quietLevel = WaveformMeter.displayLevel(rms: pow(10, -45.0 / 20))
-    try check(2 + quietLevel * 18 > 8, "waveform-quiet-minus45db-speech-visible-above-eight-points")
+    try check(2.5 + quietLevel * 20 > 8, "waveform-quiet-minus45db-speech-visible-above-eight-points")
     try check(WaveformMeter.displayLevel(rms: pow(10, -55.0 / 20)) < 0.1 && WaveformMeter.displayLevel(rms: pow(10, -60.0 / 20)) == 0, "waveform-low-noise-stays-near-dots-without-auto-normalization")
     try check([0, -1, Double.nan, Double.infinity].allSatisfy { WaveformMeter.displayLevel(rms: $0) == 0 }, "waveform-invalid-energy-never-fills-bars")
     try check(WaveformMeter.displayLevel(rms: 1) == 1 && WaveformMeter.displayLevel(rms: 0.01) < WaveformMeter.displayLevel(rms: 0.05), "waveform-monotonic-and-clamped")
+    try check(WaveformMeter.displayLevel(rms:0.1) < WaveformMeter.displayLevel(rms:0.3) && WaveformMeter.displayLevel(rms:0.3) < 1, "louder-syllables-keep-headroom")
     var meter = WaveformMeter()
     let silence = [Float](repeating: 0, count: 480)
     let quiet = [Float](repeating: Float(pow(10, -45.0 / 20)), count: 480)
@@ -781,12 +782,12 @@ final class FixtureProtocol: URLProtocol {
     hud.updateLevel(quietLevel,now:200)
     hud.updateLevel(0,now:200.02)
     for i in 1...3 { hud.advanceWaveform(deltaTime:1.0/60,now:200+Double(i)/60) }
-    try check(2+hud.displayLevels[4]*18 > 7, "waveform-brief-quiet-syllable-remains-visible-through-three-frames")
-    let quickRise=hud.displayLevels[4]
+    try check(2.5+hud.displayLevels[hud.displayLevels.count / 2]*20 > 7, "waveform-brief-quiet-syllable-remains-visible-through-three-frames")
+    let quickRise=hud.displayLevels[hud.displayLevels.count / 2]
     hud.updateLevel(0,now:200.08);hud.advanceWaveform(deltaTime:1.0/60,now:200.08)
-    try check(hud.displayLevels[4] > quickRise*0.7 && hud.displayLevels[4] <= quietLevel, "waveform-release-preserves-motion-without-instant-collapse")
+    try check(hud.displayLevels[hud.displayLevels.count / 2] > quickRise*0.7 && hud.displayLevels[hud.displayLevels.count / 2] <= quietLevel, "waveform-release-preserves-motion-without-instant-collapse")
     for _ in 0..<6 { hud.advanceWaveform(deltaTime:1.0/60,now:200.10) }
-    try check(hud.displayLevels[4] < quickRise*0.7, "waveform-release-settles-promptly-after-inertial-turn")
+    try check(hud.displayLevels[hud.displayLevels.count / 2] < quickRise*0.7, "waveform-release-settles-promptly-after-inertial-turn")
     var motion=WaveformMotion();motion.advance(target:1,deltaTime:1.0/60)
     try check(motion.value > 0.25 && motion.value < 0.33, "waveform-first-frame-softened-without-delaying-audible-response")
     let beforeVelocity=motion.velocity
@@ -904,9 +905,8 @@ final class FixtureProtocol: URLProtocol {
     let quietDelivery = TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:"readback_not_confirmed")
     unverified.deliveryRun = quietDelivery
     try ui.store.upsert(unverified)
-    ui.presentDelivery(quietDelivery,record:unverified)
-    try check(ui.deliveryRecovery?.window?.isVisible != true && ui.compactResult?.window?.isVisible != true && !ui.window.isVisible && hud.label.stringValue == "已尝试输入",
-              "posted-paste-with-unreadable-provider-keeps-focus-and-avoids-recovery-popup")
+    try check(ApplicationController.dictationCopyTitle(quietDelivery, record:unverified) == "请先检查原输入框",
+              "unconfirmed-paste-keeps-copy-action")
     let storedUnverified = ui.store.state.records.first { $0.id == unverified.id }
     try check(storedUnverified?.delivery == "unconfirmed" && storedUnverified?.finalText == unverified.finalText && ui.latestTranscription?.id == unverified.id,
               "quiet-paste-preserves-unconfirmed-state-and-complete-latest-copy")
@@ -921,7 +921,7 @@ final class FixtureProtocol: URLProtocol {
     try check(ui.latestTranscription?.id == unverified.id, "latest-copy-skips-deleted-records")
     for reason in ["focus_changed_after_attempt","direct_input_interrupted"] {
         let unsafe = TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:reason)
-        try check(!ApplicationController.usesQuietDeliveryFeedback(unsafe,record:unverified), "actual-interruption-keeps-actionable-recovery-" + reason)
+        try check(ApplicationController.dictationCopyTitle(unsafe,record:unverified) == nil, "actual-interruption-keeps-actionable-recovery-" + reason)
     }
     ui.presentDelivery(TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:"focus_changed_after_attempt"),record:unverified)
     try check(ui.deliveryRecovery?.window?.isVisible == true, "focus-change-after-paste-still-shows-recovery")
