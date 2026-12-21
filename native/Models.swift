@@ -161,12 +161,17 @@ final class StateStore {
     }
     func addTerm(_ text: String, aliases: [String] = [], source: String = "manual") throws {
         let term = try validatedTerm(text)
-        try validateAliases(aliases,term:term)
+        try validateAliases(aliases,term:term,manual:source=="manual")
         let previous = state.terms; state.terms.append(Term(text: term,source:source,aliases:aliases)); do { try save() } catch { state.terms = previous; throw error }
     }
-    private func validateAliases(_ aliases:[String],term:String) throws {
-        guard aliases.count <= 8, aliases.allSatisfy({ DictionaryPolicy.safeWord($0) && $0 != term }),
-              aliases.isEmpty || DictionaryPolicy.safeWord(term) else { throw ZiError("纠正写法须为2–40字专名，不支持数字、时间、金额或否定词。") }
+    private func validateAliases(_ aliases:[String],term:String,manual:Bool=false) throws {
+        guard aliases.count <= 8 else { throw ZiError("常见误识别最多填写 8 行。") }
+        for (i,alias) in aliases.enumerated() {
+            guard alias != term else { throw ZiError("第 \(i+1) 条误识别与词条相同。") }
+            guard DictionaryPolicy.explicitPair(alias,term,manual:manual) else {
+                throw ZiError("第 \(i+1) 条误识别无法安全纠正。请填写 2–40 字的专名或读法，保留版本数字，避开金额、时间和否定语义。")
+            }
+        }
     }
     func learnAutomaticTerm(_ edit:DictionaryCorrection) throws -> String? {
         func same(_ a:String,_ b:String) -> Bool {
@@ -216,7 +221,8 @@ final class StateStore {
     func updateTerm(id: String, text: String, aliases: [String] = []) throws {
         guard let index = state.terms.firstIndex(where: { $0.id == id && !$0.deleted }) else { throw ZiError("词条不存在或已删除。") }
         let value = try validatedTerm(text, excluding: id), previous = state.terms
-        try validateAliases(aliases,term:value)
+        try validateAliases(aliases,term:value,manual:true)
+        if state.terms[index].text != value || (state.terms[index].aliases ?? []) != aliases { state.terms[index].source="manual" }
         state.terms[index].text = value; state.terms[index].aliases=aliases
         do { try save() } catch { state.terms = previous; throw error }
     }

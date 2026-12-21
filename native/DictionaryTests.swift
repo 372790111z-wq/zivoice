@@ -32,6 +32,22 @@ func dictionaryChecks() throws -> [String] {
     try check(observation?.text(in:"首行\nCodex\n尾行") == "Codex" && observation?.text(in:"其他内容Codex\n尾行") == nil,"learning-is-limited-to-delivered-span")
     try check(observation?.text(in:"") == nil && DictionaryObservation(baseline:"anything",inserted:"") == nil,"empty-and-lost-context-stop-learning")
     try check(!DictionaryPolicy.safeWord("明天下午") && !DictionaryPolicy.safeWord("请勿退款"),"relative-time-and-actions-not-learned")
+    for when in ["周日","明年","今晚","明晚","今天","二十元","2小时","3分钟"] {
+        try check(!DictionaryPolicy.explicitPair(when,"DemoHub",manual:true),"date-and-quantity-not-a-name")
+    }
+    // Synthetic product names only. Ambiguous aliases need local evidence.
+    let phrase="给它擦一下"
+    let entry=Term(text:"DemoHub",source:"manual",aliases:[phrase])
+    func spell(_ text:String) -> String { DictionaryPolicy.corrected(text,terms:[entry]).text }
+    try check(spell("把代码提交到"+phrase+"。")=="把代码提交到DemoHub。","spoken-manual-destination")
+    try check(spell(phrase+"上的仓库")=="DemoHub上的仓库","technical-suffix")
+    for input in [phrase,"你看"+phrase+"，镜片就干净了","你用"+phrase+"。","把镜头盖打开"+phrase+"。",phrase+"仓库里的窗户就干净了","毛巾湿了，"+phrase+"。","不要上传到"+phrase,"他说上传到"+phrase,"“打开"+phrase+"”","打开"+phrase+"需要支付五元","请在上午打开"+phrase,"打开"+phrase+"就干净了","打开"+phrase+"2","打开"+phrase+"，价格5元"] {
+        try check(spell(input)==input,"ambiguous-literal-or-sensitive")
+    }
+    try check(!DictionaryPolicy.safeWord(phrase) && !DictionaryPolicy.explicitPair(phrase,"DemoHub",manual:false),"learning-remains-strict")
+    try check(DictionaryPolicy.explicitPair("模组四","Module4",manual:true) && !DictionaryPolicy.explicitPair("模组四","Module5",manual:true),"preserve-version")
+    try check(DictionaryPolicy.corrected("打开模组四",terms:[Term(text:"Module4",source:"manual",aliases:["模组四"])]).text=="打开Module4","manual-version-match")
+    try check(DictionaryPolicy.corrected("打开"+phrase,terms:[Term(text:"DemoHub",source:"auto",aliases:[phrase])]).edits.isEmpty,"automatic-source-cannot-bypass")
     return passed
 }
 

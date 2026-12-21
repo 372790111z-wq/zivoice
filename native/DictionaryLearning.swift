@@ -12,7 +12,7 @@ enum DictionaryPolicy {
         guard (2...40).contains(text.count), text.range(of: "^[\\p{L}·-]+$", options: .regularExpression) != nil else { return false }
         let protected = "零〇一二两三四五六七八九十百千万亿点分秒元角块年月日时号不无没别非勿否未加减乘除"
         return !text.contains(where: { protected.contains($0) }) &&
-            text.range(of:"今天|明天|昨天|后天|前天|上午|下午|中午|晚上|凌晨|星期|周末|退款|转账",options:.regularExpression) == nil &&
+            text.range(of:"今天|明天|昨天|后天|前天|上午|下午|中午|晚上|凌晨|星期|礼拜|周[一二三四五六日天末]|[今明昨前后][早晚夜晨]|[上本下这]周|收款|汇款|退款|转账",options:.regularExpression) == nil &&
             !["yes","no","not","never","plus","minus","true","false"].contains(text.lowercased())
     }
     static func pronunciation(_ text: String) -> String {
@@ -34,38 +34,103 @@ enum DictionaryPolicy {
             count += word.count; return word
         }
     }
+    // Explicit aliases may contain spoken fillers and model numbers. This is
+    // deliberately separate from safeWord, which also controls automatic learning.
+    private static func contains(_ text:String, _ pattern:String) -> Bool {
+        text.range(of:pattern,options:.regularExpression) != nil
+    }
+    private static let negation = #"不|无|没|别|非|勿|否|未|禁止|拒绝|取消|避免|莫要|不能|无需|并非|(?i)(?<![a-z])(no|not|never|don't|cannot|can't|without|false|yes|true|plus|minus)(?![a-z])"#
+    private static let literal = #"[“”‘’「」『』《》〈〉"'\x60]|原话|原文|照读|原样|逐字|复述|回复|表示|提到|叫做|而非|引用|写的是|说的是|说过|说到|说[：:]|(?:他|她|我|你|对方|客户|同事|老板|老师|有人|经理)说|(?i)\b(said|quote|literal)\b"#
+    private static let quantity = #"[0-9０-９零〇一二两三四五六七八九十百千万亿]+\s*(?:[点时分秒年月日号元角块万亿个次件份人台本斤米天周岁折成倍%％]|美元|人民币|小时|分钟|公斤|毫升|千克|(?i:am|pm|usd|rmb|kg|ml))|今天|明天|昨天|后天|前天|上午|下午|中午|晚上|凌晨|星期|礼拜|周[一二三四五六日天末]|[今明昨前后][早晚夜晨]|[上本下这]周|收款|汇款|退款|转账|付款|支付|[¥￥$€£]"#
+
+    private static func numberParts(_ value:String) -> [String] {
+        let digits = Array("零一二三四五六七八九")
+        let normalized = value.map { c -> Character in
+            if let i = digits.firstIndex(of:c) { return Character(String(i)) }
+            if c == "两" { return "2" }
+            if c == "〇" { return "0" }
+            return c
+        }
+        return normalized.split(whereSeparator:{ !$0.isNumber && $0 != "." }).map { String($0) }
+    }
+    static func explicitPair(_ alias:String, _ target:String, manual:Bool) -> Bool {
+        guard alias != target else { return false }
+        if safeWord(alias) && safeWord(target) {
+            return !contains(alias,negation) && !contains(target,negation)
+                && !contains(alias,quantity) && !contains(target,quantity)
+        }
+        return manual && manualPair(alias,target)
+    }
+
+    private static func manualPair(_ alias:String, _ target:String) -> Bool {
+        let spoken = alias.replacingOccurrences(of:#"(?:一|1)下$"#,with:"",options:.regularExpression)
+        for value in [spoken,target] {
+            guard (2...40).contains(value.count),
+                  contains(value,#"\A[\p{L}0-9]+(?:[ ·-][\p{L}0-9]+|\.[0-9]+)*\z"#),
+                  contains(value,#"\p{L}"#),
+                  !contains(value,negation), !contains(value,quantity),
+                  !contains(value,#"[十百千万亿点分秒元角块年月日时号加减乘除]|^[零〇一二两三四五六七八九0-9. ]+$"#) else { return false }
+        }
+        guard alias.count <= 40, alias != target else { return false }
+        return numberParts(spoken) == numberParts(target)
+    }
+
+    private static func inNameContext(_ before:String, _ after:String) -> Bool {
+        let left = before.trimmingCharacters(in:.whitespaces)
+        let right = after.trimmingCharacters(in:.whitespaces)
+        // An object before "打开" may be a physical object. Only accept a
+        // standalone software command or an explicit destination.
+        let destination = contains(left,#"(?:提交到|提交至|上传到|上传至|推送到|推送至|同步到|同步至|发布到|发布至|部署到|托管在|合并到|克隆自|登录|访问|接入|调用|切换到|升级到)$"#)
+        let lead = #"(?:^|[，。！？,.!?；;])\s*(?:请|麻烦|能否|可以|我想|我要|你|帮我|帮忙|给我|先|再|直接|然后|去|把|用|在){0,5}"#
+        let command = contains(left,lead + #"(?:打开|安装|启动|下载|运行|使用|搜索|查看|访问|登录|搜一下)$"#)
+        let end = #"(?:$|[，。！？,.!?；;])"#
+        if (destination || command) && contains(right,#"^(?:上|里|中)?(?:吧|吗|呢|啊|了)?"# + end) { return true }
+        guard destination || command || contains(left,lead + #"(?:看|看下|看看|查一下|查看|登录|访问|在|到|去|用|从)?$"#) else { return false }
+        // A bare noun in the next sentence is not sufficient evidence.
+        let noun = #"(?:代码库|仓库|代码|项目|分支|提交记录|账号|账户|主页|官网|链接|客户端|插件|平台|应用|软件|模型|版本|接口|服务器|工作区|源代码|开源项目|API|PR|Issue|Actions)"#
+        return contains(right,#"^(?:上|里|中)?(?:的)?"# + noun + #"(?:吧|吗|呢|啊|了)?"# + end)
+    }
+
     static func corrected(_ text: String, terms: [Term]) -> (text: String, edits: [DictionaryCorrection]) {
-        // Only explicit, persisted aliases. Homophones alone never authorize replacement.
+        guard !text.isEmpty, !contains(text,literal), !text.contains("不是") else { return (text,[]) }
+        let active=terms.filter { !$0.deleted }
         var mapping: [String:Set<String>] = [:]
-        for term in terms where !term.deleted && safeWord(term.text) {
-            for alias in term.aliases ?? [] where safeWord(alias) && alias != term.text {
-                mapping[alias,default:[]].insert(term.text)
+        for term in active {
+            for alias in term.aliases ?? [] where !alias.isEmpty && alias != term.text {
+                if explicitPair(alias,term.text,manual:term.source == "manual") {
+                    mapping[alias,default:[]].insert(term.text)
+                }
             }
         }
         guard !mapping.isEmpty else { return (text,[]) }
-        // Quotes and reported speech are literal unless a future explicit
-        // per-occurrence approval says otherwise. ASR may omit closing marks.
-        if text.range(of:"[“”‘’「」『』《》\"]|原话|原文|客户说|对方说|回复|表示|提到|不是|叫做|而非",options:.regularExpression) != nil { return (text,[]) }
-        let ns = text as NSString
-        let quoted = (try? NSRegularExpression(pattern:"[“‘「『《\"].*?[”’」』》\"]").matches(in:text,range:NSRange(location:0,length:ns.length)).map(\.range)) ?? []
-        var replacements: [(NSRange,DictionaryCorrection)] = []
-        for alias in mapping.keys.sorted(by: { $0.count > $1.count }) {
-            guard mapping[alias]?.count == 1, let target = mapping[alias]?.first,
-                  let regex = try? NSRegularExpression(pattern: NSRegularExpression.escapedPattern(for:alias)) else { continue }
-            for match in regex.matches(in:text,range:NSRange(location:0,length:ns.length)) {
-                guard !quoted.contains(where:{ NSIntersectionRange($0,match.range).length > 0 }),
-                      !replacements.contains(where:{ NSIntersectionRange($0.0,match.range).length > 0 }) else { continue }
-                // Latin aliases must be whole tokens, never fragments of another name.
-                if alias.range(of:"[A-Za-z]",options:.regularExpression) != nil {
-                    let before = match.range.location > 0 ? ns.substring(with:NSRange(location:match.range.location-1,length:1)) : ""
-                    let end = NSMaxRange(match.range)
-                    let after = end < ns.length ? ns.substring(with:NSRange(location:end,length:1)) : ""
-                    if (before+after).range(of:"[A-Za-z0-9_]",options:.regularExpression) != nil { continue }
-                }
+        let original = text as NSString
+        var occupied:[NSRange]=[]
+        var replacements:[(NSRange,DictionaryCorrection)]=[]
+        let protected = contains(text,negation) || contains(text,quantity) ||
+            contains(text,#"说|问道|写道|念道|比如|例如|这句话|这个词|这几个字|拼写|误识别|意思是|怎么写|金额|价格|预算|费用|总共|数量|个数|(?:[0-9]{1,2}[:：][0-9]{2})"#)
+        for alias in mapping.keys.sorted(by:{ $0.count == $1.count ? $0 < $1 : $0.count > $1.count }) {
+            guard let regex=try? NSRegularExpression(pattern:NSRegularExpression.escapedPattern(for:alias)) else { continue }
+            let matches=regex.matches(in:text,range:NSRange(location:0,length:original.length))
+            guard !matches.isEmpty else {continue}
+            defer { occupied.append(contentsOf:matches.map(\.range)) }
+            guard mapping[alias]?.count == 1, let target=mapping[alias]?.first,
+                  !active.contains(where:{ $0.text != target && $0.text.caseInsensitiveCompare(alias) == .orderedSame }) else { continue }
+            let oral = contains(alias,#"一下|1下|^(?:给[它他她]|帮我|请你|咱们|我们|这个|那个)"#)
+            let contextual = oral || !safeWord(alias) || !safeWord(target)
+            if contextual && protected { continue }
+            for match in matches {
+                guard !occupied.contains(where:{ NSIntersectionRange($0,match.range).length > 0 }),
+                      let span=Range(match.range,in:text) else { continue }
+                let before=String(text[..<span.lowerBound].suffix(48))
+                let after=String(text[span.upperBound...].prefix(20))
+                if contains(before,#"[\p{N}_@/#\\]$"#) || contains(after,#"^[\p{N}_@/#\\]"#) { continue }
+                if (contextual || contains(alias,#"[A-Za-z0-9]"#)) &&
+                    (contains(before,#"[A-Za-z.-]$"#) || contains(after,#"^[A-Za-z-]|^\.[A-Za-z0-9]"#)) { continue }
+                if contextual && !inNameContext(before,after) { continue }
                 replacements.append((match.range,DictionaryCorrection(original:alias,replacement:target)))
             }
         }
-        let output = NSMutableString(string:text)
+        let output=NSMutableString(string:text)
         for (range,edit) in replacements.sorted(by: { $0.0.location > $1.0.location }) { output.replaceCharacters(in:range,with:edit.replacement) }
         return (output as String,replacements.sorted(by: { $0.0.location < $1.0.location }).map(\.1))
     }
