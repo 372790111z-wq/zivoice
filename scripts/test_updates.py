@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -23,6 +24,23 @@ SAMPLE = dict(draft=False, prerelease=False, tag_name=TAG, body="更新说明",
 
 
 class TestRelease(unittest.TestCase):
+    def test_public_attachment_no_api(self):
+        with patch.object(worker, "fetch", return_value=io.BytesIO(json.dumps(SAMPLE).encode())) as request:
+            self.assertEqual(worker.latest()["build"], NEW[0])
+            request.assert_called_once_with(worker.FEED)
+
+    def test_old_release_without_attachment(self):
+        missing = worker.urllib.error.HTTPError(worker.FEED, 404, "missing", {}, None)
+        with patch.object(worker, "fetch", side_effect=[missing, io.BytesIO(json.dumps(SAMPLE).encode())]) as request:
+            self.assertEqual(worker.latest()["build"], NEW[0])
+            self.assertEqual(request.call_args.args[0], worker.API)
+
+    def test_malformed_manifest_stops(self):
+        with patch.object(worker, "fetch", return_value=io.BytesIO(b"invalid")) as request:
+            with self.assertRaises(ValueError):
+                worker.latest()
+            request.assert_called_once_with(worker.FEED)
+
     def test_release(self):
         result = worker.parse_release(SAMPLE)
         self.assertEqual((result["build"], result["version"]), NEW)

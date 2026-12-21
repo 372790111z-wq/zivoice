@@ -14,8 +14,10 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+import urllib.error
 
 REPO = "372790111z-wq/zivoice"
+FEED = "https://github.com/" + REPO + "/releases/latest/download/ZiVoice-update.json"
 API = "https://api.github.com/repos/" + REPO + "/releases/latest"
 REQUIREMENT = ('identifier "com.zivoice.desktop" and certificate leaf = '
                'H"6437c90076e00bd5144804de778aa39afcd8fd24"')
@@ -66,7 +68,15 @@ def fetch(url):
 
 
 def latest():
-    with fetch(API) as response:
+    # Stable Release attachment works without a token or the shared REST quota.
+    # Older releases may not have the attachment. Never retry malformed metadata.
+    try:
+        stream = fetch(FEED)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+        stream = fetch(API)
+    with stream as response:
         data = response.read(1024 * 1024 + 1)
         require(len(data) <= 1024 * 1024)
         return parse_release(json.loads(data))
