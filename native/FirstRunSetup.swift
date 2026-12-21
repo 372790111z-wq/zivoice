@@ -18,6 +18,7 @@ import CryptoKit
     var warmingRetryUsed = false
     private var child: Process?
     private var task: Task<Void, Never>?
+    var preparing: Bool { task != nil }
     private var ticket = UUID()
     let automaticallyRequired: Bool
     var onChange: (() -> Void)?

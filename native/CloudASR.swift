@@ -36,7 +36,7 @@ extension ModelServices {
 // flag. No user recordings/history are read and the credential is never printed.
 @MainActor func runPublicCloudASRProbe() async throws {
     guard ProcessInfo.processInfo.environment["ZIVOICE_PUBLIC_CLOUD_ASR_APPROVED"] == "1" else { throw ZiError("未取得本次公开音频云端测试授权，未读取密钥或发请求。") }
-    let root = URL(fileURLWithPath:"/Users/muyz/Projects/zivoice/build/turbo-evaluation-20261029")
+    let root = URL(fileURLWithPath:"\(FileManager.default.currentDirectoryPath)/build/turbo-evaluation-20261029")
     let manifest = try JSONSerialization.jsonObject(with:Data(contentsOf:root.appendingPathComponent("fixtures.json"))) as! [String:Any]
     let fixture = (manifest["fixtures"] as! [[String:Any]]).first { $0["name"] as? String == "greeting" }!
     let audio = URL(fileURLWithPath:fixture["wav"] as! String)

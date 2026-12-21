@@ -66,6 +66,7 @@ def prepare_python(work,wheels):
     return source/'python'
 
 def package(args):
+    import plistlib
     work=args.work.expanduser().resolve();work.mkdir(parents=True,exist_ok=True)
     tree=prepare_python(work,args.wheels.resolve())
     identity=build_mac.signing_identity(args.signing_identity)
@@ -81,6 +82,11 @@ def package(args):
     shutil.copy2(REPO/'install/python-standalone.lock.json',resources/'python-standalone.lock.json')
     for p in resources.rglob('*'):
         if p.is_symlink() and not p.resolve().is_relative_to(resources.resolve()):raise InstallError('Escaping bundled symlink: '+str(p))
+    for script in (resources/'Python/bin').iterdir():
+        if script.is_file() and not script.is_symlink():
+            content=script.read_bytes()
+            if content.startswith(b'#!/') and content.splitlines()[0].endswith(b'/python3.12'):
+                script.write_bytes(b'#!/usr/bin/env python3\n'+content.split(b'\n',1)[1])
     binaries=list(machos(resources/'Python'))
     normalizations=[]
     for p in binaries:
@@ -88,7 +94,7 @@ def package(args):
         if removed:normalizations.append({"path":str(p.relative_to(resources)),"beforeSHA256":before,"removedUnusedRPaths":removed})
         subprocess.run(['/usr/bin/codesign','--force','--sign',identity,'--timestamp=none',str(p)],check=True,stdout=subprocess.DEVNULL)
     files={}
-    paths=list((resources/'Python').rglob('*'))+[resources/n for n in ('bootstrap_worker.py','install_support.py','qwen_asr_worker.py','models.lock.json','asr-requirements.lock','python-standalone.lock.json')]
+    paths=list((resources/'Python').rglob('*'))+[resources/n for n in ('bootstrap_worker.py','update_worker.py','install_support.py','qwen_asr_worker.py','models.lock.json','asr-requirements.lock','python-standalone.lock.json')]
     for p in paths:
         if p.is_file() and not p.is_symlink():files[str(p.relative_to(resources))]={'bytes':p.stat().st_size,'sha256':digest(p)}
     manifest={'schema':1,'python':json.loads((REPO/'install/python-standalone.lock.json').read_text()),'files':files,'links':{str(p.relative_to(resources)):os.readlink(p) for p in (resources/'Python').rglob('*') if p.is_symlink()},'machoCount':len(binaries),'normalizations':normalizations,'requirementsSHA256':digest(REPO/'install/asr-requirements.lock'),'scope':'Self-use local signature, not Developer ID or notarized'}
@@ -99,8 +105,9 @@ def package(args):
     staging=work/'image';staging.mkdir()
     (staging/'Applications').symlink_to('/Applications',target_is_directory=True)
     shutil.copytree(app,staging/'ZiVoice.app',symlinks=True)
-    (staging/'开始使用.txt').write_text('ZiVoice 自用测试版（Apple Silicon / macOS 27）\n\n1. 将 ZiVoice 拖入 Applications，弹出磁盘镜像后从应用程序打开。\n2. 这是未公证的自用包。首次安全提示请按系统设置的“隐私与安全性 → 仍要打开”亲自确认。无需关闭系统安全功能。\n3. 应用自带运行环境，首次自动下载并校验约2.13GB模型。网络中断可重试，关闭窗口可后台继续。\n4. 按应用引导亲自允许麦克风、辅助功能、输入监控。\n5. 点击目标输入框，用 Fn 开始/结束录音；设置中可改快捷键。识别和完整整理在本机完成，无需API Key。\n\n现有配置不会自动覆盖。模型存放在 ~/Library/Application Support/ZiVoice/Models。安装与目标设备验收说明见源码 docs/INSTALL-MAC.md。\n',encoding='utf-8')
-    dmg=work/'ZiVoice-self-use-arm64-macOS27.dmg'
+    (staging/'开始使用.txt').write_text('ZiVoice 自用测试版（Apple Silicon / macOS 27）\n\n1. 将 ZiVoice 拖入 Applications，弹出磁盘镜像后从应用程序打开。\n2. 这是未公证的自用包。首次安全提示请按系统设置的“隐私与安全性 → 仍要打开”亲自确认。无需关闭系统安全功能。\n3. 应用自带运行环境，首次自动下载并校验约3.51GB模型。网络中断可重试，关闭窗口可后台继续。\n4. 按应用引导亲自允许麦克风、辅助功能、输入监控。\n5. 点击目标输入框，用 Fn 开始/结束录音；设置中可改快捷键。识别和完整整理在本机完成，无需API Key。\n\n现有配置不会自动覆盖。模型存放在 ~/Library/Application Support/ZiVoice/Models。安装与目标设备验收说明见源码 docs/INSTALL-MAC.md。\n',encoding='utf-8')
+    info=plistlib.loads((app/'Contents/Info.plist').read_bytes())
+    dmg=work/f"ZiVoice-{info['CFBundleShortVersionString']}-{info['CFBundleVersion']}-arm64.dmg"
     subprocess.run(['/usr/bin/hdiutil','create','-volname','ZiVoice 自用测试版','-srcfolder',str(staging),'-format','ULMO','-o',str(dmg)],check=True)
     report={'app':str(app),'appBytes':sum(p.stat().st_size for p in app.rglob('*') if p.is_file() and not p.is_symlink()),'dmg':str(dmg),'dmgBytes':dmg.stat().st_size,'dmgSHA256':digest(dmg),'runtimeFiles':len(files),'pythonMachO':len(binaries),'modelsBundled':False,'modelsDownloadBytes':sum(e['bytes'] for e in json.loads((REPO/'install/models.lock.json').read_text())['assets'])}
     (work/'package-report.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report,indent=2))

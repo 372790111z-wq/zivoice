@@ -49,6 +49,21 @@ import ServiceManagement
     var current: VoiceRecord?
     var target: FocusTarget?
     var activeTask: Task<Void, Never>?
+    let updates = ReleaseUpdates()
+    static func upgradeReady(input: Bool, music: Bool, daily: Bool) -> Bool {
+        input && music && daily
+    }
+    var switchInputReady: Bool {
+        let microphone = store.state.preferences.microphone
+        return visibleDevices.contains { $0.input && (microphone == "auto" || String($0.id) == microphone) }
+    }
+    var canSwitchVersion: Bool { safeToExitForUpdate && switchInputReady }
+    private var safeToExitForUpdate: Bool {
+        phase == "idle" && !askingForMic && !shortcutCapture.isActive &&
+        !TemporaryPasteboard.hasPendingRestores && !updates.restarting &&
+        firstRun?.preparing == false && ![compactResult?.window, resultCard?.window,
+            visibleTranslation?.window, failureRecovery?.window, deliveryRecovery?.window].contains { $0?.isVisible == true }
+    }
     var phase = "idle"
     var generation = 0
     var sessionPreferences: Preferences?
@@ -91,7 +106,13 @@ import ServiceManagement
         services.onASRStateChange = { [weak self] in self?.broadcast() }
         if ZiVoicePaths.isSelfUsePackage {
             firstRun = FirstRunSetup(owner:self); firstRun?.onChange = { [weak self] in self?.broadcast() }
-            if firstRun?.automaticallyRequired == true { if ZiVoicePaths.isPreviewBuild || background || store.state.needsAutomaticLocalSetup != true { firstRun?.startExistingOnly() } else { firstRun?.start() } }
+            if firstRun?.automaticallyRequired == true {
+                let needsB3 = store.state.preferences.localDictation == true && !LocalTextModel.available
+                if !ZiVoicePaths.isPreviewBuild && !background && (store.state.needsAutomaticLocalSetup == true || needsB3) {
+                    firstRun?.visible = true
+                    firstRun?.start()
+                } else { firstRun?.startExistingOnly() }
+            }
         } else {
             if store.state.preferences.localDictation == true { localText.warm() }
             services.warmASR(store.state.preferences.asr)
@@ -131,19 +152,26 @@ import ServiceManagement
         recorder.onFailure = { [weak self] message in self?.captureFailed(message) }
         loginItemState = loginItem.snapshot
         if !background { showWindow() }
+        updates.schedule()
         if ZiVoicePaths.quietUpgrade {
             // A single readiness receipt without transcript, keystrokes, device IDs or window titles.
             Task { @MainActor [weak self] in
                 for _ in 0..<90 {
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     guard let self else { return }
-                    if self.shortcuts.listenersReady && self.fnGateBlockage == nil && self.firstRun?.modelsReady == true {
-                        let p = self.store.state.preferences
-                        let ready = self.visibleDevices.contains { $0.input && (p.microphone == "auto" || String($0.id)==p.microphone) }
+                    if self.shortcuts.listenersReady && self.fnGateBlockage == nil &&
+                        (self.firstRun?.modelsReady == true || self.firstRun?.automaticallyRequired == false) {
+                        let ready = self.switchInputReady
+                        guard Self.upgradeReady(input:ready, music:ZiVoicePaths.protectsMusic,
+                                                daily:!ZiVoicePaths.isPreviewBuild) else { continue }
                         let code = "ZiVoiceReady input=\(ready) music=\(ZiVoicePaths.protectsMusic) daily=\(!ZiVoicePaths.isPreviewBuild)\n"
                         FileHandle.standardError.write(Data(code.utf8))
                         return
                     }
+                }
+                // Fail a background handoff without ever interrupting an active user.
+                if let self, self.safeToExitForUpdate, !self.window.isVisible, !NSApp.isActive {
+                    NSApp.terminate(nil)
                 }
             }
         }
@@ -169,13 +197,22 @@ import ServiceManagement
         for (title, action, key) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("复制", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] { editMenu.addItem(withTitle: title, action: Selector(action), keyEquivalent: key) }
         edit.submenu = editMenu; menu.addItem(edit); NSApp.mainMenu = menu
     }
+    static func makeMainWindow() -> NSWindow {
+        // Keep the native drag region above the web view and its editable controls.
+        let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1080,height:750),
+                              styleMask:[.titled,.closable,.miniaturizable,.resizable],
+                              backing:.buffered,defer:false)
+        window.isMovable = true
+        window.isMovableByWindowBackground = false
+        return window
+    }
     func buildWindow() {
         let config = WKWebViewConfiguration(); config.websiteDataStore = .nonPersistent()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "native")
         if ProcessInfo.processInfo.environment["ZIVOICE_DEV"] == "1" { config.preferences.setValue(true, forKey: "developerExtrasEnabled") }
         web = WKWebView(frame: .zero, configuration: config); web.navigationDelegate = self
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 750), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.title = ZiVoicePaths.isPreviewBuild ? "ZiVoice 音乐保护试用版" : "ZiVoice"; window.titleVisibility = .hidden; window.titlebarAppearsTransparent = true
+        window = Self.makeMainWindow()
+        window.title = ZiVoicePaths.isPreviewBuild ? "ZiVoice 音乐保护试用版" : "ZiVoice"; window.titleVisibility = .visible
         window.delegate = self
         window.minSize = NSSize(width: 760, height: 580); window.contentView = web; window.center(); window.isReleasedWhenClosed = false
         guard let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") else { lastMessage = "界面资源缺失，请重新构建。"; return }
@@ -201,7 +238,7 @@ import ServiceManagement
         item("取消当前任务", #selector(cancelPressed(_:))); item("设置…", #selector(openSettings), ",")
         let mic = NSMenuItem(title: "选择麦克风", action: nil, keyEquivalent: ""), sub = NSMenu()
         microphoneMenu = sub; sub.delegate = self; populateMicrophoneMenu(sub, devices: visibleDevices)
-        mic.submenu = sub; menu.addItem(mic); menu.addItem(.separator()); let version = NSMenuItem(title: "ZiVoice \(appVersion)", action: nil, keyEquivalent: ""); version.isEnabled = false; menu.addItem(version); item("检查更新…", #selector(checkUpdates)); item("退出 ZiVoice", #selector(quit), "q"); menu.delegate = self; statusItem.menu = menu
+        mic.submenu = sub; menu.addItem(mic); menu.addItem(.separator()); let version = NSMenuItem(title: "ZiVoice \(appVersion)", action: nil, keyEquivalent: ""); version.isEnabled = false; menu.addItem(version); updates.attach(self,menu); item("退出 ZiVoice", #selector(quit), "q"); menu.delegate = self; statusItem.menu = menu
     }
     func populateMicrophoneMenu(_ sub: NSMenu, devices: [AudioDevice]) {
         sub.removeAllItems()
@@ -214,7 +251,7 @@ import ServiceManagement
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
         if menu === microphoneMenu { populateMicrophoneMenu(menu, devices: visibleDevices) }
-        if menu === statusItem?.menu { rebuildReadinessMenuItems(menu) }
+        if menu === statusItem?.menu { rebuildReadinessMenuItems(menu); updates.refresh() }
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(copyLatestTranscription) { return phase == "idle" && latestTranscription != nil }
@@ -255,7 +292,7 @@ import ServiceManagement
     }
     @objc func openSettings() { showWindow(); emit(["type": "settings", "tab": "设置"]) }
     @objc func about() { showWindow(); emit(["type": "settings", "tab": "关于"]) }
-    @objc func checkUpdates() { lastMessage = "尚未配置更新源。当前版本为本地开发构建 \(appVersion)。"; showWindow(); broadcast() }
+    @objc func checkUpdates() { updates.check(manual:true) }
     @objc func quit() { NSApp.terminate(nil) }
     @objc func dictationPressed() { Task { await toggle(mode: "dictation", source:"menu") } }
     @objc func translationPressed() { Task { await toggle(mode: "translation", source:"menu") } }
@@ -487,7 +524,7 @@ import ServiceManagement
         asrDiagnosticArmed = false; asrDiagnosticRecordID = recordID
     }
     func toggle(mode: String, source: String = "unspecified") async {
-        guard !ZiVoicePaths.isPreviewBuild || mode=="dictation" else { return }
+        guard !updates.restarting, !ZiVoicePaths.isPreviewBuild || mode=="dictation" else { return }
         if phase == "recording" { await stopRun(source:source); return }
         guard phase == "idle" else { return }
         audioStatus="尚未处理录音"
@@ -868,6 +905,7 @@ import ServiceManagement
         panel.present(detail:detail,action:action)
     }
     func retryRecord(id: String) throws {
+        guard !updates.restarting else { throw ZiError("正在切换版本") }
         guard var record = store.state.records.first(where: { $0.id == id && !$0.deleted }) else { throw ZiError("记录不存在或已删除。") }
         if record.status == "completed" || (phase != "idle" && current?.id == id) { return }
         guard phase == "idle" else { throw ZiError("请等当前任务结束后再重试。") }

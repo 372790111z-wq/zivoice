@@ -6,7 +6,7 @@ import CryptoKit
 @MainActor func runWhisperTurboBenchmark() async throws {
     let qwen = CommandLine.arguments.contains("--qwen-asr")
     let directory = CommandLine.arguments.contains("--time-fixtures") ? "time-asr-20261029" : qwen ? "qwen3-asr-20261029" : CommandLine.arguments.contains("--numeric-fixtures") ? "local-numeric-20261029" : CommandLine.arguments.contains("--vad-fixtures") ? "vad-turbo-20261029" : "turbo-evaluation-20261029"
-    let root = URL(fileURLWithPath:"/Users/muyz/Projects/zivoice/build/" + directory)
+    let root = URL(fileURLWithPath:"\(FileManager.default.currentDirectoryPath)/build/" + directory)
     let manifest = try JSONSerialization.jsonObject(with:Data(contentsOf:root.appendingPathComponent("fixtures.json"))) as! [String:Any]
     let fixtures = manifest["fixtures"] as! [[String:Any]]
     let model = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("ZiVoice/Models/ggml-large-v3-turbo.bin")

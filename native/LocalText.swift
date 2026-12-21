@@ -14,7 +14,7 @@ enum LocalTextModel {
         // their pinned server and do not use a global Homebrew version.
         return URL(fileURLWithPath: "/opt/homebrew/bin/llama-server")
     }
-    static var file: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/Qwen3-4B-Instruct-2507-Q4_K_M.gguf") }
+    static var file: URL { ZiVoicePaths.models.appendingPathComponent("Qwen3-4B-Instruct-2507-Q4_K_M.gguf") }
     static var available: Bool {
         FileManager.default.isExecutableFile(atPath: runtime.path) && ((try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.uint64Value == bytes)
     }

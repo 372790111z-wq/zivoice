@@ -21,7 +21,7 @@ import Foundation
     }
     var audio: [[String: Any]] = []
     if #available(macOS 27.0, *) {
-        let root = URL(fileURLWithPath: "/Users/muyz/Projects/zivoice/build/amount-latency-20261028")
+        let root = URL(fileURLWithPath: "\(FileManager.default.currentDirectoryPath)/build/amount-latency-20261028")
         for i in 1...3 {
             let asr = try await runtime.services.recognizeApple(url: root.appendingPathComponent("amount-\(i).wav"), locale: "zh-CN", terms: [])
             let output = try await runtime.services.process(text: asr.text, selected: "", mode: "dictation", language: "简体中文", config: connection.config, key: connection.key, terms: [])

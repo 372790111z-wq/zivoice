@@ -56,7 +56,7 @@ def running_app(output):
 def sources(repo):
     files = list((repo / "native").glob("*.swift"))
     files += [repo / p for p in ("native/WhisperWorker.cpp", "native/CMakeLists.txt", "native/Info.plist",
-                               "native/qwen_asr_worker.py", "native/bootstrap_worker.py", "scripts/install_support.py", "install/native.lock.json", "install/models.lock.json",
+                               "native/qwen_asr_worker.py", "native/bootstrap_worker.py", "native/update_worker.py", "scripts/install_support.py", "install/native.lock.json", "install/models.lock.json",
                                "install/asr-requirements.lock", "install/build-tools.lock", "install/python-standalone.lock.json", "scripts/package_self_use.py",
                                "web/index.html", "web/app.js", "web/app.css", "web/product.css", "web/setup.js", "web/setup.css",
                                "native/Resources/ZiVoice.svg", "scripts/render_brand.swift")]
@@ -127,7 +127,8 @@ def build(args):
         for name in ("models.lock.json", "asr-requirements.lock", "native.lock.json", "build-tools.lock"):
             shutil.copy2(REPO / "install" / name, resources / name)
         shutil.copy2(REPO / "native/qwen_asr_worker.py", resources / "qwen_asr_worker.py")
-        shutil.copy2(REPO / "native/bootstrap_worker.py", resources / "bootstrap_worker.py")
+        for name in ("bootstrap_worker.py","update_worker.py"):
+            shutil.copy2(REPO / "native" / name, resources / name)
         shutil.copy2(REPO / "scripts/install_support.py", resources / "install_support.py")
         shutil.copy2(REPO / "native/Resources/ZiVoice.svg", resources / "web/ZiVoice.svg")
         for name in ("index.html", "app.js", "app.css", "product.css", "setup.js", "setup.css"):

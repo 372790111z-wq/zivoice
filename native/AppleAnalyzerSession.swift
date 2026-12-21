@@ -83,7 +83,7 @@ final class AnalyzerAudioFeed {
 
 @available(macOS 27.0, *)
 @MainActor func runInstalledAnalyzerFileProbe() async throws {
-    let path = "/Users/muyz/Projects/zivoice/build/e2e-20261027/spoken-test.aiff"
+    let path = "\(FileManager.default.currentDirectoryPath)/build/e2e-20261027/spoken-test.aiff"
     guard let session = try await AppleAnalyzerSession.beginIfInstalled(locale: "zh-CN", terms: []) else { throw ZiError("中文模型尚未安装；不会下载。") }
     let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
     guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 2048) else { throw ZiError("公开文件缓冲不可用。") }
@@ -215,7 +215,7 @@ enum AnalyzerSelection: Equatable { case automatic, speechOnly, dictationDefault
     let services = ModelServices()
     var rows: [[String: Any]] = []
     for index in 1...3 {
-        let path = "/Users/muyz/Projects/zivoice/build/amount-latency-20261028/amount-\(index).wav"
+        let path = "\(FileManager.default.currentDirectoryPath)/build/amount-latency-20261028/amount-\(index).wav"
         let output = try await services.recognizeApple(url: URL(fileURLWithPath: path), locale: "zh-CN", terms: [])
         rows.append(["fixture": index, "sourceText": output.sourceText ?? output.text, "text": output.text, "normalizationApplied": output.sourceText != nil, "run": jsonObject(output.run)])
     }

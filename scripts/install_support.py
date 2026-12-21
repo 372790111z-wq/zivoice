@@ -95,7 +95,7 @@ def model_manifest(repo):
         raise InstallError("Model lock disagrees with the ASR worker contract")
     text = (Path(repo) / "native/LocalText.swift").read_text()
     vad = (Path(repo) / "native/Whisper.swift").read_text()
-    for path, source in [("qwen2.5-1.5b-instruct-q4_k_m.gguf", text),
+    for path, source in [("Qwen3-4B-Instruct-2507-Q4_K_M.gguf", text),
                          ("ggml-silero-v6.2.0.bin", vad)]:
         e = next(x for x in value["assets"] if x["path"] == path)
         if e["sha256"] not in source or str(e["bytes"]) not in source.replace("_", ""):

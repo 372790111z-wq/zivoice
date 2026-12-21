@@ -147,8 +147,8 @@ import CryptoKit
 
 @MainActor func runASRDiagnosticFileProbe() async throws {
     let whisperPrimary = CommandLine.arguments.contains("--whisper-primary"), qwenPrimary = CommandLine.arguments.contains("--qwen-primary")
-    let root = URL(fileURLWithPath:"/Users/muyz/Projects/zivoice/build/" + (qwenPrimary ? "time-asr-20261029" : whisperPrimary ? "live-numeric-focus-20261029" : "same-audio-candidate-20261028"))
-    let audio = URL(fileURLWithPath:qwenPrimary ? "/Users/muyz/Projects/zivoice/build/time-asr-20261029/fixtures/tingting-id-time-170.wav" : "/Users/muyz/Projects/zivoice/build/amount-latency-20261028/amount-1.wav")
+    let root = URL(fileURLWithPath:"\(FileManager.default.currentDirectoryPath)/build/" + (qwenPrimary ? "time-asr-20261029" : whisperPrimary ? "live-numeric-focus-20261029" : "same-audio-candidate-20261028"))
+    let audio = URL(fileURLWithPath:qwenPrimary ? "\(FileManager.default.currentDirectoryPath)/build/time-asr-20261029/fixtures/tingting-id-time-170.wav" : "\(FileManager.default.currentDirectoryPath)/build/amount-latency-20261028/amount-1.wav")
     let services = ModelServices(); defer { services.cancel(); withExtendedLifetime(services) {} }
     let primary: RecognitionOutput
     if qwenPrimary { primary = try await services.transcribeQwenASR(url:audio,config:QwenASRModel.config,locale:"zh-CN") }
@@ -163,7 +163,7 @@ import CryptoKit
 }
 
 @MainActor func runNoSpeechFileProbe() async throws {
-    let root = URL(fileURLWithPath:"/Users/muyz/Projects/zivoice/build/same-audio-candidate-20261028")
+    let root = URL(fileURLWithPath:"\(FileManager.default.currentDirectoryPath)/build/same-audio-candidate-20261028")
     let audio = root.appendingPathComponent("public-silence.wav")
     let format = AVAudioFormat(standardFormatWithSampleRate:16000,channels:1)!
     let buffer = AVAudioPCMBuffer(pcmFormat:format,frameCapacity:16000)!

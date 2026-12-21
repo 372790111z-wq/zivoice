@@ -6,7 +6,7 @@
   document.body.append(root);
   const q=s=>root.querySelector(s),safe=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const size=x=>(Number(x)/1e9).toFixed(2)+' GB';
-  const resources=`<div class="setup-models" data-annotation-id="zv-setup-models"><div><b>Qwen3-ASR · 本机识别</b><small>中文、数字、金额与时间</small></div><div><b>Qwen2.5 · 完整整理</b><small>保留原意、数字与否定</small></div><div><b>语音活动检测</b><small>空录不输出文字</small></div></div>`;
+  const resources=`<div class="setup-models" data-annotation-id="zv-setup-models"><div><b>Qwen3-ASR · 本机识别</b><small>中文、数字、金额与时间</small></div><div><b>Qwen3 4B · B3 整理</b><small>保留原意、数字与否定</small></div><div><b>语音活动检测</b><small>空录不输出文字</small></div></div>`;
   const button=(action,text,primary=false)=>`<button data-setup-action="${action}" class="${primary?'setup-primary':''}">${text}</button>`;
   function render(s){
     current=s;if(!s)return;
