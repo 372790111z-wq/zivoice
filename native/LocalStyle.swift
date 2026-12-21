@@ -389,8 +389,41 @@ enum LocalStyleEngine {
         return true
     }
 
+    static func canObserve(level: String?, modelStatus: String?, refinement: String?, corrected: Bool) -> Bool {
+        guard modelStatus == "success", !corrected, level == "natural" || level == "written" else { return false }
+        return refinement == "model_direct" || refinement == "success"
+    }
+
+    // Only fixed, relevant directions may reach B3. Never put an editor
+    // snapshot, an example edit, or a bundle identifier in the prompt.
+    static func hints(for text: String, profile: LocalStyleProfile, scenario: StyleScenario) -> [StyleDirection] {
+        guard isSafeCandidate(text) else { return [] }
+        return StyleDimension.allCases.compactMap { dimension in
+            guard let direction = profile.activeDirection(scenario: scenario, dimension: dimension) else { return nil }
+            switch dimension {
+            case .requestTone:
+                guard !text.contains("？"), !text.contains("吗"), !text.contains("呢"),
+                      text.range(of: interrogativePattern, options: .regularExpression) == nil,
+                      text.hasPrefix("请"), applyRequestTone(text, direction: direction) != text else { return nil }
+            case .sentenceLineBreak:
+                guard splitAdjacentSentences(text) != nil else { return nil }
+            case .trailingPeriod:
+                let core = text.hasSuffix("。") ? String(text.dropLast()) : text
+                guard isDeclarativeCore(core) else { return nil }
+            }
+            return direction
+        }
+    }
+
+    // Compare a Markdown hard break like a newline only in style detection.
+    // Keep the actual model output and the verified field boundaries intact.
+    static func observationText(_ text: String) -> String {
+        text.replacingOccurrences(of: "。  \n", with: "。\n")
+    }
+
     /// Extracts at most one uniquely attributable style signal from a stable edit.
     static func observe(before: String, after: String, rawText: String? = nil) -> StyleSignal? {
+        let before = observationText(before), after = observationText(after)
         guard before != after else { return nil }
         if let rawText, hasProtectedContent(rawText) { return nil }
         guard isSafeCandidate(before), isSafeCandidate(after) else { return nil }

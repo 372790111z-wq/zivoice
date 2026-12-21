@@ -276,9 +276,11 @@ extension FocusTarget: DictionaryFieldReader {}
 
     /// Verifies that `inserted` actually appeared relative to `priorValue`
     /// before observing stable in-place edits within ~15 seconds.
-    func startBackgroundVerified(target: any DictionaryFieldReader, inserted: String, priorValue: String, receive: @escaping (String, String, @escaping @MainActor () -> Bool) -> Void) {
+    func startBackgroundVerified(target: any DictionaryFieldReader, inserted: String, priorValue: String, status: @escaping (String) -> Void = { _ in }, receive: @escaping (String, String, @escaping @MainActor () -> Bool) -> Void) {
         stop()
         task = Task { @MainActor in
+            var reason = "未能确认文字已进入原输入框"
+            defer { if !Task.isCancelled && !reason.isEmpty { status(reason) } }
             var baseline: DictionaryObservation?
             for _ in 0..<10 {
                 do { try await pause(50_000_000) } catch { return }
@@ -289,13 +291,17 @@ extension FocusTarget: DictionaryFieldReader {}
                 }
             }
             guard let baseline, !Task.isCancelled else { return }
+            reason = "未检测到稳定的修改"
             var last = inserted
             var stable = 0
             for _ in 0..<30 {
                 do { try await pause(500_000_000) } catch { return }
                 guard !Task.isCancelled, let value = target.dictionaryFieldValue(),
                       let edited = baseline.text(in: value),
-                      !edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                      !edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    reason = "焦点、输入范围或上下文已改变"
+                    return
+                }
                 if edited == last {
                     stable += 1
                 } else {
@@ -303,6 +309,7 @@ extension FocusTarget: DictionaryFieldReader {}
                     last = edited
                 }
                 if edited != inserted, stable >= 3 {
+                    reason = ""
                     receive(inserted, edited, { baseline.text(in: target.dictionaryFieldValue() ?? "") == edited })
                     return
                 }

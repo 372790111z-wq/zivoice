@@ -42,6 +42,8 @@ import ServiceManagement
     let dictionaryObserver=DictionaryEditObserver()
     let dictionaryLearner=DictionaryLearningCoordinator()
     let styleObserver=DictionaryEditObserver()
+    // Transient feedback only. Never log or persist editor contents.
+    private var styleFeedback = ""
     var dictionaryNoticeTask:Task<Void,Never>?
     var appleSession: (any AppleRecognitionSession)?
     var current: VoiceRecord?
@@ -326,7 +328,7 @@ import ServiceManagement
         }
     }
     func snapshot() -> [String: Any] {
-        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() { emit(["type": "state", "state": snapshot()]) }
@@ -410,17 +412,28 @@ import ServiceManagement
     }
     func stopStyleLearning() {
         styleObserver.stop()
+        styleFeedback = ""
     }
     func receiveStyleEdit(scenario: StyleScenario, rawText: String, before: String, after: String, fieldIsCurrent: @escaping @MainActor () -> Bool) {
-        guard phase == "idle", store.state.preferences.styleLearningEnabled, fieldIsCurrent() else { return }
-        guard !LocalStyleEngine.hasProtectedContent(rawText) else { return }
-        guard let signal = LocalStyleEngine.observe(before: before, after: after, rawText: rawText) else { return }
+        guard phase == "idle", store.state.preferences.styleLearningEnabled else { return }
+        guard fieldIsCurrent() else { updateStyleFeedback("原输入框已改变"); return }
+        guard let signal = LocalStyleEngine.observe(before: before, after: after, rawText: rawText) else {
+            updateStyleFeedback("这次修改不属于单一的安全风格调整")
+            return
+        }
         do {
             try store.recordStyleObservation(scenario: scenario, dimension: signal.dimension, direction: signal.direction)
+            styleFeedback = "已记录一次" + signal.dimension.title + "调整"
             broadcast()
         } catch {
+            styleFeedback = "学习记录保存失败"
             report(error)
         }
+    }
+    private func updateStyleFeedback(_ reason: String) {
+        guard store.state.preferences.styleLearningEnabled else { return }
+        styleFeedback = reason
+        emit(["type":"styleFeedback", "message":reason])
     }
     func receiveDictionaryEdit(before:String,after:String,fieldIsCurrent:@escaping @MainActor () -> Bool) {
         dictionaryLearner.start(before:before,after:after,valid:{ [weak self] in
@@ -638,6 +651,7 @@ import ServiceManagement
             record.dictionaryCorrections=record.mode == "dictation" ? spelling.edits : []
             let modelTerms = record.mode == "dictation" && preferences.refinementLevel == "natural" ? activeTerms.map(\.text) : terms
             var final = processingText
+            var promptedScenario: StyleScenario?
             if let previous = record.refinement { record.refinementAttempts = (record.refinementAttempts ?? []) + [previous] }; record.processingNote = nil; record.refinement = nil; record.refinementLevel = record.mode == "dictation" ? preferences.refinementLevel : nil
             if record.mode == "translation" {
                 guard !processingText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { throw NoSpeechDetected() }
@@ -665,7 +679,16 @@ import ServiceManagement
                 let waiting = Date(); let connection = try await localText.ready()
                 record.localModelWaitMs = Int(Date().timeIntervalSince(waiting) * 1000); record.credentialWaitMs = 0
                 guard ticket == generation else { return }; try Task.checkCancellation()
-                let processed = try await localText.services.dailyDictation(processingText, language:preferences.translationTarget, config:connection.config, key:connection.key, terms:modelTerms, level:preferences.refinementLevel)
+                var hints: [StyleDirection] = []
+                if record.mode == "dictation", !recoveryPreview, !ZiVoicePaths.isPreviewBuild,
+                   preferences.styleLearningEnabled, store.state.preferences.styleLearningEnabled,
+                   ["natural", "written"].contains(preferences.refinementLevel ?? ""),
+                   LocalStyleEngine.isSafeCandidate(record.rawText),
+                   let scene = StyleScenario.resolve(bundleIdentifier: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) {
+                    hints = LocalStyleEngine.hints(for: processingText, profile: store.effectiveStyleProfile, scenario: scene)
+                    if !hints.isEmpty { promptedScenario = scene }
+                }
+                let processed = try await localText.services.dailyDictation(processingText, language:preferences.translationTarget, config:connection.config, key:connection.key, terms:modelTerms, level:preferences.refinementLevel, style:hints)
                 guard ticket == generation else { return }; final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
             } else if !["none", "off"].contains(preferences.text.provider) {
                 setPhase("processing_text")
@@ -688,28 +711,38 @@ import ServiceManagement
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
             var deliveredText = genericFinal
-            var styleScenario: StyleScenario? = nil
-            let smartRefinementActive = record.refinement?.status != "model_direct" && record.mode == "dictation" && !recoveryPreview &&
-                (preferences.refinementLevel == RefinementLevel.natural.rawValue || preferences.refinementLevel == RefinementLevel.written.rawValue) &&
-                record.textRun?.status == "success" &&
-                record.refinement?.status == "success" &&
-                (record.refinement?.corrections ?? []).isEmpty
+            var styleScenario: StyleScenario?
+            var preDispatchFieldValue: String?
             if !ZiVoicePaths.isPreviewBuild, !recoveryPreview, record.mode == "dictation" {
-                // Choose once after recognition/refinement and the final yield.
-                // A missing current field must never fall back to an old target.
-                // Existing delivery guards still reject subsequent focus changes.
+                // Always re-capture the destination. Never dispatch a personalized
+                // result into a different scenario or retry the model behind the user.
                 target = captureDeliveryTarget()
+                let resolved = StyleScenario.resolve(bundleIdentifier: target?.bundleIdentifier)
+                if let promptedScenario, promptedScenario != resolved { target = nil }
                 record.targetApplication = target?.application ?? "结果卡片"
                 record.targetMetadata = target?.metadata
-                if smartRefinementActive, store.state.preferences.styleLearningEnabled,
-                   let resolved = StyleScenario.resolve(bundleIdentifier: target?.bundleIdentifier) {
-                    styleScenario = resolved
-                    let styled = LocalStyleEngine.apply(text: genericFinal, profile: store.effectiveStyleProfile, scenario: resolved, rawText: record.rawText)
-                    deliveredText = styled.text
+                if store.state.preferences.styleLearningEnabled && preferences.styleLearningEnabled {
+                    styleFeedback = "当前整理模式不参与学习"
+                    if LocalStyleEngine.canObserve(level: preferences.refinementLevel, modelStatus: record.textRun?.status,
+                        refinement: record.refinement?.status, corrected: !(record.refinement?.corrections ?? []).isEmpty) {
+                        // Keep the existing legacy path isolated. B3 is always delivered verbatim.
+                        if record.refinement?.status == "success", let resolved {
+                            deliveredText = LocalStyleEngine.apply(text: genericFinal, profile: store.effectiveStyleProfile,
+                                scenario: resolved, rawText: record.rawText).text
+                        }
+                        if target == nil { styleFeedback = "没有可用的当前输入框" }
+                        else if resolved == nil { styleFeedback = "暂不支持此应用场景" }
+                        else if !LocalStyleEngine.isSafeCandidate(record.rawText) || !LocalStyleEngine.isSafeCandidate(LocalStyleEngine.observationText(deliveredText)) {
+                            styleFeedback = "仅学习简短中文，含数字、否定、引用等内容时跳过"
+                        } else {
+                            styleScenario = resolved
+                            preDispatchFieldValue = target?.dictionaryFieldValue()
+                            styleFeedback = preDispatchFieldValue == nil ? "无法读取原输入框" : "等待核对输入和修改"
+                        }
+                    }
                 }
                 current = record
             }
-            let preDispatchFieldValue: String? = (!recoveryPreview && record.mode == "dictation" && styleScenario != nil) ? target?.dictionaryFieldValue() : nil
             let deliveryStarted = Date()
             let outcome: TextDeliveryResult
             if record.translation?.manual == true, !recoveryPreview {
@@ -729,6 +762,9 @@ import ServiceManagement
                 record.finalText = genericFinal
             }
             let delivered = outcome.status == "inserted"
+            if record.mode == "dictation", store.state.preferences.styleLearningEnabled, outcome.status != "dispatched", !recoveryPreview {
+                styleFeedback = "未发送到输入框，本次不学习"
+            }
             record.deliveryRun = outcome
             record.deliveryMs = Int(Date().timeIntervalSince(deliveryStarted) * 1000)
             record.delivery = outcome.status; record.status = "completed"; record.error = ""
@@ -751,7 +787,8 @@ import ServiceManagement
                store.state.preferences.styleLearningEnabled,
                let scenario = styleScenario, let target, let priorValue = preDispatchFieldValue {
                 let observedRawText = record.rawText
-                styleObserver.startBackgroundVerified(target: target, inserted: final, priorValue: priorValue) { [weak self] before, after, valid in
+                styleObserver.startBackgroundVerified(target: target, inserted: final, priorValue: priorValue,
+                    status: { [weak self] reason in self?.updateStyleFeedback(reason) }) { [weak self] before, after, valid in
                     self?.receiveStyleEdit(scenario: scenario, rawText: observedRawText, before: before, after: after, fieldIsCurrent: valid)
                 }
             }

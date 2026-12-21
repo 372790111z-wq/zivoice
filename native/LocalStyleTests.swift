@@ -17,6 +17,23 @@ import WebKit
         guard ok else { throw ZiError("个性化验收失败 " + name) }
         passed.append("style-" + name)
     }
+    for (level, status, model, changed, expected) in [
+        ("natural","model_direct","success",false,true), ("written","model_direct","success",false,true),
+        ("natural","success","success",false,true), ("light","model_direct","success",false,false),
+        ("natural","failed","success",false,false), ("natural","model_direct","failed",false,false),
+        ("natural","success","success",true,false)
+    ] {
+        try check(LocalStyleEngine.canObserve(level:level,modelStatus:model,refinement:status,corrected:changed) == expected, "route-"+level+status+model+String(changed))
+    }
+    var early = LocalStyleProfile()
+    for _ in 0..<2 { early.record(scenario:.chat,dimension:.trailingPeriod,direction:.omitPeriod) }
+    try check(LocalStyleEngine.hints(for:"文档已更新。",profile:early,scenario:.chat).isEmpty,"fresh-profile-no-early-hint")
+    try check(ModelServices.b3Input("内容", style:[]) == "<transcript>\n内容\n</transcript>","no-default-hint")
+    let wrapped = "消息已发出。  \n大家可以查看。"
+    try check(LocalStyleEngine.observe(before:wrapped,after:"消息已发出。大家可以查看。")?.direction == .singleLine,"hard-break")
+    try check(LocalStyleEngine.observe(before:wrapped,after:"消息已发出。\n大家可以查看。") == nil &&
+              LocalStyleEngine.observe(before:wrapped,after:"消息已撤回。大家可以查看。") == nil &&
+              LocalStyleEngine.observe(before:wrapped,after:"消息已发出。大家可以查看。",rawText:"不要发送") == nil,"hard-break-no-spurious-edit")
     let pairs: [(String,String,StyleDimension,StyleDirection,StyleDirection)] = [
         ("请帮我整理会议纪要。","请整理会议纪要。",.requestTone,.concise,.polite),
         ("文档已经整理好了。","文档已经整理好了",.trailingPeriod,.omitPeriod,.keepPeriod),
@@ -28,12 +45,18 @@ import WebKit
             let name = dir.rawValue
             try check(LocalStyleEngine.observe(before:from,after:to) == StyleSignal(dimension:dim,direction:dir), "unique-"+name)
             for _ in 0..<2 { profile.record(scenario:.chat,dimension:dim,direction:dir) }
+            try check(!LocalStyleEngine.hints(for:from,profile:profile,scenario:.chat).contains(dir),"no-early-hint-"+name)
             try check(LocalStyleEngine.apply(text:from,profile:profile,scenario:.chat).text == from,"threshold-"+name)
             profile.record(scenario:.chat,dimension:dim,direction:dir)
             try check(LocalStyleEngine.apply(text:from,profile:profile,scenario:.chat).text == to &&
                 !LocalStyleEngine.apply(text:to,profile:profile,scenario:.chat).changed &&
                 !LocalStyleEngine.apply(text:from,profile:profile,scenario:.mail).changed,"apply-and-isolate-"+name)
+            let hints = LocalStyleEngine.hints(for:from,profile:profile,scenario:.chat)
+            try check(hints == [dir] && LocalStyleEngine.hints(for:from,profile:profile,scenario:.mail).isEmpty &&
+                      ModelServices.b3Input("固定样本",style:hints).contains("示例输出") && !ModelServices.b3Input("固定样本",style:hints).contains(from),
+                      "fixed-hints-"+name)
             let protected = ["请帮我检查代码。","请帮我确认五百元。","请检查下周安排。","请整理资料，若有问题再联系。","请帮我检查 https://example.invalid","请帮我逐字抄写。","请帮我整理，别改原文。","请帮我看看，不对，重说。","第一，整理。第二，检查。","请帮我整理“致辞”。"]
+            try check(protected.allSatisfy { LocalStyleEngine.hints(for:$0,profile:profile,scenario:.chat).isEmpty }, "no-protected-hints-"+name)
             try check(protected.allSatisfy { raw in
                 !LocalStyleEngine.apply(text:from,profile:profile,scenario:.chat,rawText:raw).changed &&
                 LocalStyleEngine.observe(before:from,after:to,rawText:raw) == nil
@@ -110,6 +133,20 @@ import WebKit
               let png = bitmap.representation(using:.png, properties:[:]) else { throw ZiError("个性化截图失败") }
         try png.write(to:URL(fileURLWithPath:folder).appendingPathComponent("style-\(name).png"))
     }
+    try check(try await js("""
+    (()=>{
+      const now = new Date();
+      const row = (delivery, status='completed') => ({delivery,status,createdAt:now.toISOString()});
+      const rows=['inserted','displayed','dispatched','unconfirmed','card','new-state'].map(s=>row(s));
+      rows.push({...row('inserted'),deliveryRun:{status:'inserted'}},row('card','failed'),
+        {...row('card'),deleted:true},{...row('card'),createdAt:'invalid'});
+      const s=homeInsights(rows,now);
+      return s.sessions===7 && Object.values(s.delivery).every(n=>n===1) &&
+        deliverySummary(s).includes('已发送粘贴 1 次') && deliverySummary(s).includes('旧版输入标记 1 次') &&
+        deliveryBucket({...row('inserted'),deliveryRun:{status:'displayed'}})==='unknown' &&
+        deliveryDescription({...row('inserted'),deliveryRun:{status:'displayed'}})==='状态未知'
+    })()
+    """),"home-delivery-buckets")
     let home = "[data-annotation-id=zv-style-home]"
     let report = "[data-annotation-id=zv-style-report]"
     let learning = "[data-annotation-id=zv-style-learning]"

@@ -19,13 +19,44 @@ extension ModelServices {
     """
     // Use only on the built-in dictation runtime. Other modes and legacy
     // diagnostics retain their existing transport and policy.
-    func dailyDictation(_ text: String, language: String, config: ServiceConfig, key: String?, terms: [String], level: String?) async throws -> RecognitionOutput {
+    func dailyDictation(_ text: String, language: String, config: ServiceConfig, key: String?, terms: [String], level: String?, style: [StyleDirection] = []) async throws -> RecognitionOutput {
         if level == "natural" || level == "written" {
-            return try await b3Dictation(text, config:config, key:key)
+            return try await b3Dictation(text, config:config, key:key, style:style)
         }
         return try await process(text:text,selected:"",mode:"dictation",language:language,config:config,key:key,terms:terms,refinementLevel:level)
     }
-    private func b3Dictation(_ text: String, config: ServiceConfig, key: String?) async throws -> RecognitionOutput {
+    // Fixed examples live outside the dictated data. The user's edits never
+    // leave the observer. With no hints the request is byte-for-byte unchanged.
+    static func b3Input(_ text: String, style: [StyleDirection]) -> String {
+        let transcript = "<transcript>\n\(text)\n</transcript>"
+        guard !style.isEmpty, LocalStyleEngine.isSafeCandidate(text) else { return transcript }
+        let end = style.contains(.omitPeriod) ? "" : "。"
+        let examples = style.map { direction -> String in
+            let pair: (String, String)
+            switch direction {
+            case .concise: pair = ("请帮我准备资料。", "请准备资料" + end)
+            case .polite: pair = ("请准备资料。", "请帮我准备资料" + end)
+            case .omitPeriod: pair = ("消息已发出。", "消息已发出")
+            case .keepPeriod: pair = ("消息已发出", "消息已发出。")
+            case .breakLine: pair = ("消息已发出。请查收。", "消息已发出。\n请查收" + end)
+            case .singleLine: pair = ("消息已发出。\n请查收。", "消息已发出。请查收" + end)
+            }
+            return "示例输入：" + pair.0 + "\n示例输出：" + pair.1
+        }
+        let rules = style.map { direction -> String in
+            switch direction {
+            case .concise: return "以「请帮我」开头的请求写为「请」开头"
+            case .polite: return "以「请」开头的请求写为「请帮我」开头"
+            case .omitPeriod: return "去掉最后一个句号。句子之间的句号保留"
+            case .keepPeriod: return "末尾陈述句加句号"
+            case .breakLine: return "完整句之间换行"
+            case .singleLine: return "相邻句排在同一行"
+            }
+        }
+        return transcript + "\n按照用户格式输出。" + rules.joined(separator: "，") +
+            "。\n" + examples.joined(separator: "\n")
+    }
+    private func b3Dictation(_ text: String, config: ServiceConfig, key: String?, style: [StyleDirection]) async throws -> RecognitionOutput {
         let start = ProcessInfo.processInfo.systemUptime
         try LocalTextModel.validateText(text)
         guard !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { throw NoSpeechDetected() }
@@ -34,7 +65,7 @@ extension ModelServices {
             throw ZiError("B3 仅支持内置本地服务。")
         }
         let messages = [["role":"system","content":Self.b3Instructions],
-                        ["role":"user","content":"<transcript>\n\(text)\n</transcript>"]]
+                        ["role":"user","content":Self.b3Input(text, style:style)]]
         let request = try chatRequest(config:config,key:key,messages:messages,maxTokens:4096,lightweight:true)
         let object = try await send(request)
         try Task.checkCancellation()
