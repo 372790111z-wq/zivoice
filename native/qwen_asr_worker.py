@@ -1,5 +1,6 @@
 """ZiVoice-owned local ASR child. Anonymous pipes only; no microphone/network."""
 from pathlib import Path
+import select
 import os,sys,struct,json,time,threading,subprocess,hashlib,contextlib,importlib.metadata,re,unicodedata
 PROTOCOL='qwen3-asr-mlx-0.6.3-v4'
 MODEL_HASHES = {'chat_template.json': '75a8cfca24f00de72d796fbfed6858fc9614ef3dabd8696684cc3bc03a9c58ff', 'config.json': '5d104a945fed08728ab010f12bf3ce5ab4d0794bba276d81bff5bd83ae9d2be0', 'generation_config.json': '1da527824d81e07118facff437e03f2e24a23311e3bdeb2368973fe77e5f275c', 'merges.txt': '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5', 'model.safetensors': 'b5bfe4abc1b4c6e58b633096682ec2b6297298add1527119936107d211adf0e8', 'model.safetensors.index.json': 'caa32ece76c395ba241533eb4aceb0efbc72488ef3d8d2fd3c677ce068dad57d', 'preprocessor_config.json': '45e120a4eda2c20c5d7f2ea9354e63536bf35e27aa573fb7cdf78017b378770d', 'tokenizer_config.json': '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c', 'vocab.json': 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910'}
@@ -18,7 +19,7 @@ def frame(value):
 def exact(file,count):
     data=bytearray()
     while len(data)<count:
-        chunk=file.read(count-len(data))
+        chunk=file.read(min(count-len(data), 65536))
         if not chunk:raise EOFError()
         data.extend(chunk)
     return bytes(data)
@@ -244,6 +245,44 @@ def recognize_pcm(model,pcm,language,numeric_context,hotwords,np,voice_check=Non
                      glossaryRecovery=recovered,recognitionProfile=profile)
     return reply
 
+IDLE_CACHE_SECONDS = 60.0
+
+def idle_header(stream, clear_cache, wait=select.select):
+    # One wait per response on the inference thread. The next frame wins
+    # over cleanup. Read the pipe unbuffered so no prefetched header is hidden.
+    try:
+        ready, _, _ = wait([stream], [], [], IDLE_CACHE_SECONDS)
+        if not ready:
+            clear_cache()
+    except Exception:
+        # Optional maintenance must never turn into a failed transcription.
+        pass
+    return exact(stream,8)
+
+def process_frame(stream, count, options, model, gate, np, loaded):
+    # Keep PCM and per-utterance hints scoped to one request, even on silence.
+    language=options&3; numeric_context=bool(options&4)
+    hotwords=read_hotwords(stream,options)
+    if numeric_context:hotwords=list(dict.fromkeys(hotwords+['金额','实付','退款','转账','元','角','分','加','减','乘','除']))
+    gate_header=struct.pack('!II',count,language)
+    data=exact(stream,count*4);pcm=np.frombuffer(data,dtype='<f4')
+    if not np.isfinite(pcm).all() or np.max(np.abs(pcm))>1.01:return {'status':'error','code':'invalid_pcm'}
+    started=time.monotonic();gate.stdin.write(gate_header);gate.stdin.write(data);gate.stdin.flush();decision=read_frame(gate.stdout)
+    if decision.get('status')=='no_speech':return {'status':'no_speech'}
+    if decision.get('status')!='speech':return {'status':'error','code':'vad_runtime'}
+    def has_voice(section):
+        gate.stdin.write(struct.pack('!II',len(section),language))
+        gate.stdin.write(section.tobytes())
+        gate.stdin.flush()
+        verdict=read_frame(gate.stdout).get('status')
+        if verdict not in ('speech','no_speech'):raise RuntimeError('vad_runtime')
+        return verdict=='speech'
+    reply=recognize_pcm(model,pcm,language,numeric_context,hotwords,np,has_voice)
+    if reply.get('status')=='ok':
+        reply.update(modelType=loaded,inferenceMs=round((time.monotonic()-started)*1000),
+                     vadMs=decision.get('vadMs'),speechSegments=decision.get('speechSegments'))
+    return reply
+
 def main():
     if len(sys.argv)!=5:return 2
     try:parent=int(sys.argv[1])
@@ -295,34 +334,18 @@ def main():
             model.generate(np.zeros(16000,dtype=np.float32),language='Chinese',max_tokens=1,temperature=0,verbose=False)
         loaded='MLX-Audio 0.6.3 / '+type(model._model).__name__
         frame({'status':'ready','version':PROTOCOL,'modelType':loaded})
+        stream=sys.stdin.buffer.raw
         while True:
-            try:header=exact(sys.stdin.buffer,8)
+            try:header=idle_header(stream,lambda: mx.clear_cache())
             except EOFError:break
             count,options=struct.unpack('!II',header)
             if not 0<count<=16000*1800 or options>15:return 4
-            language=options&3; numeric_context=bool(options&4)
-            hotwords=read_hotwords(sys.stdin.buffer,options)
-            if numeric_context:hotwords=list(dict.fromkeys(hotwords+['金额','实付','退款','转账','元','角','分','加','减','乘','除']))
-            gate_header=struct.pack('!II',count,language)
-            data=exact(sys.stdin.buffer,count*4);pcm=np.frombuffer(data,dtype='<f4')
-            if not np.isfinite(pcm).all() or np.max(np.abs(pcm))>1.01:frame({'status':'error','code':'invalid_pcm'});continue
-            started=time.monotonic();gate.stdin.write(gate_header+data);gate.stdin.flush();decision=read_frame(gate.stdout)
-            if decision.get('status')=='no_speech':frame({'status':'no_speech'});continue
-            if decision.get('status')!='speech':frame({'status':'error','code':'vad_runtime'});continue
-            def has_voice(section):
-                gate.stdin.write(struct.pack('!II',len(section),language)+section.tobytes())
-                gate.stdin.flush()
-                verdict=read_frame(gate.stdout).get('status')
-                if verdict not in ('speech','no_speech'):raise RuntimeError('vad_runtime')
-                return verdict=='speech'
-            reply=recognize_pcm(model,pcm,language,numeric_context,hotwords,np,has_voice)
-            if reply.get('status')=='ok':
-                reply.update(modelType=loaded,inferenceMs=round((time.monotonic()-started)*1000),
-                             vadMs=decision.get('vadMs'),speechSegments=decision.get('speechSegments'))
+            reply=process_frame(stream,count,options,model,gate,np,loaded)
             frame(reply)
             # A content disagreement or token limit is not a broken runtime.
             # Keep it ready for the next user action; retire only real faults.
             if reply.get('code')=='runtime_error':return 3
+            del reply
         return 0
     except (EOFError,BrokenPipeError):return 0
     except Exception:
