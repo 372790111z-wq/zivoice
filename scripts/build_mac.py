@@ -55,7 +55,7 @@ def running_app(output):
 
 def sources(repo):
     files = list((repo / "native").glob("*.swift"))
-    files += [repo / p for p in ("native/WhisperWorker.cpp", "native/CMakeLists.txt", "native/Info.plist",
+    files += [repo / p for p in ("native/WhisperWorker.cpp", "native/llama-elastic.patch", "scripts/setup_mac.py", "native/CMakeLists.txt", "native/Info.plist",
                                "native/qwen_asr_worker.py", "native/bootstrap_worker.py", "native/update_worker.py", "scripts/install_support.py", "install/native.lock.json", "install/models.lock.json",
                                "install/asr-requirements.lock", "install/build-tools.lock", "install/python-standalone.lock.json", "scripts/package_self_use.py",
                                "web/index.html", "web/app.js", "web/app.css", "web/product.css", "web/setup.js", "web/setup.css",

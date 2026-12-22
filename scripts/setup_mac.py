@@ -65,6 +65,11 @@ def native_lock(repo):
     return lock
 
 
+def apply_llama_patch(repo, source, build_log=None):
+    patch = Path(repo) / "native/llama-elastic.patch"
+    run(["/usr/bin/patch", "-d", source, "-p1", "-F", "0", "-f", "-i", patch.resolve()], build_log)
+
+
 def binary_from(directory, name):
     matches = [p for p in Path(directory).rglob(name) if p.is_file() and os.access(p, os.X_OK)]
     if len(matches) != 1:
@@ -97,6 +102,8 @@ def install_native(repo, data, cmake, jobs=4):
         work = Path(temporary)
         for name, archive in archives.items():
             safe_extract(archive, work / (name + "-source"))
+        # Patch only the clean temporary tree from the pinned, verified archive.
+        apply_llama_patch(repo, work / "llama-source", build_log=managed(data, "Runtimes/cache/native-build.log"))
         common = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                   "-DCMAKE_OSX_DEPLOYMENT_TARGET=27.0", "-DFETCHCONTENT_FULLY_DISCONNECTED=ON"]
         build_log = managed(data, "Runtimes/cache/native-build.log")

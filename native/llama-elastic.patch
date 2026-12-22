@@ -1,0 +1,155 @@
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -7,6 +7,8 @@
+ #include "llama-batch.h"
+ #include "llama-io.h"
+ #include "llama-memory.h"
++#include "llama-kv-cache.h"
++#include <cstdlib>
+ #include "llama-mmap.h"
+ #include "llama-model.h"
+ #include "llama-ext.h"
+@@ -396,7 +398,20 @@
+             /*.mem_other =*/ llama_get_memory(cparams.ctx_other),
+         };
+
+-        memory.reset(model.create_memory(params_mem, cparams));
++        // ZiVoice's signed, single-slot Qwen3 server only. Keep the public
++        // context limit; allocate the smaller dense cache for short requests.
++        auto physical = cparams;
++        const char * opt = getenv("ZIVOICE_ELASTIC_KV");
++        elastic_kv = opt && strcmp(opt, "1") == 0 && model.arch == LLM_ARCH_QWEN3 && hparams.n_layer_all == 36 &&
++            !hparams.no_alloc && !hparams.is_swa_any() && !params.ctx_other &&
++            cparams.ctx_type == LLAMA_CONTEXT_TYPE_DEFAULT && cparams.n_seq_max == 1 &&
++            cparams.n_ctx == 8192 && cparams.n_ctx_seq == 8192 && cparams.flash_attn &&
++            cparams.offload_kqv && !cparams.embeddings && params.type_k == GGML_TYPE_F16 &&
++            params.type_v == GGML_TYPE_F16;
++        if (elastic_kv) {
++            physical.n_ctx_seq = physical.n_ctx = 2048;
++        }
++        memory.reset(model.create_memory(params_mem, physical));
+     }
+
+     // init backends
+@@ -1711,6 +1726,89 @@
+     return false; // all sequences use backend sampling
+ }
+
++// Only on the decoder thread. Resize before preparing the batch, never
++// while the scheduler can still access the old graph or its Metal buffers.
++bool llama_context::ensure_kv_capacity(uint32_t incoming) {
++    auto & kv = *static_cast<llama_kv_cache *>(memory.get());
++    const uint32_t used = kv.v_cells[0].used_max_p1();
++    const uint32_t old_size = kv.get_size();
++    const bool grow = old_size < cparams.n_ctx_seq && used + incoming > old_size;
++    // After a long request the server removes the old suffix before the
++    // next prefill. Hysteresis avoids resizing on each generated token.
++    const bool shrink = old_size > 2048 && incoming > 1 && used + incoming <= 1536;
++    if (!grow && !shrink) {
++        return true;
++    }
++    if (kv.v_trans || kv.other || kv.n_stream != 1 || kv.get_has_shift() || !kv.sc_info.empty()) {
++        return !grow;
++    }
++
++    synchronize();
++    llama_memory_ptr replacement;
++    try {
++        auto physical = cparams;
++        physical.n_ctx_seq = physical.n_ctx = grow ? cparams.n_ctx_seq : 2048;
++        physical.flash_attn = !kv.v_trans;
++        const llama_memory_params spec = { GGML_TYPE_F16, GGML_TYPE_F16, true, cparams.ctx_type, nullptr };
++        replacement.reset(model.create_memory(spec, physical));
++        if (!replacement) {
++            return !grow;
++        }
++        auto & next = *static_cast<llama_kv_cache *>(replacement.get());
++        if (next.layers.size() != kv.layers.size() || next.get_size() != physical.n_ctx_seq ||
++                next.v_trans || next.n_stream != 1 || used > next.get_size()) {
++            return !grow;
++        }
++
++        // Preserve token positions (including holes), prompt prefix and
++        // unquantized K/V rows. Scratch space is bounded to one layer row block.
++        next.v_cells[0].set(0, kv.v_cells[0].cp(0, used));
++        next.v_heads[0] = used;
++        std::vector<uint8_t> scratch;
++        auto transfer = [&](ggml_tensor * dst, ggml_tensor * src) {
++            if (!src || !dst || src->type != GGML_TYPE_F16 || dst->type != src->type ||
++                    src->nb[1] != dst->nb[1] || !ggml_is_contiguous(src) || !ggml_is_contiguous(dst)) {
++                return false;
++            }
++            const size_t bytes = used * src->nb[1];
++            if (bytes > ggml_nbytes(src) || bytes > ggml_nbytes(dst)) {
++                return false;
++            }
++            if (bytes) {
++                scratch.resize(bytes);
++                ggml_backend_tensor_get(src, scratch.data(), 0, bytes);
++                ggml_backend_tensor_set(dst, scratch.data(), 0, bytes);
++            }
++            return true;
++        };
++        for (size_t i = 0; i < kv.layers.size(); ++i) {
++            auto & src = kv.layers[i];
++            auto & dst = next.layers[i];
++            if (src.il != dst.il || !transfer(dst.k, src.k) || !transfer(dst.v, src.v)) {
++                return !grow;
++            }
++        }
++        // Preserve the public memory handle. All potentially failing copies
++        // are complete before switching any storage.
++        kv.v_cells.swap(next.v_cells);
++        kv.v_heads.swap(next.v_heads);
++        kv.layers.swap(next.layers);
++        kv.ctxs_bufs.swap(next.ctxs_bufs);
++    } catch (const std::exception &) {
++        return !grow;
++    }
++    sched_need_reserve = true;
++    try {
++        sched_reserve();
++    } catch (...) {
++        // The old graph can refer to retired buffers. Do not let the server
++        // recycle this slot or its uncomputed prefix. The owning watchdog
++        // starts a clean process on the next request.
++        std::_Exit(70);
++    }
++    return true;
++}
++
+ int llama_context::decode(const llama_batch_ext & batch_inp) {
+     if (!memory) {
+         LLAMA_LOG_DEBUG("%s: cannot decode batches with this context (calling encode() instead)\n", __func__);
+@@ -1809,6 +1907,10 @@
+
+     // handle any pending shifts/copies
+     memory_update(false);
++    if (elastic_kv && !ensure_kv_capacity(n_tokens_all)) {
++        LLAMA_LOG_ERROR("%s: cannot grow KV cache safely\n", __func__);
++        return -2;
++    }
+
+     llama_memory_context_ptr mctx;
+
+--- a/src/llama-context.h
++++ b/src/llama-context.h
+@@ -296,6 +296,8 @@
+     llama_cross cross; // TODO: tmp for handling cross-attention - need something better probably
+
+     llama_memory_ptr memory;
++    bool elastic_kv = false;
++    bool ensure_kv_capacity(uint32_t incoming);
+
+     // decode output (2-dimensional array: [n_outputs][n_vocab])
+     buffer_view<float> logits = {nullptr, 0};
+--- a/src/llama-kv-cache.h
++++ b/src/llama-kv-cache.h
+@@ -18,6 +18,7 @@
+ //
+
+ class llama_kv_cache : public llama_memory_i {
++    friend struct llama_context;
+ public:
+     struct stream_copy_info {
+         bool empty() const {

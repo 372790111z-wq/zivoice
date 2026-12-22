@@ -129,8 +129,9 @@ enum LocalTextModel {
 func runLocalTextHost(parent: pid_t, port: Int) throws -> Never {
     guard parent > 1, getppid() == parent, (1024...65535).contains(port), let key = ProcessInfo.processInfo.environment["LLAMA_API_KEY"], key.count == 72 else { throw ZiError("模型管理进程参数无效。") }
     let child = Process(); child.executableURL = LocalTextModel.runtime
-    child.arguments = ["--model", LocalTextModel.file.path, "--host", "127.0.0.1", "--port", String(port), "--alias", LocalTextModel.alias, "--ctx-size", "8192", "--parallel", "1", "--gpu-layers", "all", "--no-webui", "--no-slots", "--log-disable", "--threads", "4", "--poll", "0", "--poll-batch", "0", "--temp", "0"]
-    child.environment = ["HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
+    child.arguments = ["--model", LocalTextModel.file.path, "--host", "127.0.0.1", "--port", String(port), "--alias", LocalTextModel.alias, "--ctx-size", "8192", "--cache-ram", "0", "--parallel", "1", "--gpu-layers", "all", "--no-webui", "--no-slots", "--log-disable", "--threads", "4", "--poll", "0", "--poll-batch", "0", "--temp", "0"]
+    // One slot keeps its live prefix. Do not retain extra copies of prior dictations.
+    child.environment = ["ZIVOICE_ELASTIC_KV": "1", "HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
     child.standardInput = FileHandle.nullDevice; child.standardOutput = FileHandle.nullDevice; child.standardError = FileHandle.nullDevice
     child.terminationHandler = { process in DispatchQueue.main.async { exit(process.terminationStatus) } }
     var stopping = false

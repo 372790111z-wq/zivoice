@@ -430,7 +430,7 @@ def safe_extract(archive, destination):
 def native_contract(repo):
     repo = Path(repo)
     h = hashlib.sha256()
-    for name in ("install/native.lock.json", "native/CMakeLists.txt", "native/WhisperWorker.cpp"):
+    for name in ("install/native.lock.json", "native/CMakeLists.txt", "native/WhisperWorker.cpp", "native/llama-elastic.patch"):
         h.update(name.encode()); h.update((repo / name).read_bytes())
     return h.hexdigest()
 
