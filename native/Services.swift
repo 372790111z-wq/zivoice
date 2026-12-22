@@ -23,9 +23,12 @@ final class ModelServices {
         configuration.timeoutIntervalForRequest = 60; configuration.timeoutIntervalForResource = 120
         session = URLSession(configuration: configuration, delegate: redirectGuard, delegateQueue: nil)
     }
-    @MainActor func cancel() {
+    @MainActor func cancel(keepIdleQwen: Bool = false) {
         whisperRequestID = nil; whisperRuntime?.stop()
-        qwenASRRequestID = nil; qwenASRRuntime?.stop()
+        if !keepIdleQwen || qwenASRRequestID != nil || qwenASRRuntime?.reusableAfterCaptureCancel != true {
+            qwenASRRequestID = nil
+            qwenASRRuntime?.stop()
+        }
         cliRequestID = nil; speechRequestID = nil
         if let process = cliProcess, process.isRunning { process.terminate() }; cliProcess = nil
         if let continuation = cliContinuation { cliContinuation = nil; continuation.resume(throwing: CancellationError()) }

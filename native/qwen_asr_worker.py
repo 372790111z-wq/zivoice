@@ -159,6 +159,43 @@ def chunk_ranges(audio,np):
     if start<len(audio):
         yield start,len(audio)
 
+def install_short_decoder(model, mx):
+    # The pinned MLX-Audio 0.6.3 path computes features a second time just
+    # to count prompt tokens. Keep the outer chunking, hotwords, sampling,
+    # EOS, output validation and final per-chunk cache clear unchanged.
+    inner = model._model
+    if type(inner).__name__ != 'Qwen3ASRModel':
+        return
+    original = inner._generate_single_chunk
+
+    def decode(audio_chunk, **options):
+        if len(audio_chunk) > 3 * 16000 or options.get('verbose'):
+            return original(audio_chunk, **options)
+        from mlx_audio.lm.generate import generate_step
+        features, mask, length = inner._preprocess_audio(audio_chunk)
+        ids = inner._build_prompt(length, options['language'], options['system_prompt'])
+        end = inner._eos_token_ids()
+        encoded = inner.get_audio_features(features, mask)
+        mx.eval(encoded)
+        del features, mask
+        embeddings = inner._build_inputs_embeds(ids, encoded)
+        mx.eval(embeddings)
+        del encoded
+        tokens = []
+        for token, _ in generate_step(prompt=ids[0], input_embeddings=embeddings[0],
+                                      model=inner, max_tokens=options['max_tokens'],
+                                      sampler=options['sampler'], logits_processors=options['logits_processors'],
+                                      prefill_step_size=options['prefill_step_size']):
+            value = int(token)
+            if value in end:
+                break
+            tokens.append(value)
+        text = inner._tokenizer.decode(tokens, skip_special_tokens=True)
+        return text, ids.shape[1] if tokens else 0, len(tokens)
+
+    object.__setattr__(inner, '_generate_single_chunk', decode)
+
+
 def recognize_pcm(model,pcm,language,numeric_context,hotwords,np,voice_check=None):
     prefix,profile=input_profile(language,numeric_context)
     aligned=aligned_audio(pcm,prefix,np)
@@ -332,6 +369,7 @@ def main():
             # Compile first-use kernels with generated zero PCM, without a word
             # prompt, state/history entry or any emitted transcription.
             model.generate(np.zeros(16000,dtype=np.float32),language='Chinese',max_tokens=1,temperature=0,verbose=False)
+        install_short_decoder(model, mx)
         loaded='MLX-Audio 0.6.3 / '+type(model._model).__name__
         frame({'status':'ready','version':PROTOCOL,'modelType':loaded})
         stream=sys.stdin.buffer.raw

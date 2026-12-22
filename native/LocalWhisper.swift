@@ -17,6 +17,9 @@ import Darwin
     var stateDescription: String { ready && host?.isRunning == true ? "已就绪 · 仅本机" : preparation != nil ? "正在预加载本机识别…" : "未启动" }
     private var ready = false
     private var busy = false
+    var reusableAfterCaptureCancel: Bool {
+        backend == .qwen3 && ready && !busy && preparation == nil && host?.isRunning == true
+    }
     private var epoch = UUID()
     static var executable: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/zivoice-asr-worker") }
 

@@ -231,6 +231,13 @@ import ServiceManagement
                 self.current?.timingMs?["recordingReady"] = Int((ProcessInfo.processInfo.systemUptime-start)*1000)
             }
             self.setPhase("recording")
+            if let prefs = self.sessionPreferences, let current = self.current,
+               LocalTextModel.usesLocal(prefs,mode:current.mode), current.refinementLevel == "natural" {
+                let ticket = self.generation
+                self.localText.prepareDictationPrefix { [weak self] in
+                    self?.generation == ticket && self?.phase == "recording"
+                }
+            }
             if let current = self.current { self.checkpoint(current) }
         }
         recorder.onFailure = { [weak self] message in self?.captureFailed(message) }
@@ -1067,8 +1074,13 @@ import ServiceManagement
         stopDictionaryLearning(); stopStyleLearning()
         asrDiagnosticRecordID = nil
         visibleTranslation?.close()
+        localText.cancelPrefix()
         audioStatus="本次录音已取消"
-        generation += 1; activeTask?.cancel(); activeTask = nil; recorder.cancel(); appleSession?.cancel(); appleSession = nil; services.cancel()
+        generation += 1; activeTask?.cancel(); activeTask = nil; recorder.cancel(); appleSession?.cancel(); appleSession = nil
+        // No audio has reached the worker during capture. All in-flight
+        // recognition and explicit shutdown paths retain full cancellation.
+        services.cancel(keepIdleQwen: (phase == "starting" || phase == "recording") &&
+                        sessionPreferences?.asr.provider == "qwen3")
         if ZiVoicePaths.protectsMusic, let pending=current, phase != "idle",
            let saved=store.state.records.first(where: { $0.id==pending.id && !$0.deleted && ["failed","interrupted"].contains($0.status) }) {
             current=saved

@@ -63,6 +63,31 @@ enum LocalTextModel {
         configuration.connectionProxyDictionary = [:]
         services = ModelServices(configuration: configuration)
     }
+    // At most one fixed, content-free preparation per local model process.
+    // Never use the result as text or retain the user's voice or transcript.
+    private var prefixWork: Task<Void, Never>?
+    private var prefixAttempted = false
+    func prepareDictationPrefix(eligible: @escaping @MainActor () -> Bool) {
+        guard !prefixAttempted, prefixWork == nil, let connection, host?.isRunning == true else { return }
+        let ticket = epoch
+        prefixWork = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            guard let self, self.epoch == ticket, !Task.isCancelled else { return }
+            defer { if self.epoch == ticket { self.prefixWork = nil } }
+            guard eligible(), self.host?.isRunning == true, self.connection?.key == connection.key else { return }
+            self.prefixAttempted = true
+            let messages = [["role":"system","content":ModelServices.b3Instructions],
+                            ["role":"user","content":ModelServices.b3Input("",style:[])]]
+            guard var request = try? self.services.chatRequest(config:connection.config,key:connection.key,
+                                                               messages:messages,maxTokens:1,lightweight:true) else { return }
+            request.timeoutInterval = 5
+            _ = try? await self.services.send(request)
+        }
+    }
+    func cancelPrefix() {
+        prefixWork?.cancel()
+        prefixWork = nil
+    }
     func warm() {
         guard preparation == nil, host?.isRunning != true else { return }
         let ticket = epoch
@@ -91,6 +116,7 @@ enum LocalTextModel {
                 process.terminationHandler = { [weak self] process in
                     Task { @MainActor in
                         guard let self, ticket == self.epoch, self.host === process else { return }
+                        self.cancelPrefix(); self.prefixAttempted = false
                         self.connection = nil; self.status = "本机模型已停止，下一次口述将重新加载"; self.onChange?()
                     }
                 }
@@ -118,6 +144,7 @@ enum LocalTextModel {
         return try await task.value
     }
     func stop() {
+        cancelPrefix(); prefixAttempted = false
         epoch = UUID(); preparation?.cancel(); preparation = nil
         if host?.isRunning == true { host?.terminate() }
         host = nil; connection = nil; status = "未启动"; onChange?()
