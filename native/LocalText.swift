@@ -20,7 +20,14 @@ enum LocalTextModel {
     }
     static func validate() throws {
         guard available else { throw ZiError("本机整理模型或 llama.cpp 不完整，请检查模型与服务。不会自动改用云端。") }
-        let digest = SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe)).map { String(format: "%02x", $0) }.joined()
+        let stream = try FileHandle(forReadingFrom:file)
+        defer { try? stream.close() }
+        var hash = SHA256()
+        while let block = try autoreleasepool(invoking:{ try stream.read(upToCount:4*1024*1024) }), !block.isEmpty {
+            try Task.checkCancellation()
+            hash.update(data:block)
+        }
+        let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
         guard digest == sha256 else { throw ZiError("本机整理模型校验失败，已停止加载。") }
     }
     static func config(port: Int) -> ServiceConfig { ServiceConfig(provider: "local", endpoint: "http://127.0.0.1:\(port)/v1", model: alias, allowRemote: false) }
@@ -58,7 +65,8 @@ enum LocalTextModel {
     }
     func warm() {
         guard preparation == nil, host?.isRunning != true else { return }
-        Task { _ = try? await ready() }
+        let ticket = epoch
+        Task { if ticket == epoch { _ = try? await ready() } }
     }
     func ready() async throws -> Connection {
         try Task.checkCancellation()
@@ -121,7 +129,7 @@ enum LocalTextModel {
 func runLocalTextHost(parent: pid_t, port: Int) throws -> Never {
     guard parent > 1, getppid() == parent, (1024...65535).contains(port), let key = ProcessInfo.processInfo.environment["LLAMA_API_KEY"], key.count == 72 else { throw ZiError("模型管理进程参数无效。") }
     let child = Process(); child.executableURL = LocalTextModel.runtime
-    child.arguments = ["--model", LocalTextModel.file.path, "--host", "127.0.0.1", "--port", String(port), "--alias", LocalTextModel.alias, "--ctx-size", "8192", "--parallel", "1", "--gpu-layers", "all", "--no-webui", "--no-slots", "--log-disable", "--threads", "4", "--temp", "0"]
+    child.arguments = ["--model", LocalTextModel.file.path, "--host", "127.0.0.1", "--port", String(port), "--alias", LocalTextModel.alias, "--ctx-size", "8192", "--parallel", "1", "--gpu-layers", "all", "--no-webui", "--no-slots", "--log-disable", "--threads", "4", "--poll", "0", "--poll-batch", "0", "--temp", "0"]
     child.environment = ["HOME": NSHomeDirectory(), "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "TMPDIR": NSTemporaryDirectory(), "LLAMA_API_KEY": key]
     child.standardInput = FileHandle.nullDevice; child.standardOutput = FileHandle.nullDevice; child.standardError = FileHandle.nullDevice
     child.terminationHandler = { process in DispatchQueue.main.async { exit(process.terminationStatus) } }

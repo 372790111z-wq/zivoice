@@ -8,10 +8,42 @@
   try {
     $('#boot').hidden=true
     state={terms:[],records:[],preferences:{},retryableRecordIDs:[]}
+    state.preferences.shortcuts={}
+    state.phase='idle'
+    const sample={mode:'dictation',duration:1,createdAt:new Date().toISOString(),deleted:false,rawText:'',finalText:''}
+    state.records=[{...sample,id:'older',status:'failed',rawText:'旧记录'}]
+    state.retryableRecordIDs=['older']
+    navigate('history')
+    const older=$('[data-history-id="older"]'),menu=older.querySelector('details')
+    menu.open=true
+    state.asrDiagnosticArmed=true
+    const advance=phase=>window.ZiVoiceNativeEvent({asrDiagnosticArmed:false,type:'progress',phase,current:{...sample,id:'latest',status:phase},message:''})
+    advance('starting')
+    check(state.asrDiagnosticArmed===false,'progress-diagnostic-consumed')
+    const latest=$('[data-history-id="latest"]')
+    advance('recording');advance('processing_asr')
+    check(older===$('[data-history-id="older"]') && menu.open,'progress-preserves-history-menu')
+    check(latest && latest===$('[data-history-id="latest"]') && latest.querySelector('.record-status').textContent==='正在识别','only-current-status')
+    check(older.querySelector('[data-retry]').disabled && latest.querySelector('[data-copy]').disabled,'busy-protection')
+    $('#historySearch').value='旧记录';renderHistory();advance('processing_text')
+    check(!$('#historyList [data-history-id="latest"]'),'progress-respects-history-filter')
+    $('#historySearch').value='';state.records=[];state.retryableRecordIDs=[];state.phase='idle';state.current=null
+    navigate('home');renderHistory()
     openTerm()
     const term=$('#term'),aliases=$('#termAliases')
     const arm=()=>localDictation.arm('fixture')
     const send=(text='示例。')=>localDictation.insert('fixture',text)
+    state.preferences.shortcuts={}
+    state.nativeRecordingHUD=true
+    aliases.focus()
+    const progress=phase=>window.ZiVoiceNativeEvent({type:'progress',phase,current:{id:'one',status:phase},message:''})
+    progress('starting');progress('recording')
+    check(document.activeElement===aliases && !$('#termModal').hidden,'progress-keeps-focus')
+    check(state.records.length===1 && state.records[0].status==='recording' && !$('#stopRecord').disabled,'progress-recording')
+    progress('processing_asr');progress('processing_text');progress('delivering')
+    check(state.records.length===1 && $('#stopRecord').disabled && state.phase==='delivering','progress-no-duplicates')
+    state.records=[];state.phase='idle';state.current=null
+    term.focus()
     let edits=0
     aliases.addEventListener('input',()=>edits++)
     check(arm() && send('Composer。')==='inserted' && term.value==='Composer','term')

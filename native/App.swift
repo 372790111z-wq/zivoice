@@ -42,6 +42,15 @@ import ServiceManagement
     let shortcutCapture = ShortcutCapture()
     var shortcutCaptureID: String?
     private var mainWindowOpen = false
+    private var recordingRequestedAt: Double?
+    private func checkpoint(_ row:VoiceRecord) {
+        let ticket = generation
+        store.checkpoint(row) { [weak self] error in
+            guard let self, self.generation == ticket, self.current?.id == row.id, self.phase != "idle" else { return }
+            self.lastMessage = "录音进度暂存失败，完成时将再次保存。"
+            self.sendProgress()
+        }
+    }
     var window: NSWindow!
     var web: WKWebView!
     var statusItem: NSStatusItem!
@@ -151,15 +160,22 @@ import ServiceManagement
         recordings = store.directory.appendingPathComponent("Recordings", isDirectory: true)
         try FileManager.default.createDirectory(at: recordings, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         super.init()
+        var dirty = !FileManager.default.fileExists(atPath:store.file.path) || ZiVoicePaths.isPreviewBuild
+        let names = (try? FileManager.default.contentsOfDirectory(atPath:recordings.path)).map { Set($0.map { $0.lowercased() }) }
         for i in store.state.records.indices {
             let discard = (store.state.records[i].audioRetention ?? store.state.preferences.audioRetention) == "discard"
-            if discard { removeAudio(store.state.records[i]); store.state.records[i].audioPath = nil }
+            if discard {
+                let id = store.state.records[i].id.lowercased()
+                if names?.contains(id + ".caf") != false || names?.contains(id + ".wav") != false { removeAudio(store.state.records[i]) }
+                if store.state.records[i].audioPath != nil { store.state.records[i].audioPath = nil; dirty = true }
+            }
             if ["starting", "recording", "processing_asr", "processing_text", "delivering"].contains(store.state.records[i].status) {
+                dirty = true
                 store.state.records[i].status = "interrupted"
                 store.state.records[i].error = discard ? "上次应用退出中断此任务，临时录音已按保留策略清理。" : "上次应用退出中断此任务；若录音完整，可重试。"
             }
         }
-        try store.save()
+        if dirty { try store.save() } else { store.primeHistory() }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let background = ZiVoicePaths.quietUpgrade || LoginItemController.backgroundLaunch(event:NSAppleEventManager.shared().currentAppleEvent)
@@ -211,8 +227,11 @@ import ServiceManagement
         recorder.onLevel = { [weak self] value in self?.recordingHUD?.updateLevel(value) }
         recorder.onReady = { [weak self] in
             guard let self, self.phase == "starting" else { return }
+            if let start = self.recordingRequestedAt {
+                self.current?.timingMs?["recordingReady"] = Int((ProcessInfo.processInfo.systemUptime-start)*1000)
+            }
             self.setPhase("recording")
-            do { if let current = self.current { try self.store.upsert(current) } } catch { self.failRun(error) }
+            if let current = self.current { self.checkpoint(current) }
         }
         recorder.onFailure = { [weak self] message in self?.captureFailed(message) }
         loginItemState = loginItem.snapshot
@@ -379,7 +398,9 @@ import ServiceManagement
         if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
     }
     func showWindow() {
+        let reopening = !mainWindowOpen
         mainWindowOpen = true
+        if reopening && web?.url != nil { broadcast() }
         updateActivationPolicy()
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
@@ -440,7 +461,16 @@ import ServiceManagement
         ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
-    func broadcast() { emit(["type": "state", "state": snapshot()]) }
+    func broadcast() {
+        guard mainWindowOpen || window?.isVisible == true else { return }
+        emit(["type":"state","state":snapshot()])
+    }
+    private func sendProgress() {
+        guard mainWindowOpen || window?.isVisible == true else { return }
+        emit(["type":"progress","phase":phase,"asrDiagnosticArmed":asrDiagnosticArmed,"current":current.map { jsonObject($0) } ?? NSNull(),
+              "message":lastMessage, "temporaryMute":jsonObject(recorder.outputMute.result),
+              "audioProcessingStatus":audioStatus])
+    }
     func report(_ error: Error) { lastMessage = (error as? ZiError)?.message ?? "操作失败：\(error.localizedDescription)"; broadcast() }
     func setPhase(_ next: String) {
         if next != "idle" { hudNoticeID = nil }
@@ -451,7 +481,7 @@ import ServiceManagement
             let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main
             if let screen { floating.setFrameOrigin(NSPoint(x: screen.visibleFrame.midX - 70, y: screen.visibleFrame.minY - 4)) }
             floating.orderFrontRegardless()
-        }; broadcast()
+        }; sendProgress()
     }
     func hideRecordingHUD() { hudNoticeID = nil; recordingHUD?.update(phase: "idle", mode: current?.mode ?? "dictation"); floating?.orderOut(nil) }
     func showNoSpeechNotice() {
@@ -592,6 +622,7 @@ import ServiceManagement
         guard !updates.restarting, !ZiVoicePaths.isPreviewBuild || mode=="dictation" else { return }
         if phase == "recording" { await stopRun(source:source); return }
         guard phase == "idle" else { return }
+        recordingRequestedAt = ProcessInfo.processInfo.systemUptime
         audioStatus="尚未处理录音"
         if ZiVoicePaths.isPreviewBuild {
             guard mode=="dictation", !askingForMic else { return }
@@ -622,10 +653,11 @@ import ServiceManagement
         if mode == "command", target?.selectedText.isEmpty != false { lastMessage = "请在目标应用选中文字，并使用改写快捷键。"; broadcast(); return }
         visibleTranslation?.close(); resultCard?.window?.orderOut(nil); compactResult?.window?.orderOut(nil); deliveryRecovery?.close();failureRecovery?.close();dictionaryNotice?.window?.orderOut(nil); stopDictionaryLearning(); stopStyleLearning()
         generation += 1; let ticket = generation
-        var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences; setPhase("starting")
+        var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences
+        consumeASRDiagnostic(mode:mode,provider:preferences.asr.provider,recordID:record.id)
+        setPhase("starting")
         record.refinementLevel = mode == "dictation" ? preferences.refinementLevel : nil; record.startSource = source; record.targetMetadata = target?.metadata; current = record
         armLocalField(record)
-        consumeASRDiagnostic(mode:mode,provider:preferences.asr.provider,recordID:record.id)
         services.warmASR(preferences.asr)
         if LocalTextModel.usesLocal(preferences, mode: mode) { localText.warm() }
         else if !["none", "off"].contains(preferences.text.provider) { sessionCredentials.prepare("text") }
@@ -638,7 +670,12 @@ import ServiceManagement
             if [PublicASRPairProbe.source,PublicASRPairProbe.originalSource].contains(source) {
                 guard preferences.asr.provider == "qwen3", try publicPairProbe?.reserve(id:record.id,source:source) == true else { throw ZiError("公开测试名额已用完或过期；未开始录音。") }
             }
+            let requested = recordingRequestedAt ?? ProcessInfo.processInfo.systemUptime
+            record.timingMs = ["prepare":Int((ProcessInfo.processInfo.systemUptime-requested)*1000)]
+            let saving = ProcessInfo.processInfo.systemUptime
             try store.upsert(record)
+            record.timingMs?["initialSave"] = Int((ProcessInfo.processInfo.systemUptime-saving)*1000)
+            current = record
             if preferences.asr.provider == "apple" {
                 let terms = preferences.useDictionary ? store.state.terms.filter { !$0.deleted }.map { $0.text } : []
                 let live = try await AppleSpeechSession.begin(locale: preferences.locale, terms: terms)
@@ -647,11 +684,12 @@ import ServiceManagement
                 recorder.onSpeechBuffer = live.audioHandler
             }
             audioStatus="正在采集原音，停录后处理"
+            current?.timingMs?["beforeCapture"] = Int((ProcessInfo.processInfo.systemUptime-requested)*1000)
             try recorder.start(preferences: preferences, directory: recordings, id: record.id)
             if ["failed","unsupported"].contains(recorder.outputMute.result.status) { lastMessage = recorder.outputMute.result.message }
             if var captured = current { captured.audioPath = recorder.sourceURL?.path; captured.audioCapture = recorder.diagnostics; current = captured }
             if !ZiVoicePaths.protectsMusic, preferences.sound { NSSound(named: "Tink")?.play() }
-            if let current { try store.upsert(current) }
+            if let current { checkpoint(current) }
         }
         catch { failRun(error) }
     }
@@ -663,7 +701,7 @@ import ServiceManagement
             if recorder.outputMute.result.status == "restore_failed" { lastMessage = recorder.outputMute.result.message }
             guard var record = current else { return }
             record.audioFinalizeMs = Int(Date().timeIntervalSince(stoppedAt) * 1000)
-            record.endSource = source; record.duration = duration; record.audioPath = url.path; record.audioCapture = recorder.diagnostics; current = record; try store.upsert(record)
+            record.endSource = source; record.duration = duration; record.audioPath = url.path; record.audioCapture = recorder.diagnostics; current = record; checkpoint(record)
             if record.startSource == PublicASRPairProbe.originalSource {
                 let copyStarted = ProcessInfo.processInfo.systemUptime
                 guard try publicPairProbe?.capture(url,original:recorder.sourceURL,record:record) == true else { throw ZiError("本条公开原音对照未完整保存，本次未交付；日常录音策略未变。") }
@@ -683,9 +721,10 @@ import ServiceManagement
         let activeTerms=preferences.useDictionary ? store.state.terms.filter { !$0.deleted } : []
         let terms=DictionaryPolicy.hotwords(activeTerms)
         do {
-            setPhase("processing_asr")
+            if phase != "processing_asr" { setPhase("processing_asr") }
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
+            if let stoppedUptime { record.timingMs?["beforeASR"] = Int((ProcessInfo.processInfo.systemUptime-stoppedUptime)*1000) }
             let recognized: RecognitionOutput
             let recognitionLocale = preferences.recognitionLocale(for:record.mode)
             let options=preferences.recognitionAudio
@@ -694,7 +733,7 @@ import ServiceManagement
             if reuse { recognized = RecognitionOutput(text: record.rawText, run: record.asrRun!, note: record.recognitionNote, sourceText: record.asrSourceText) }
             else if preferences.asr.provider == "qwen3" {
                 audioStatus="正在识别，处理方式为"+options.label
-                if ZiVoicePaths.protectsMusic { broadcast() }
+                if ZiVoicePaths.protectsMusic { sendProgress() }
                 recognized = try await services.transcribeQwenASR(url:url,config:preferences.asr,locale:recognitionLocale,terms:terms,audio:options)
                 try Task.checkCancellation()
                 guard ticket == generation else { return }
@@ -826,6 +865,7 @@ import ServiceManagement
             if let diagnosticNote { record.processingNote = [record.processingNote, diagnosticNote].compactMap { $0 }.joined(separator:" ") }
             if recoveryPreview, let warning = Self.recoveryWarning(record) { record.processingNote = [record.processingNote,warning].compactMap { $0 }.joined(separator:" ") }
             let genericFinal = final
+            let deliveryPhaseStart = ProcessInfo.processInfo.systemUptime
             record.finalText = genericFinal; current = record; setPhase("delivering")
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
@@ -892,6 +932,7 @@ import ServiceManagement
             record.deliveryRun = outcome
             record.deliveryMs = Int(Date().timeIntervalSince(deliveryStarted) * 1000)
             record.delivery = outcome.status; record.status = "completed"; record.error = ""
+            if stoppedUptime != nil { record.timingMs?["delivery"] = Int((ProcessInfo.processInfo.systemUptime-deliveryPhaseStart)*1000) }
             record.postStopElapsedMs = stoppedUptime.map { Int((ProcessInfo.processInfo.systemUptime-$0)*1000) } ?? stoppedAt.map { Int(Date().timeIntervalSince($0) * 1000) }
             let discard = (record.audioRetention ?? preferences.audioRetention) == "discard"
             if discard { record.audioPath = nil }
@@ -1068,9 +1109,9 @@ import ServiceManagement
         case "setupPause": firstRun?.pause(); return snapshot()
         case "setupRefresh": firstRun?.refreshPermissions(); return snapshot()
         case "setupComplete": try firstRun?.complete(); return snapshot()
-        case "toggle": await toggle(mode: args["mode"] as? String ?? "dictation", source:"web_button"); return snapshot()
-        case "stop": await stopRun(source:"web_stop"); return snapshot()
-        case "cancel": cancelRun(source:"web_cancel"); return snapshot()
+        case "toggle": await toggle(mode: args["mode"] as? String ?? "dictation", source:"web_button"); return ["phase":phase]
+        case "stop": await stopRun(source:"web_stop"); return ["phase":phase]
+        case "cancel": cancelRun(source:"web_cancel"); return ["phase":phase]
         case "beginShortcutCapture":
             guard !ZiVoicePaths.isPreviewBuild else { throw ZiError("独立试用版不接管全局快捷键，请使用窗口录音按钮。") }
             guard phase == "idle", window.isKeyWindow else { throw ZiError("请先激活 ZiVoice 窗口，再录入快捷键。") }

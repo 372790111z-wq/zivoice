@@ -98,8 +98,71 @@ final class FixtureProtocol: URLProtocol {
     override func stopLoading() { work?.cancel(); work = nil }
 }
 
+@MainActor func historyPersistenceChecks() async throws -> [String] {
+    let fm = FileManager.default
+    let dir = fm.temporaryDirectory.appendingPathComponent("zivoice-history-" + UUID().uuidString)
+    let store = try StateStore(directory: dir)
+    defer { try? fm.removeItem(at:dir) }
+    var passed = [String]()
+    func check(_ ok:Bool,_ label:String) throws {
+        guard ok else { throw ZiError("历史写入测试失败 " + label) }
+        passed.append(label)
+    }
+    func roundtrip(_ label:String) throws {
+        let decoded = try JSONDecoder().decode(DiskState.self, from:Data(contentsOf:store.file))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try check(try encoder.encode(decoded) == encoder.encode(store.state),label)
+    }
+    try store.save()
+    try roundtrip("empty-history")
+    var row = VoiceRecord()
+    row.rawText = #"引号 "records":[] 和 emoji 🎧"#
+    try store.upsert(row)
+    var second = VoiceRecord()
+    second.audioRetention = "keep"
+    try store.upsert(second)
+    try roundtrip("special-characters")
+    store.primeHistory()
+    var failed = false
+    for n in 0..<32 {
+        row.status = "recording"
+        row.timingMs = ["test":n]
+        store.checkpoint(row) { _ in failed = true }
+        if n == 10 { try store.addTerm("ZiVoice") }
+    }
+    row.status = "cancelled"
+    try store.upsert(row)
+    await Task.yield()
+    try check(!failed && store.state.records.last?.timingMs?["test"] == 31, "queued-write-drain")
+    try roundtrip("cancellation-wins")
+    store.state.records[0].deleted = true
+    store.state.records[0].rawText = "直接修改"
+    try store.upsert(row)
+    try roundtrip("external-edit-invalidates-cache")
+    let mode = try fm.attributesOfItem(atPath:store.file.path)[.posixPermissions] as? NSNumber
+    try check(mode?.intValue == 0o600,"owner-only")
+    var duplicate = row
+    duplicate.rawText = "同编号的历史记录也要保留"
+    store.state.records.append(duplicate)
+    try store.save()
+    try roundtrip("duplicate-id-fallback")
+    store.state.records.removeLast()
+    try store.save()
+    var invalid = row
+    invalid.duration = .nan
+    var rejected = false
+    do { try store.upsert(invalid) } catch { rejected = true }
+    try check(rejected && store.state.records.last?.duration.isFinite == true,"failed-save-rollback")
+    try roundtrip("failed-save-on-disk")
+    try store.upsert(second)
+    try roundtrip("failed-save-cache-recovery")
+    return passed
+}
+
 @MainActor func runSelfTests() async throws {
     var passed: [String] = try refinementPolicyTests()
+    passed += try await historyPersistenceChecks()
     passed += try fnGateChecks()
     passed += try dictionaryChecks()
     passed += try await dictionaryDeliveryObserverChecks()

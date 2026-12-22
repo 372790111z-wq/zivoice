@@ -98,6 +98,7 @@ struct VoiceRecord: Codable, Identifiable {
     var publicSampleMs: Int?
     var deliveryMs: Int?
     var postStopElapsedMs: Int?
+    var timingMs: [String:Int]?
     var translation: TranslationRoute?
     var delivery = "pending"
     var dictionaryApplied = false
@@ -122,10 +123,55 @@ struct DiskState: Codable { var preferences = Preferences(); var records: [Voice
 struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
 struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
 
+// Only the serial writer touches encoded rows. Each transaction still replaces
+// a complete, backwards-readable snapshot. An out-of-band edit invalidates all rows.
+private final class HistoryWriter: @unchecked Sendable {
+    let queue = DispatchQueue(label:"com.zivoice.history", qos:.utility)
+    private var rows = [String:Data]()
+    private var revision: UInt64?
+    func encode(_ snapshot:DiskState, revision:UInt64, changed:String?) throws -> Data {
+        dispatchPrecondition(condition:.onQueue(queue))
+        if self.revision != revision { rows.removeAll(); self.revision = revision }
+        if let changed { rows.removeValue(forKey:changed) }
+        let encoder = JSONEncoder()
+        var header = snapshot
+        header.records = []
+        let data = try encoder.encode(header)
+        let marker = Data(#""records":[]"#.utf8)
+        guard let match = data.range(of:marker),
+              data.range(of:marker,in:match.upperBound..<data.endIndex) == nil,
+              Set(snapshot.records.map(\.id)).count == snapshot.records.count else {
+            rows.removeAll()
+            return try encoder.encode(snapshot)
+        }
+        var output = Data()
+        output.reserveCapacity(data.count + rows.values.reduce(0){ $0 + $1.count + 1 })
+        output.append(data[..<(match.upperBound-1)])
+        for (i,row) in snapshot.records.enumerated() {
+            if i > 0 { output.append(44) }
+            if let bytes = rows[row.id] { output.append(bytes) }
+            else {
+                let bytes = try encoder.encode(row)
+                rows[row.id] = bytes
+                output.append(bytes)
+            }
+        }
+        output.append(data[(match.upperBound-1)...])
+        return output
+    }
+    func write(_ snapshot:DiskState, revision:UInt64, changed:String?, to file:URL) throws {
+        try encode(snapshot,revision:revision,changed:changed).write(to:file,options:.atomic)
+        try FileManager.default.setAttributes([.posixPermissions:0o600], ofItemAtPath:file.path)
+    }
+}
+
 final class StateStore {
     let directory: URL
     let file: URL
-    var state: DiskState
+    private let writer = HistoryWriter()
+    private var revision:UInt64 = 0
+    private var editingRow = false
+    var state: DiskState { didSet { if !editingRow { revision &+= 1 } } }
     init(directory: URL? = nil) throws {
         self.directory = directory ?? ZiVoicePaths.support
         file = self.directory.appendingPathComponent("state.json")
@@ -139,10 +185,14 @@ final class StateStore {
             state.needsAutomaticLocalSetup=false
         }
     }
-    func save() throws {
-        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(state).write(to: file, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    func primeHistory() {
+        let snapshot = state, token = revision
+        writer.queue.async { [writer] in _ = try? writer.encode(snapshot,revision:token,changed:nil) }
+    }
+    func save() throws { try persist(changed:nil) }
+    private func persist(changed:String?) throws {
+        let snapshot = state, token = revision
+        try writer.queue.sync { try writer.write(snapshot,revision:token,changed:changed,to:file) }
     }
     // Called only after the packaged models have actually loaded. Legacy profiles stay untouched.
     func finishAutomaticLocalSetup() throws {
@@ -153,11 +203,26 @@ final class StateStore {
         state.needsAutomaticLocalSetup = false
         do { try save() } catch { state = previous; throw error }
     }
-    func upsert(_ record: VoiceRecord) throws {
-        let previous = state.records
+    private func stage(_ record:VoiceRecord) {
+        editingRow = true
+        defer { editingRow = false }
         if let i = state.records.firstIndex(where: { $0.id == record.id }) { state.records[i] = record }
         else { state.records.insert(record, at: 0) }
-        do { try save() } catch { state.records = previous; throw error }
+    }
+    // In-flight progress only. Terminal saves, cancellation and user edits
+    // synchronously drain earlier snapshots and always win over queued progress.
+    func checkpoint(_ record:VoiceRecord, failure:@escaping @MainActor (Error)->Void) {
+        stage(record)
+        let snapshot = state, token = revision
+        writer.queue.async { [writer,file] in
+            do { try writer.write(snapshot,revision:token,changed:record.id,to:file) }
+            catch { DispatchQueue.main.async { failure(error) } }
+        }
+    }
+    func upsert(_ record: VoiceRecord) throws {
+        let previous = state.records
+        stage(record)
+        do { try persist(changed:record.id) } catch { state.records = previous; throw error }
     }
     func addTerm(_ text: String, aliases: [String] = [], source: String = "manual") throws {
         let term = try validatedTerm(text)

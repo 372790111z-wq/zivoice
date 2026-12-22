@@ -20,7 +20,11 @@ import Darwin
     private var epoch = UUID()
     static var executable: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/zivoice-asr-worker") }
 
-    func warm(model: URL) { Task { try? await prepare(model: model) } }
+    func warm(model: URL) {
+        guard modelPath != model.path || (preparation == nil && !(ready && host?.isRunning == true)) else { return }
+        let ticket = epoch
+        Task { if ticket == epoch { try? await prepare(model:model) } }
+    }
     func ensureReady(model: URL) async throws { try await prepare(model:model) }
     func stop() {
         epoch = UUID(); ready = false; busy = false
@@ -35,8 +39,8 @@ import Darwin
     }
     private func prepare(model: URL) async throws {
         try Task.checkCancellation()
-        if modelPath == model.path, host?.isRunning == true {
-            if ready { return }
+        if modelPath == model.path {
+            if ready && host?.isRunning == true { return }
             if let preparation { return try await preparation.value }
         }
         stop(); modelPath = model.path

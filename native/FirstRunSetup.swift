@@ -203,23 +203,37 @@ import CryptoKit
         guard let enumerator = FileManager.default.enumerator(at:pythonRoot,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey]) else { throw ZiError("运行环境目录缺失。") }
         var actualFiles = Set<String>(), actualLinks = Set<String>()
         for case let url as URL in enumerator {
-            let name = String(url.path.dropFirst(root.path.count+1))
-            let attributes = try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
-            if attributes.isSymbolicLink == true {
-                actualLinks.insert(name)
-                guard value.links[name] == (try FileManager.default.destinationOfSymbolicLink(atPath:url.path)), url.resolvingSymlinksInPath().path.hasPrefix(pythonRoot.path+"/") else { throw ZiError("运行环境链接异常。") }
-            } else if attributes.isRegularFile == true { actualFiles.insert(name) }
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let name = String(url.path.dropFirst(root.path.count+1))
+                let attributes = try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+                if attributes.isSymbolicLink == true {
+                    actualLinks.insert(name)
+                    guard value.links[name] == (try FileManager.default.destinationOfSymbolicLink(atPath:url.path)), url.resolvingSymlinksInPath().path.hasPrefix(pythonRoot.path+"/") else { throw ZiError("运行环境链接异常。") }
+                } else if attributes.isRegularFile == true { actualFiles.insert(name) }
+            }
         }
         guard actualFiles == Set(value.files.keys.filter { $0.hasPrefix("Python/") }), actualLinks == Set(value.links.keys) else { throw ZiError("运行环境包含未知或缺失的文件。") }
+        let prefix = root.path + "/"
+        let hex = Array("0123456789abcdef".utf8)
         for (name,entry) in value.files {
-            let url = root.appendingPathComponent(name).standardizedFileURL
-            guard !name.hasPrefix("/"), !name.split(separator:"/").contains(".."), url.path.hasPrefix(root.path+"/"), url.resolvingSymlinksInPath().path.hasPrefix(root.resolvingSymlinksInPath().path+"/") else { throw ZiError("运行环境路径异常。") }
-            let attributes = try FileManager.default.attributesOfItem(atPath:url.path)
-            guard (attributes[.size] as? NSNumber)?.int64Value == entry.bytes else { throw ZiError("运行环境文件不完整。") }
-            let handle = try FileHandle(forReadingFrom:url); defer { try? handle.close() }
-            var hash = SHA256()
-            while let data = try handle.read(upToCount:1<<20), !data.isEmpty { hash.update(data:data) }
-            guard hash.finalize().map({String(format:"%02x",$0)}).joined() == entry.sha256 else { throw ZiError("运行环境校验失败。") }
+            try Task.checkCancellation()
+            try autoreleasepool {
+                let url = root.appendingPathComponent(name).standardizedFileURL
+                guard !name.hasPrefix("/"), !name.split(separator:"/").contains(".."), url.path.hasPrefix(root.path+"/"), url.resolvingSymlinksInPath().path.hasPrefix(prefix) else { throw ZiError("运行环境路径异常。") }
+                let attributes = try FileManager.default.attributesOfItem(atPath:url.path)
+                guard (attributes[.size] as? NSNumber)?.int64Value == entry.bytes else { throw ZiError("运行环境文件不完整。") }
+                let handle = try FileHandle(forReadingFrom:url); defer { try? handle.close() }
+                var hash = SHA256()
+                while let data = try handle.read(upToCount:1<<20), !data.isEmpty { hash.update(data:data) }
+                var digest = [UInt8]()
+                digest.reserveCapacity(64)
+                for byte in hash.finalize() {
+                    digest.append(hex[Int(byte >> 4)])
+                    digest.append(hex[Int(byte & 15)])
+                }
+                guard entry.sha256.utf8.elementsEqual(digest) else { throw ZiError("运行环境校验失败。") }
+            }
         }
     }
 }
