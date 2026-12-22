@@ -47,6 +47,8 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
         if let value = TextDelivery.expectedValue(before:prior,text:text), let selection = prior.selection { state = EditorSnapshot(value:value,selection:NSRange(location:selection.location+text.utf16.count,length:0)) }
     }
     func replaceAX(_ text: String) -> Int32 { axCalls += 1; if unexpectedAXValue { state.value = "partial-unexpected" } else if axChangesValue { apply(text) }; return 0 }
+    var fallbackReady = false
+    func acceptsClipboardFallback() -> Bool { fallbackReady && isCurrent() && dispatchRoute() == .paste }
     var route = DictationRoute.paste
     func dispatchRoute() -> DictationRoute { canPaste ? route : .copyOnly }
     var changedRoute: DictationRoute?
@@ -108,6 +110,87 @@ private final class UnreadablePasteboardFixture: NSObject, NSPasteboardItemDataP
     let failedDispatch = FixtureEditor(); failedDispatch.pasteFailure = "clipboard_unavailable"
     let failedResult = try await TextDelivery.dispatch("不重试",to:failedDispatch)
     try check(failedResult.status == "card" && failedDispatch.pasteCalls == 1 && failedDispatch.snapshotCalls == 0,"dispatch-preparation-failure-is-not-retried")
+    do {
+        let webCommit = LocalFieldCommit()
+        var reply: (@MainActor (String?) -> Void)?
+        let delayed = Task { @MainActor in await webCommit.submit { reply = $0 } }
+        while reply == nil { await Task.yield() }
+        try check(webCommit.pending,"no-cancellation-while-awaiting-reply")
+        var duplicate = false
+        let blocked = await webCommit.submit { _ in duplicate = true }
+        try check(!duplicate && blocked == nil && webCommit.pending,"no-second-commit")
+        reply?("inserted"); reply?("blocked")
+        let firstReply = await delayed.value
+        try check(firstReply == "inserted" && !webCommit.pending,"first-reply-wins")
+        let timeout = await webCommit.submit(timeout:0.005) { reply = $0 }
+        reply?("inserted")
+        try check(timeout == nil && !webCommit.pending,"timeout-cannot-be-replayed")
+        // A focused group may itself be a rich editor. Unsafe descendants
+        // invalidate the whole route, even if the parent otherwise accepts paste.
+        for sub in ["locked","password","selection","other-window","unrelated","button","input"] {
+            for system in ["group","input","other-window"] {
+                let chosen = TextDelivery.resolveEditor(root:"group",nested:sub,system:system,same:==,valid:{$0=="input"})
+                let valid = sub == "input" && system != "other-window"
+                try check(chosen == (valid ? "input":nil),"group-refuses-unsafe-child-"+sub+"-"+system)
+            }
+        }
+        let original = TextDelivery.resolveEditor(root:"editor",nested:nil,system:"editor",same:==,valid:{_ in false})
+        let replaced = TextDelivery.resolveEditor(root:"editor",nested:"password",system:"editor",same:==,valid:{_ in false})
+        try check(original == "editor" && replaced == nil && replaced != original,"group-focus-rechecked-before-post")
+        for status in ["dispatched","inserted","card","unconfirmed"] {
+            let result = TextDeliveryResult(status:status,method:"fixture",reason:"fixture")
+            try check(TextDelivery.sentDictation(result) == ["dispatched","inserted"].contains(status),"preserve-history-and-risk-"+status)
+        }
+    }
+    for role in ["AXTextField","AXTextArea","AXSearchField","AXGroup","AXButton","AXCheckBox","AXStaticText","AXSecureTextField"] {
+        for focused:Bool? in [true,false,nil] {
+            for enabled:Bool? in [true,false,nil] {
+                for editable:Bool? in [true,false,nil] {
+                    for secure in [false,true] {
+                        for caret in [nil,NSRange(location:0,length:0),NSRange(location:0,length:1),NSRange(location:NSNotFound,length:0)] {
+                            let allowed = TextDelivery.acceptsNestedEditor(role:role,subrole:secure ? "AXSecureTextField" : "",
+                                focused:focused,enabled:enabled,editable:editable,range:caret)
+                            let expected = ["AXTextField","AXTextArea","AXSearchField"].contains(role) &&
+                                focused == true && enabled == true && editable != false && !secure && caret == NSRange(location:0,length:0)
+                            try check(allowed == expected,"nested-focus-proof-"+String(passed.count))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for failure in ["clipboard_unreadable_format","clipboard_read_unavailable","clipboard_unavailable",
+                    "clipboard_changed_during_preparation","clipboard_write_failed","modifier_held","dispatch_interrupted"] {
+        let editor = FixtureEditor()
+        editor.fallbackReady = true; editor.pasteFailure = failure
+        let result = try await TextDelivery.dispatch("本地输入",to:editor)
+        let safe = ["clipboard_unreadable_format","clipboard_read_unavailable"].contains(failure)
+        try check(result.status == (safe ? "inserted":"card") && editor.pasteCalls == 1 && editor.axCalls == (safe ? 1:0) &&
+                  editor.directCalls == 0 && editor.state.value == (safe ? "本地输入":""),"fallback-only-before-write-"+failure)
+    }
+    for variant in ["secure","focus","range","changed","selection","weak","opaque","newline","oversize","partial","unconfirmed"] {
+        let editor = FixtureEditor()
+        editor.fallbackReady = variant != "secure"; editor.pasteFailure = "clipboard_unreadable_format"
+        switch variant {
+        case "focus": editor.loseFocusAfterAttempt = true
+        case "range": editor.state.selection = NSRange(location:1,length:0)
+        case "changed": editor.snapshotTransform = { state in
+            var changed = state; if editor.snapshotCalls > 1 { changed.value = "用户新增" }; return changed
+        }
+        case "selection": editor.selectionAtCapture = NSRange(location:0,length:1)
+        case "weak": editor.route = .pasteWithCopy
+        case "opaque": editor.state.value = nil
+        case "partial": editor.unexpectedAXValue = true
+        case "unconfirmed": editor.axChangesValue = false
+        default: break
+        }
+        let value = variant == "newline" ? "不\n提交" : variant == "oversize" ? String(repeating:"字",count:513) : "本机"
+        let result = try await TextDelivery.dispatch(value,to:editor)
+        let attempted = variant == "partial" || variant == "unconfirmed"
+        try check(result.status == (attempted ? "unconfirmed":"card") && editor.axCalls == (attempted ? 1:0) &&
+                  editor.directCalls == 0 && editor.pasteCalls == 1,"clipboard-no-retry-"+variant)
+        editor.snapshotTransform = nil
+    }
     let cancelledDispatch = FixtureEditor()
     let cancelledTask = Task { @MainActor in try await TextDelivery.dispatch("取消",to:cancelledDispatch) }
     cancelledTask.cancel()

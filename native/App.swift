@@ -1,8 +1,31 @@
+import Carbon.HIToolbox
 import AppKit
 import WebKit
 import AVFoundation
 import Speech
 import ServiceManagement
+
+// A web edit, once submitted, cannot be rolled back by cancelling the ASR task.
+// Keep cancellation closed until the one-shot reply has been accounted for.
+@MainActor final class LocalFieldCommit {
+    private(set) var pending = false
+    func submit(timeout:TimeInterval = 3,
+                send: (@escaping @MainActor (String?) -> Void) -> Void) async -> String? {
+        guard !pending, !Task.isCancelled else { return nil }
+        pending = true
+        defer { pending = false }
+        return await withCheckedContinuation { continuation in
+            var resolved = false
+            let finish: @MainActor (String?) -> Void = { value in
+                guard !resolved else { return }
+                resolved = true
+                continuation.resume(returning:value)
+            }
+            DispatchQueue.main.asyncAfter(deadline:.now()+timeout) { finish(nil) }
+            send(finish)
+        }
+    }
+}
 
 @MainActor final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     let store: StateStore
@@ -47,6 +70,48 @@ import ServiceManagement
     var dictionaryNoticeTask:Task<Void,Never>?
     var appleSession: (any AppleRecognitionSession)?
     var current: VoiceRecord?
+    // Do not expose a generic web editing bridge. Only the bundled main page
+    // can consume a one-use recording ID; the page never returns field contents.
+    private let localCommit = LocalFieldCommit()
+    private var localRecording: String?
+    private var localPageReady: Bool {
+        guard let window, let web, NSApp.isActive, window.isKeyWindow, window.isVisible,
+              !window.isMiniaturized, web.window === window, !IsSecureEventInputEnabled(),
+              let page = Bundle.main.url(forResource:"index",withExtension:"html",subdirectory:"web")
+        else { return false }
+        return web.url?.standardizedFileURL == page.standardizedFileURL
+    }
+    private func armLocalField(_ record: VoiceRecord) {
+        localRecording = nil
+        guard record.mode == "dictation", !ZiVoicePaths.isPreviewBuild, localPageReady else { return }
+        let id = record.id
+        localRecording = id
+        web.callAsyncJavaScript("return localDictation.arm(token)", arguments:["token":id],
+                                in:nil, in:.page) { [weak self] result in
+            guard let self, self.localRecording == id else { return }
+            if case .success(let value) = result, value as? Bool == false { self.localRecording = nil }
+        }
+    }
+    private func insertLocal(_ text:String, id:String) async -> TextDeliveryResult {
+        let blocked = TextDeliveryResult(status:"card",method:"none",reason:"local_focus_changed")
+        guard localRecording == id, localPageReady, current?.id == id, phase == "delivering",
+              !Task.isCancelled else { return blocked }
+        localRecording = nil
+        let status = await localCommit.submit { finish in
+            web.callAsyncJavaScript("return Date.now() <= expires ? localDictation.insert(token, text) : 'blocked'",
+                                    arguments:["token":id,"text":text,"expires":Date().addingTimeInterval(2).timeIntervalSince1970*1000], in:nil, in:.page) { result in
+                switch result {
+                case .success(let value): finish(value as? String)
+                case .failure: finish(nil)
+                }
+            }
+        }
+        switch status {
+        case "inserted": return TextDeliveryResult(status:"inserted",method:"local_field",reason:"local_field_verified")
+        case "blocked": return blocked
+        default: return TextDeliveryResult(status:"unconfirmed",method:"local_field",reason:"local_readback_unknown")
+        }
+    }
     var target: FocusTarget?
     var activeTask: Task<Void, Never>?
     let updates = ReleaseUpdates()
@@ -255,7 +320,7 @@ import ServiceManagement
     }
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(copyLatestTranscription) { return phase == "idle" && latestTranscription != nil }
-        if menuItem.action == #selector(cancelPressed(_:)) { return phase != "idle" }
+        if menuItem.action == #selector(cancelPressed(_:)) { return phase != "idle" && !localCommit.pending }
         if menuItem.action == #selector(selectMic(_:)) { return phase == "idle" }
         if [#selector(dictationPressed), #selector(translationPressed), #selector(askPressed)].contains(menuItem.action) { return phase == "idle" || phase == "recording" }
         return menuItem.action != nil
@@ -559,6 +624,7 @@ import ServiceManagement
         generation += 1; let ticket = generation
         var record = VoiceRecord(); record.mode = mode; record.audioRetention = preferences.audioRetention; recorder.sourceURL = nil; record.targetApplication = target?.application ?? "结果卡片"; current = record; sessionPreferences = preferences; setPhase("starting")
         record.refinementLevel = mode == "dictation" ? preferences.refinementLevel : nil; record.startSource = source; record.targetMetadata = target?.metadata; current = record
+        armLocalField(record)
         consumeASRDiagnostic(mode:mode,provider:preferences.asr.provider,recordID:record.id)
         services.warmASR(preferences.asr)
         if LocalTextModel.usesLocal(preferences, mode: mode) { localText.warm() }
@@ -609,7 +675,7 @@ import ServiceManagement
             activeTask = Task { await self.process(record: record, url: url, preferences: preferences, ticket: ticket, liveApple: live, stoppedAt: stoppedAt, stoppedUptime: stoppedUptime) }
         } catch { if var record = current { record.audioPath = recorder.sourceURL?.path; current = record }; failRun(error) }
     }
-    func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil, recoveryPreview: Bool = false, captureDeliveryTarget: @MainActor () -> FocusTarget? = { FocusTarget.capture() }) async {
+    func process(record: VoiceRecord, url: URL, preferences: Preferences, ticket: Int, liveApple: (any AppleRecognitionSession)? = nil, stoppedAt: Date? = nil, stoppedUptime: Double? = nil, recoveryPreview: Bool = false, captureDeliveryTarget: @MainActor () -> FocusTarget? = { FocusTarget.capture(dictation:true) }) async {
         // Preserve a usable transcript across all failed retry stages, including
         // local refinement timeout and final persistence failure.
         let retryOriginal = ZiVoicePaths.protectsMusic && recoveryPreview && !record.rawText.isEmpty ? record : nil
@@ -763,13 +829,15 @@ import ServiceManagement
             record.finalText = genericFinal; current = record; setPhase("delivering")
             await Task.yield()
             guard ticket == generation else { return }; try Task.checkCancellation()
+            let local = record.mode == "dictation" && localRecording == record.id &&
+                !ZiVoicePaths.isPreviewBuild && !recoveryPreview
             var deliveredText = genericFinal
             var styleScenario: StyleScenario?
             var preDispatchFieldValue: String?
             if !ZiVoicePaths.isPreviewBuild, !recoveryPreview, record.mode == "dictation" {
                 // Always re-capture the destination. Never dispatch a personalized
                 // result into a different scenario or retry the model behind the user.
-                target = captureDeliveryTarget()
+                target = local ? nil : captureDeliveryTarget()
                 let resolved = StyleScenario.resolve(bundleIdentifier: target?.bundleIdentifier)
                 if let promptedScenario, promptedScenario != resolved { target = nil }
                 record.targetApplication = target?.application ?? "结果卡片"
@@ -798,7 +866,10 @@ import ServiceManagement
             }
             let deliveryStarted = Date()
             let outcome: TextDeliveryResult
-            if record.translation?.manual == true, !recoveryPreview {
+            if local {
+                outcome = await insertLocal(genericFinal,id:record.id)
+                if outcome.status == "inserted" { record.targetApplication = "ZiVoice" }
+            } else if record.translation?.manual == true, !recoveryPreview {
                 outcome = TextDeliveryResult(status:"card",method:"none",reason:"manual_translation")
             } else if !ZiVoicePaths.isPreviewBuild, !recoveryPreview, record.mode != "ask", let target {
                 let dictation = record.mode == "dictation"
@@ -807,7 +878,7 @@ import ServiceManagement
             }
             else { outcome = TextDeliveryResult(status:"card",method:"none",reason:recoveryPreview ? "retry_preview" : ZiVoicePaths.isPreviewBuild ? "audio_trial_preview" : record.mode == "ask" ? "answer_card" : "no_target") }
             guard ticket == generation else { return }; try Task.checkCancellation()
-            if record.mode == "dictation", outcome.status == "dispatched" {
+            if record.mode == "dictation", TextDelivery.sentDictation(outcome), !local {
                 final = deliveredText
                 record.finalText = deliveredText
             } else {
@@ -816,7 +887,7 @@ import ServiceManagement
             }
             let delivered = outcome.status == "inserted"
             if record.mode == "dictation", store.state.preferences.styleLearningEnabled, outcome.status != "dispatched", !recoveryPreview {
-                styleFeedback = "未发送到输入框，本次不学习"
+                styleFeedback = delivered ? "本次输入不参与学习" : "未发送到输入框，本次不学习"
             }
             record.deliveryRun = outcome
             record.deliveryMs = Int(Date().timeIntervalSince(deliveryStarted) * 1000)
@@ -828,7 +899,7 @@ import ServiceManagement
             if discard { removeAudio(record) }
             current = record; lastMessage = outcome.status == "dispatched" ? "已发送到 \(record.targetApplication)" : delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "displayed" ? "文字已显示；原内容变化未核验。" : outcome.status == "unconfirmed" ? "已尝试输入，未能核验；可查看或复制结果，请先检查原输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
             presentDelivery(outcome,record:record)
-            if record.refinement?.status == "model_direct", outcome.status == "dispatched", record.processingNote != nil {
+            if record.refinement?.status == "model_direct", TextDelivery.sentDictation(outcome), record.processingNote != nil {
                 showTransientNotice("请核对整理稿")
             }
             if outcome.status == "dispatched",record.mode == "dictation",store.state.preferences.useDictionary,store.state.preferences.learnDictionary == true,let target {
@@ -951,6 +1022,7 @@ import ServiceManagement
         return true
     }
     func cancelRun(message: String = "任务已取消，未自动交付。", source: String = "unspecified") {
+        guard !localCommit.pending else { return }
         stopDictionaryLearning(); stopStyleLearning()
         asrDiagnosticRecordID = nil
         visibleTranslation?.close()

@@ -164,6 +164,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt
     func finishPaste(confirmed: Bool)
     // Decide from the current editing affordances without reading field text.
+    func acceptsClipboardFallback() -> Bool
     func dispatchRoute() -> DictationRoute
     func beginDispatch(_ text: String, expecting route: DictationRoute) -> PasteAttempt
 }
@@ -172,6 +173,7 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
     var canTypeDirect: Bool { false }
     var hasUnselectedNativeCaret: Bool { false }
     func beginDirectInput(_ text:String, before:EditorSnapshot) -> DirectInputAttempt { .notPosted("direct_input_unsupported") }
+    func acceptsClipboardFallback() -> Bool { false }
     func dispatchRoute() -> DictationRoute { .copyOnly }
     func beginDispatch(_ text: String, expecting route: DictationRoute) -> PasteAttempt { .notPosted("dispatch_unsupported") }
     func capabilities() -> EditorCapabilities { EditorCapabilities(canReplaceAX:canReplaceAX,canPaste:canPaste) }
@@ -198,6 +200,24 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         return "focus_unavailable"
     }
     static func allowsEditing(role: String, subrole: String) -> Bool { role != "AXSecureTextField" && subrole != "AXSecureTextField" }
+    // AX providers may expose the same focused node via multiple paths.
+    // Absence of a child can preserve a custom editor. Ambiguous or unsafe
+    // children must never fall back to posting a paste to the parent.
+    static func resolveEditor<T>(root:T, nested:T?, system:T?, same:(T,T)->Bool, valid:(T)->Bool) -> T? {
+        let candidates = [nested,system].compactMap{$0}.filter{!same($0,root)}
+        guard let field = candidates.first else { return root }
+        guard candidates.allSatisfy({same($0,field)}), valid(field) else { return nil }
+        return field
+    }
+    static func sentDictation(_ outcome:TextDeliveryResult) -> Bool {
+        outcome.status == "dispatched" || outcome.status == "inserted"
+    }
+    static func acceptsNestedEditor(role:String, subrole:String, focused:Bool?, enabled:Bool?,
+                                    editable:Bool?, range:NSRange?) -> Bool {
+        guard let range, range.location >= 0, range.location != NSNotFound, range.length == 0 else { return false }
+        return focused == true && enabled == true && editable != false &&
+            allowsEditing(role:role,subrole:subrole) && ["AXTextField","AXTextArea","AXSearchField"].contains(role)
+    }
     static func dictationRoute(role: String, subrole: String, editable: Bool?,
                                textSetter: Bool, caret: Bool, canvas: Bool = false) -> DictationRoute {
         guard allowsEditing(role:role, subrole:subrole), editable != false else { return .copyOnly }
@@ -331,7 +351,30 @@ enum EditorFocusState { case same, changed, retryableUnavailable, unavailable }
         case .posted:
             return TextDeliveryResult(status:"dispatched",method:"native_paste",reason:"paste_event_posted",
                                       offerCopy:route == .pasteWithCopy)
-        case .notPosted(let reason): return TextDeliveryResult(status:"card",method:"none",reason:reason)
+        case .notPosted(let reason):
+            // These two failures happen before clearContents and before posting.
+            // Address the exact AX element once; never type simulated keys, replace
+            // an entire value, or retry after an ambiguous write.
+            let blocked = TextDeliveryResult(status:"card",method:"none",reason:reason)
+            guard route == .paste, ["clipboard_unreadable_format","clipboard_read_unavailable"].contains(reason),
+                  DirectInputPlan.chunks(text) != nil, !Task.isCancelled,
+                  let caret = endpoint.selectionAtCapture, caret.length == 0,
+                  endpoint.acceptsClipboardFallback() else { return blocked }
+            let before = endpoint.snapshot()
+            guard before.verifiable, before.selection == caret,
+                  let expected = expectedValue(before:before,text:text),
+                  endpoint.snapshot() == before, endpoint.acceptsClipboardFallback(),
+                  !Task.isCancelled else { return blocked }
+            let status = endpoint.replaceAX(text)
+            let uncertain = TextDeliveryResult(status:"unconfirmed",method:"ax_selected_text",
+                                              reason:"clipboard_fallback_unconfirmed",axStatus:status)
+            guard status == 0, endpoint.isCurrent() else { return uncertain }
+            let after = endpoint.snapshot()
+            guard after.verifiable, after.value == expected,
+                  after.selection == NSRange(location:caret.location+text.utf16.count,length:0),
+                  endpoint.isCurrent() else { return uncertain }
+            return TextDeliveryResult(status:"inserted",method:"ax_selected_text",
+                                      reason:"clipboard_fallback_verified",axStatus:status)
         }
     }
 

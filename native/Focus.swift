@@ -54,19 +54,76 @@ import Carbon.HIToolbox
         return IsSecureEventInputEnabled() || !TextDelivery.allowsEditing(role:role,subrole:subrole) ||
             attribute(element,"AXProtectedContent") as? Bool == true
     }
-    static func capture(readSelection: Bool = false) -> FocusTarget? {
+    private var focusContainer: AXUIElement?
+    private var isDictation = false
+    private static func node(_ source:AXUIElement,_ name:String) -> AXUIElement? {
+        guard let value = attribute(source,name), CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        let result = unsafeBitCast(value,to:AXUIElement.self)
+        AXUIElementSetMessagingTimeout(result,0.08)
+        return result
+    }
+    // Some WebKit/Chromium hosts report a landmark instead of the focused
+    // text control. Follow explicit focus evidence, never the first input on a page.
+    private static func editor(in root:AXUIElement, window:AXUIElement?, pid:pid_t) -> AXUIElement? {
+        guard let window, !isProtected(root), attribute(root,kAXEnabledAttribute) as? Bool != false,
+              attribute(root,"AXIsEditable") as? Bool != false else { return nil }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system,0.08)
+        // An unsupported child query means the provider has no such path.
+        // A timed-out or malformed query is not evidence that the root owns focus.
+        var raw:CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(root,kAXFocusedUIElementAttribute as CFString,&raw)
+        let nested:AXUIElement?
+        if result == .attributeUnsupported || result == .noValue { nested = nil }
+        else if result == .success, let raw, CFGetTypeID(raw) == AXUIElementGetTypeID() {
+            let field = unsafeBitCast(raw,to:AXUIElement.self)
+            AXUIElementSetMessagingTimeout(field,0.08)
+            nested = field
+        } else { return nil }
+        guard let global = node(system,kAXFocusedUIElementAttribute) else { return nil }
+        return TextDelivery.resolveEditor(root:root,nested:nested,system:global,same:{CFEqual($0,$1)}) { field in
+            var owner:pid_t = 0
+            guard AXUIElementGetPid(field,&owner) == .success, owner == pid,
+                  let fieldWindow = node(field,kAXWindowAttribute), CFEqual(window,fieldWindow),
+                  !isProtected(field), let role = attribute(field,kAXRoleAttribute) as? String,
+                  TextDelivery.acceptsNestedEditor(role:role,subrole:attribute(field,kAXSubroleAttribute) as? String ?? "",
+                    focused:attribute(field,kAXFocusedAttribute) as? Bool, enabled:attribute(field,kAXEnabledAttribute) as? Bool,
+                    editable:attribute(field,"AXIsEditable") as? Bool, range:range(field)) else { return false }
+            var child = field
+            for _ in 0..<10 {
+                guard let parent = node(child,kAXParentAttribute), !CFEqual(child,parent) else { return false }
+                if CFEqual(parent,root) { return true }
+                child = parent
+            }
+            return false
+        }
+    }
+    static func capture(readSelection: Bool = false, dictation:Bool = false) -> FocusTarget? {
+        let clicks = CGEventSource.counterForEventType(.combinedSessionState,eventType:.leftMouseDown)
+        let keys = CGEventSource.counterForEventType(.combinedSessionState,eventType:.keyDown)
         guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let applicationElement = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(applicationElement,0.25)
         guard let focused = attribute(applicationElement,kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        let element = unsafeBitCast(focused,to:AXUIElement.self)
-        AXUIElementSetMessagingTimeout(element,0.25)
+        let original = unsafeBitCast(focused,to:AXUIElement.self)
+        AXUIElementSetMessagingTimeout(original,0.25)
+        let window = node(applicationElement,kAXFocusedWindowAttribute)
+        let group = dictation && ["AXGroup","AXWebArea","AXScrollArea","AXSplitGroup","AXLayoutArea","AXDocument"].contains(attribute(original,kAXRoleAttribute) as? String ?? "")
+        let element:AXUIElement
+        if group {
+            guard let resolved = editor(in:original,window:window,pid:app.processIdentifier) else { return nil }
+            element = resolved
+        } else { element = original }
         let role = attribute(element,kAXRoleAttribute) as? String ?? "unknown", subrole = attribute(element,kAXSubroleAttribute) as? String ?? ""
         let selected = readSelection && !isProtected(element) ? attribute(element,kAXSelectedTextAttribute) as? String ?? "" : ""
         let metadata=app.bundleURL.flatMap { Bundle(url:$0) }?.infoDictionary
         let target = FocusTarget(pid:app.processIdentifier,application:app.localizedName ?? "目标应用",bundleIdentifier:app.bundleIdentifier,element:element,selectedText:selected,selection:range(element),role:role,subrole:subrole,webEditor:isWebEditor(element),providerVersion:metadata?["CFBundleShortVersionString"] as? String,providerBuild:metadata?["CFBundleVersion"] as? String)
-        if let window = attribute(applicationElement,kAXFocusedWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID() {
-            target.capturedWindow = unsafeBitCast(window,to:AXUIElement.self)
+        target.capturedWindow = window
+        target.isDictation = dictation
+        if group { target.focusContainer = original }
+        if dictation {
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.pid,
+                  clicks == target.capturedClicks, keys == target.capturedKeys, target.userInputUnchanged else { return nil }
         }
         return target
     }
@@ -108,7 +165,18 @@ import Carbon.HIToolbox
                 return .changed
             }
         }
-        let matches = CFEqual(focused,element)
+        if isDictation, let window = capturedWindow {
+            guard let active = Self.node(app,kAXFocusedWindowAttribute), CFEqual(active,window)
+            else { focusStatus = "window_changed"; return .changed }
+        }
+        let matches:Bool
+        if let root = focusContainer {
+            let current = CFEqual(focused,root) ? Self.editor(in:root,window:capturedWindow,pid:pid) : nil
+            matches = current.map { CFEqual($0,element) } == true
+        } else { matches = CFEqual(focused,element) }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
+            focusStatus = "application_changed"; return .changed
+        }
         focusStatus = matches ? "same_element" : "focused_element_changed"
         return matches ? .same : .changed
     }
@@ -327,6 +395,7 @@ import Carbon.HIToolbox
               let currentRole = Self.attribute(element,kAXRoleAttribute) as? String, currentRole == role,
               Self.range(element) == selectionAtCapture, selectionAtCapture?.location != NSNotFound,
               (selectionAtCapture?.length ?? 0) == 0 else { return .copyOnly }
+        if subrole == "AXLandmarkMain" || subrole == "AXLandmarkNavigation" { return .copyOnly }
         let editable = Self.attribute(element,"AXIsEditable") as? Bool
         let caret = selectionAtCapture != nil
         let standard = TextDelivery.allowsDirectInput(role:role,subrole:subrole) || role == "AXSearchField"
@@ -338,6 +407,16 @@ import Carbon.HIToolbox
         let canvas = canvasCaret?.allows(self,clipboardPrepared:pasteboard != nil) == true
         return TextDelivery.dictationRoute(role:role,subrole:subrole,editable:editable,
                                             textSetter:setter,caret:caret,canvas:canvas)
+    }
+    func acceptsClipboardFallback() -> Bool {
+        guard isDictation, capturedWindow != nil, selectionAtCapture?.length == 0,
+              ["AXTextField","AXTextArea","AXSearchField"].contains(role),
+              Self.attribute(element,kAXFocusedAttribute) as? Bool == true,
+              Self.attribute(element,kAXEnabledAttribute) as? Bool == true,
+              canReplaceAX, dispatchRoute() == .paste, isCurrent(),
+              userInputUnchanged, !Task.isCancelled, !IsSecureEventInputEnabled() else { return false }
+        return CGEventSource.flagsState(.combinedSessionState)
+            .intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift]).isEmpty
     }
     func beginDispatch(_ text: String, expecting route: DictationRoute) -> PasteAttempt {
         guard route != .copyOnly, dispatchRoute() == route, CGPreflightPostEventAccess() else { return .notPosted("dispatch_unavailable") }

@@ -698,3 +698,61 @@ function refinementHistory(x){if(x.mode!=='dictation')return '';const level=x.re
 document.addEventListener('keydown',event=>{const modal=modalStack.length?$(modalStack.at(-1)):null;if(!modal)return;if(event.key==='Escape'){event.preventDefault();if(shortcutEdit){if(shortcutCaptureActive)void stopShortcutCapture();shortcutEdit=null;syncEditing();renderSettings()}else close('#'+modal.id)}if(event.key==='Enter'&&event.target.id==='shortcutValue'){event.preventDefault();$('[data-confirm-shortcut]')?.click()}if(event.key==='Tab'){const nodes=[...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]')].filter(x=>x.getClientRects().length);const first=nodes[0],last=nodes[nodes.length-1];if(event.shiftKey&&(document.activeElement===first||!modal.contains(document.activeElement))){event.preventDefault();last?.focus()}else if(!event.shiftKey&&(document.activeElement===last||!modal.contains(document.activeElement))){event.preventDefault();first?.focus()}}});
 
 document.addEventListener('toggle',event=>{if(event.target.matches('.record-menu,.word-menu')&&event.target.open)$$('.record-menu[open],.word-menu[open]').filter(x=>x!==event.target).forEach(x=>x.open=false)},true);
+
+// Local dictation never simulates a paste. Keep field state inside this page.
+// The one-use token binds a result to the original control and insertion point.
+const localDictation = (() => {
+  let pending = null, composing = false
+  const clear = () => { pending = null }
+  window.addEventListener('blur', clear)
+  document.addEventListener('focusout', () => { clear(); composing = false }, true)
+  document.addEventListener('compositionstart', () => { composing = true; clear() }, true)
+  document.addEventListener('compositionend', () => { composing = false }, true)
+  document.addEventListener('input', clear, true)
+  document.addEventListener('selectionchange', () => {
+    if (pending && (pending.node.selectionStart !== pending.pos || pending.node.selectionEnd !== pending.pos)) clear()
+  })
+  function field() {
+    const node = document.activeElement
+    if (!document.hasFocus() || composing || !node || !node.isConnected ||
+        node.matches(':disabled') || node.readOnly || node.closest('[inert],[hidden],[aria-hidden="true"]') ||
+        !node.getClientRects().length || getComputedStyle(node).visibility !== 'visible' ||
+        node.selectionStart == null || node.selectionStart !== node.selectionEnd) return null
+    const id = node.id
+    if (document.getElementById(id) !== node) return null
+    if (id === 'term' || id === 'termAliases') {
+      if (modalStack.at(-1) !== '#termModal' || !node.closest('#termModal') || $('#addTerm').disabled ||
+          (id === 'term' ? node.type !== 'text' : node.type !== 'textarea')) return null
+    } else if (modalStack.length || !['historySearch','dictionarySearch'].includes(id) || node.type !== 'search') return null
+    return node
+  }
+  function arm(token) {
+    clear()
+    const node = field()
+    if (!node) return false
+    pending = {token, node, id:node.id, value:node.value, pos:node.selectionStart, generation:termDialogGeneration}
+    return true
+  }
+  function insert(token, text) {
+    const saved = pending
+    clear()
+    if (!saved || token !== saved.token || typeof text !== 'string' || !text.trim() ||
+        /[\u0000-\u0009\u000b-\u001f\u007f]/u.test(text)) return 'blocked'
+    const node = field()
+    if (!node || node !== saved.node || node.id !== saved.id || node.value !== saved.value ||
+        node.selectionStart !== saved.pos || saved.generation !== termDialogGeneration) return 'blocked'
+    if (node.type !== 'textarea' && /[\n\u2028\u2029]/u.test(text)) return 'blocked'
+    // Drop only the dictated terminal full stop for a standalone lookup/term.
+    // Neither history nor the transcript is rewritten.
+    const left = saved.value.slice(0,saved.pos), right = saved.value.slice(saved.pos)
+    if ((!left || left.endsWith('\n')) && (!right || right.startsWith('\n')) &&
+        /^[\p{L}\p{N} ._+·-]+。$/u.test(text)) text = text.slice(0,-1)
+    const expected = left + text + right
+    if (node.maxLength >= 0 && expected.length > node.maxLength) return 'blocked'
+    node.setRangeText(text,saved.pos,saved.pos,'end')
+    node.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}))
+    return node.value === expected && node.selectionStart === saved.pos + text.length &&
+      node.selectionEnd === node.selectionStart ? 'inserted' : 'uncertain'
+  }
+  return Object.freeze({arm,insert})
+})()
