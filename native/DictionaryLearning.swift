@@ -289,6 +289,8 @@ extension FocusTarget: DictionaryFieldReader {}
                     baseline = found
                     break
                 }
+                // An unrelated edit before confirmation invalidates the anchor.
+                guard value == priorValue else { return }
             }
             guard let baseline, !Task.isCancelled else { return }
             reason = "未检测到稳定的修改"
@@ -310,7 +312,10 @@ extension FocusTarget: DictionaryFieldReader {}
                 }
                 if edited != inserted, stable >= 3 {
                     reason = ""
-                    receive(inserted, edited, { baseline.text(in: target.dictionaryFieldValue() ?? "") == edited })
+                    receive(inserted, edited, {
+                        guard !Task.isCancelled, let current = target.dictionaryFieldValue() else { return false }
+                        return baseline.text(in: current) == edited
+                    })
                     return
                 }
             }

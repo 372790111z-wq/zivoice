@@ -69,6 +69,7 @@ enum StyleScenario: String, Codable, CaseIterable, Hashable {
         "com.poe.electron": .assistant,
         // Developer Tools
         "com.openai.codex": .developer,
+        "dev.zcode.app": .developer,
         "com.t3tools.t3code": .developer,
         "com.tencent.workbuddy.mac": .developer,
         "com.google.antigravity": .developer,
@@ -479,12 +480,13 @@ enum LocalStyleEngine {
         }
     }
 
-    static func canLearn(raw: String, delivered: String) -> Bool {
-        let text = observationText(delivered)
-        if isSafeCandidate(raw) && isSafeCandidate(text) { return true }
-        guard separable(raw), separable(text) else { return false }
-        let source = parts(raw)
-        return source.count > 1 && source == parts(text) && source.contains(where: isSafeCandidate)
+    // Before dispatch check only bounded input, never the words or subject.
+    // Field identity, consent and scene are checked separately by the caller.
+    static func canWatch(raw: String, delivered: String) -> Bool {
+        [raw, delivered].allSatisfy { value in
+            !value.isEmpty && value.utf16.count <= 4 * maxTextLength &&
+            value.count <= maxTextLength && !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
     private static func isolatedEdit(before: String, after: String, raw: String) -> StyleSignal? {
@@ -528,23 +530,61 @@ enum LocalStyleEngine {
         text.replacingOccurrences(of: "。  \n", with: "。\n")
     }
 
-    /// Extracts at most one uniquely attributable style signal from a stable edit.
-    static func observe(before: String, after: String, rawText: String? = nil) -> StyleSignal? {
-        let before = observationText(before), after = observationText(after)
-        guard before != after, before.count <= maxTextLength, after.count <= maxTextLength else { return nil }
-        if !isSafeCandidate(before) || !isSafeCandidate(after) || rawText.map({ !isSafeCandidate($0) }) == true {
-            return isolatedEdit(before: before, after: after, raw: rawText ?? before)
-        }
-
-        let candidates: [StyleSignal] = [
+    // Derive a single reversible change before classifying its context. No
+    // content from the field may become part of the preference or the hint.
+    private static func exactChange(_ before: String, _ after: String) -> StyleSignal? {
+        let matches = [
             detectPhrase(before: before, after: after),
             detectRequestTone(before: before, after: after),
             detectTrailingPeriod(before: before, after: after),
             detectSentenceLineBreak(before: before, after: after)
         ].compactMap { $0 }
+        return matches.count == 1 ? matches[0] : nil
+    }
 
-        guard candidates.count == 1 else { return nil }
-        return candidates[0]
+    // In a protected sentence require literal source evidence. Only the
+    // trailing full stop or a fixed request opening may differ. Everything
+    // else (including negation, time, amounts and names) must be identical.
+    private static func witnessedChange(_ change: StyleSignal, raw: String, before: String, after: String) -> Bool {
+        guard raw == before, separable(before), separable(after),
+              [before,after].allSatisfy({ value in
+                  value == value.trimmingCharacters(in: .whitespacesAndNewlines) &&
+                  !value.contains("\n") && hanCount(in: value) >= minHanCount
+              }),
+              !before.contains("？"), !before.contains("！"),
+              before.range(of: interrogativePattern, options: .regularExpression) == nil,
+              before.range(of: #"吗|呢|吧|嗯|呃|或许|可能|大概|好像|应该|似乎|据说|听说"#,
+                           options: .regularExpression) == nil else { return false }
+        switch change.dimension {
+        case .trailingPeriod:
+            return applyTrailingPeriod(before, direction: change.direction) == after
+        case .requestTone, .brevity:
+            guard parts(before).count == 1, !before.contains("，"), !before.contains("；"),
+                  !before.contains("、"), !before.contains("不要"), !before.contains("禁止"),
+                  !before.contains("取消"), !before.contains("停止") else { return false }
+            return change.dimension == .requestTone
+                ? applyRequestTone(before, direction: change.direction) == after
+                : phraseEdit(before, toward: change.direction) == after
+        default: return false
+        }
+    }
+
+    static func observe(before: String, after: String, rawText: String? = nil) -> StyleSignal? {
+        guard canWatch(raw: before, delivered: after), before != after else { return nil }
+        let original = before, edit = after
+        let before = observationText(before), after = observationText(after)
+        guard before != after else { return nil }
+        let change = exactChange(before, after)
+        if isSafeCandidate(before), isSafeCandidate(after), rawText.map(isSafeCandidate) ?? true {
+            return change
+        }
+        // Never combine normalization and a protected edit into one signal.
+        guard let raw = rawText, original == before, edit == after,
+              canWatch(raw: raw, delivered: before) else { return nil }
+        if let change, witnessedChange(change, raw: raw, before: before, after: after) {
+            return change
+        }
+        return isolatedEdit(before: before, after: after, raw: raw)
     }
 
     /// Applies active scenario preferences locally with identical strict safety rules.

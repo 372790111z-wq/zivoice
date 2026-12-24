@@ -918,8 +918,8 @@ import ServiceManagement
                         }
                         if target == nil { styleFeedback = "没有可用的当前输入框" }
                         else if resolved == nil { styleFeedback = "暂不支持此应用，未读取输入框内容用于学习" }
-                        else if !LocalStyleEngine.canLearn(raw: record.rawText, delivered: deliveredText) {
-                            styleFeedback = "未找到可独立学习的安全句子"
+                        else if !LocalStyleEngine.canWatch(raw: record.rawText, delivered: deliveredText) {
+                            styleFeedback = "文字为空或超过学习长度限制"
                         } else {
                             styleScenario = resolved
                             preDispatchFieldValue = target?.dictionaryFieldValue()

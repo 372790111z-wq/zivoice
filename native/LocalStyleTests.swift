@@ -25,7 +25,7 @@ import WebKit
     ] {
         try check(LocalStyleEngine.canObserve(level:level,modelStatus:model,refinement:status,corrected:changed) == expected, "route-"+level+status+model+String(changed))
     }
-    let identifiers = ["com.t3tools.t3code","com.tencent.workbuddy.mac","com.google.antigravity"]
+    let identifiers = ["dev.zcode.app","com.t3tools.t3code","com.tencent.workbuddy.mac","com.google.antigravity"]
     for id in identifiers {
         try check(StyleScenario.resolve(bundleIdentifier:id.uppercased()) == .developer &&
             StyleScenario.resolve(bundleIdentifier:id+".fake") == nil, "developer-exact-"+id)
@@ -43,7 +43,7 @@ import WebKit
     var learned = LocalStyleProfile()
     for (before,after,direction) in choices {
         let signal = LocalStyleEngine.observe(before:before,after:after,rawText:before)
-        try check(LocalStyleEngine.canLearn(raw:before,delivered:before) &&
+        try check(LocalStyleEngine.canWatch(raw:before,delivered:before) &&
             signal?.direction == direction,"bounded-observation-"+direction.rawValue)
         for _ in 0..<3 { learned.record(scenario:.developer,dimension:direction.dimension,direction:direction) }
         try check(learned.activeDirection(scenario:.developer,dimension:direction.dimension)==direction &&
@@ -62,6 +62,27 @@ import WebKit
                   ("请你检查 A 文件。","请你检查 B 文件。"),
                   ("文档已提交。","文档已提交。")] {
         try check(LocalStyleEngine.observe(before:x,after:y,rawText:x)==nil,"reject-ambiguous")
+    }
+    let guarded = "明天上午十点提交预算500元。"
+    try check(LocalStyleEngine.canWatch(raw:guarded,delivered:guarded) &&
+              !LocalStyleEngine.canWatch(raw:" ",delivered:guarded) &&
+              !LocalStyleEngine.canWatch(raw:guarded,delivered:String(repeating:"好",count:1201)),"bounded-watch")
+    for (x,y,d) in [(guarded,String(guarded.dropLast()),StyleDirection.omitPeriod),
+                    ("明天不提交文档","明天不提交文档。",.keepPeriod),
+                    ("请帮我检查三个文件。","请检查三个文件。",.concise),
+                    ("我想请你检查两个目录。","请你检查两个目录。",.brief)] {
+        try check(LocalStyleEngine.observe(before:x,after:y,rawText:x)?.direction == d,"locked-change-"+d.rawValue)
+        try check(LocalStyleEngine.observe(before:x,after:y,rawText:"不要"+x) == nil,"source-drift-"+d.rawValue)
+        try check(LocalStyleEngine.observe(before:x,after:y,rawText:nil) == nil,"missing-source-"+d.rawValue)
+        try check(LocalStyleEngine.hints(for:x,profile:learned,scenario:.developer).isEmpty,"observation-only-"+d.rawValue)
+    }
+    for y in ["明天上午十点提交预算501元","今天上午十点提交预算500元","明天上午十点不提交预算500元",
+              "明天上午十一点提交预算500元","明天上午十点提交预算500美元","请"+guarded,guarded+"好"] {
+        try check(LocalStyleEngine.observe(before:guarded,after:y,rawText:guarded)==nil,"reject-changed-facts")
+    }
+    for x in ["他说明天提交文档。","明天是否提交文档。","如果明天就提交。","明天可能提交文档。",
+              "第一条明天提交文档。","请按原样保留这一个字。","命令明天执行。","明天几点发出。"] {
+        try check(LocalStyleEngine.observe(before:x,after:String(x.dropLast()),rawText:x)==nil,"no-complex-period")
     }
     var early = LocalStyleProfile()
     for _ in 0..<2 { early.record(scenario:.chat,dimension:.trailingPeriod,direction:.omitPeriod) }
@@ -137,6 +158,8 @@ import WebKit
     try check(await observed([base,edit,nil,edit,edit,edit,edit,edit])==0,"focus-lost")
     try check(await observed([base,edit,edit,edit,edit,nil])==0,"final-field-recheck")
     try check(await observed([base,"新"+edit,edit,edit,edit,edit,edit])==0,"outside-range")
+    try check(await observed(["甲其他乙"]+edits)==0,"no-late-anchor")
+    try check(await observed(["甲乙"]+edits)==1,"delayed-confirmation")
     let failed = try StateStore(directory:owner.store.directory.appendingPathComponent("style-failed-save"))
     try failed.recordStyleObservation(scenario:.chat,dimension:.requestTone,direction:.polite)
     let original = failed.effectiveStyleProfile
