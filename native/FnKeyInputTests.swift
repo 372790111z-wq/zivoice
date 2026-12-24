@@ -75,5 +75,60 @@ func fnKeyInputChecks() throws -> [String] {
     _ = hardware.receive(1, down: true)
     try check(hardware.remove(1) && hardware.receive(1, down: false) == nil && hardware.receive(2, down: true) == true && hardware.receive(2, down: false) == false,
               "fn-device-removal-cancels-without-fabricating-a-release-trigger")
+    // Synthetic events only. No event tap, keyboard posting or real input.
+    let allKeys = ModifierTap.keys.sorted { $0.key < $1.key }
+    try check(allKeys.count == 8 && ModifierTap.names.count == 8, "eight-distinct-modifiers")
+    for (code,key) in allKeys {
+        let name = key.name
+        let flag = key.flag
+        var s = ModifierTap()
+        let initial = CGEventFlags(rawValue:flag.rawValue | key.deviceBit)
+        try check(s.consume(.flagsChanged,code:code,flags:initial,time:1)==nil, "no-down-"+name)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:85_000_001)==name, "tap-"+name)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:85_000_002)==nil, "orphan-"+name)
+        _ = s.consume(.flagsChanged,code:code,flags:flag,time:90_000_000)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:110_000_000)==name,"aggregate-"+name)
+        _ = s.consume(.flagsChanged,code:code,flags:flag,time:120_000_000)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:580_000_000)==nil,"long-"+name)
+        for type: CGEventType in [.keyDown,.keyUp,.leftMouseDown,.rightMouseDown,.otherMouseDown,.scrollWheel,.leftMouseDragged] {
+            s.reset()
+            _ = s.consume(.flagsChanged,code:code,flags:flag,time:1)
+            _ = s.consume(type,code:8,flags:flag,time:2)
+            try check(s.consume(.flagsChanged,code:code,flags:[],time:3)==nil,"cancel-\(name)-\(type.rawValue)")
+        }
+        for (other,v) in allKeys {
+            s.reset()
+            _ = s.consume(.flagsChanged,code:code,flags:flag,time:1)
+            _ = s.consume(.flagsChanged,code:other,flags:flag.union(v.flag),time:2)
+            _ = s.consume(.flagsChanged,code:code,flags:v.flag,time:3)
+            try check(s.consume(.flagsChanged,code:other,flags:[],time:4)==nil,"overlap-\(code)-\(other)")
+        }
+        s.reset()
+        _ = s.consume(.flagsChanged,code:code,flags:flag,time:10,pointerDown:true)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:20)==nil,"pointer-already-down-"+name)
+        _ = s.consume(.flagsChanged,code:code,flags:flag,time:30)
+        s.reset(through:40)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:50)==nil,"interrupted-"+name)
+        _ = s.consume(.flagsChanged,code:code,flags:flag,time:60)
+        try check(s.consume(.flagsChanged,code:code,flags:[],time:59)==nil,"stale-"+name)
+    }
+    let aliases = ["右 cmd":"Right Cmd","左 ⌘":"Left Cmd","Right Command":"Right Cmd",
+        "Left Alt":"Left Option","右 Option":"Right Option","左 Control":"Left Ctrl",
+        "右 Ctrl":"Right Ctrl","左 Shift":"Left Shift","RightShift":"Right Shift"]
+    for (input,output) in aliases {
+        try check(ShortcutMonitor.canonical(input)==output,"alias-"+input)
+    }
+    var slots = Preferences().shortcuts.mapValues { _ in [String]() }
+    slots["dictation"] = allKeys.map { $0.value.name }
+    try ShortcutMonitor.validate(slots)
+    try check(DailyRelease.incompatibleShortcuts(target:"202612242246",bindings:slots) &&
+              !DailyRelease.incompatibleShortcuts(target:"202612242330",bindings:slots) &&
+              !DailyRelease.incompatibleShortcuts(target:"202612242246",bindings:Preferences().shortcuts),
+              "downgrade-check-only-when-needed")
+    for invalid in ["右 cmd","Shift","Cmd","Right Cmd + C","Left Alt + Ctrl","右","Left Shift + Fn"] {
+        slots["ask"] = [invalid]
+        do { try ShortcutMonitor.validate(slots); throw ZiError("unexpected valid binding") }
+        catch let err as ZiError { try check(err.localizedDescription.contains(invalid == "右 cmd" ? "重复" : "不支持"), "reject-"+invalid) }
+    }
     return passed
 }

@@ -6,6 +6,12 @@ struct DailyRelease: Codable, Equatable {
     let notes: String
     let digest: String
 
+    static func incompatibleShortcuts(target: String, bindings: ShortcutMonitor.Bindings) -> Bool {
+        target < "202612242330" && bindings.values.joined().contains {
+            ModifierTap.names.contains(ShortcutMonitor.canonical($0))
+        }
+    }
+
     func offer(current: String, skipped: String?, later: Date?, manual: Bool, now: Date = Date()) -> Bool {
         guard let remote = UInt64(build), let local = UInt64(current), remote > local else { return false }
         return manual || (skipped != build && (later ?? .distantPast) <= now)
@@ -118,6 +124,14 @@ struct DailyRelease: Codable, Equatable {
 
     private func request(_ action:String, target:String, digest:String, manual:Bool) {
         guard available, !busy, !restarting, let owner else { return }
+        func canRestore() -> Bool {
+            guard action == "restore",
+                  DailyRelease.incompatibleShortcuts(target: target, bindings: owner.store.state.preferences.shortcuts)
+            else { return true }
+            setStatus("旧版不支持左右修饰键单键，请先在设置中改绑或移除这些单键。",notify:true)
+            return false
+        }
+        guard canRestore() else { return }
         let checking = action == "check"
         guard checking || owner.canSwitchVersion else {
             setStatus("请先完成当前任务或关闭结果卡",notify:true); return
@@ -164,6 +178,7 @@ struct DailyRelease: Codable, Equatable {
             guard owner.canSwitchVersion else {
                 setStatus("当前任务未结束，已取消切换，请稍后重试",notify:true); return
             }
+            guard canRestore() else { return }
             do {
                 try owner.store.save()
                 restarting = true

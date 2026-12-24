@@ -601,7 +601,12 @@ final class ShortcutMonitor {
     // Return true only when the app accepted cancellation for an active
     // recording. The existing listen-only tap never swallows another app's Esc.
     var onRecordingEscape: (() -> Bool)?
-    var bindings: [String: [String]] = [:]
+    var bindings: [String: [String]] = [:] {
+        didSet { watchesModifiers = bindings.values.joined().contains(where: ModifierTap.names.contains) }
+    }
+    private var watchesModifiers = false
+    private var single = ModifierTap()
+    private var contextObservers: [NSObjectProtocol] = []
     private var fnInput = FnInputRouter()
     private let hardwareFn = HardwareFnMonitor()
     private var held = Set<Int64>()
@@ -609,7 +614,12 @@ final class ShortcutMonitor {
     func start() -> Bool {
         stop(); guard CGPreflightListenEventAccess() else { return false }
         fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60))
-        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue)
+        let types: [CGEventType] = [.flagsChanged,.keyDown,.keyUp,.leftMouseDown,.rightMouseDown,
+            .otherMouseDown,.leftMouseUp,.rightMouseUp,.otherMouseUp,.scrollWheel]
+        // AppKit system/media and trackpad events are cancellation signals only.
+        let interruptions: [NSEvent.EventType] = [.systemDefined,.gesture,.magnify,.rotate,.swipe,.pressure]
+        let interruptMask = interruptions.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
+        let mask = types.reduce(interruptMask) { $0 | (CGEventMask(1) << $1.rawValue) }
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: CGEventMask(mask), callback: { _, type, event, info in
             guard let info else { return Unmanaged.passUnretained(event) }
             let monitor = Unmanaged<ShortcutMonitor>.fromOpaque(info).takeUnretainedValue()
@@ -620,15 +630,22 @@ final class ShortcutMonitor {
         source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         if let source { CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes) }
         CGEvent.tapEnable(tap: tap, enable: true)
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.willSleepNotification,
+                     NSWorkspace.didWakeNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            contextObservers.append(center.addObserver(forName:name, object:nil, queue:.main) { [weak self] _ in
+                self?.single.reset(through: DispatchTime.now().uptimeNanoseconds)
+            })
+        }
         hardwareFn.onChange = { [weak self] down, timestamp in
             guard let self else { return }
             self.handleHardwareFn(down: down, flags: CGEventSource.flagsState(.combinedSessionState), timestamp: timestamp)
         }
         hardwareFn.onCancel = { [weak self] in self?.resetPressedKeys() }
-        if usesHardwareFn { _ = hardwareFn.start() }
+        if usesHardwareFn || watchesModifiers { _ = hardwareFn.start() }
         return listenersReady
     }
-    func resetPressedKeys() { fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60)); held.removeAll() }
+    func resetPressedKeys() { single.reset(through: DispatchTime.now().uptimeNanoseconds); fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60)); held.removeAll() }
     private var usesHardwareFn: Bool { bindings.values.joined().contains { $0.hasPrefix("Fn") } }
     private var tapReady: Bool {
         guard let tap, let source, CFRunLoopSourceIsValid(source) else { return false }
@@ -639,18 +656,39 @@ final class ShortcutMonitor {
     @discardableResult func recoverListening() -> Bool {
         guard CGPreflightListenEventAccess() else { return false }
         if !tapReady { return start() }
-        if usesHardwareFn && !hardwareFn.isRunning { _ = hardwareFn.start() }
-        if !usesHardwareFn && hardwareFn.isRunning { hardwareFn.stop() }
+        if (usesHardwareFn || watchesModifiers) && !hardwareFn.isRunning { _ = hardwareFn.start() }
+        if !usesHardwareFn && !watchesModifiers && hardwareFn.isRunning { hardwareFn.stop() }
         return listenersReady
     }
-    func stop() { hardwareFn.stop(); if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }; if let tap { CFMachPortInvalidate(tap) }; tap = nil; source = nil; resetPressedKeys() }
+    func stop() {
+        for token in contextObservers { NSWorkspace.shared.notificationCenter.removeObserver(token) }
+        contextObservers.removeAll()
+        hardwareFn.stop()
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        if let tap { CFMachPortInvalidate(tap) }
+        tap = nil; source = nil
+        resetPressedKeys()
+    }
     func handleHardwareFn(down: Bool, flags: CGEventFlags, timestamp: UInt64) {
+        single.cancel()
         if case .shortcut(let combination) = fnInput.hardware(down: down, flags: flags, timestamp: timestamp),
            let match = bindings.first(where: { $0.value.contains(combination) }) { onTrigger?(match.key) }
     }
     func handle(type: CGEventType, event: CGEvent) {
+        guard type == .flagsChanged || type == .keyDown || type == .keyUp else {
+            single.cancel()
+            return
+        }
         let flags = event.flags
         let code = event.getIntegerValueField(.keyboardEventKeycode)
+        var tapName: String?
+        if watchesModifiers {
+            let mouse = type == .flagsChanged && (CGEventSource.buttonState(.combinedSessionState, button:.left) ||
+                CGEventSource.buttonState(.combinedSessionState, button:.right) ||
+                CGEventSource.buttonState(.combinedSessionState, button:.center))
+            tapName = single.consume(type, code:code, flags:flags, time:event.timestamp,
+                                     pointerDown:mouse || fnInput.hardwareHeld)
+        }
         // Key-up flags may already be empty if modifiers were released first.
         if type == .keyUp { held.remove(code) }
         switch fnInput.native(type: type, code: code, flags: flags, timestamp: event.timestamp) {
@@ -659,6 +697,10 @@ final class ShortcutMonitor {
             return
         case .consumed: return
         case .passThrough: break
+        }
+        if let tapName, let match = bindings.first(where: { $0.value.contains(tapName) }) {
+            onTrigger?(match.key)
+            return
         }
         guard type == .keyDown else { return }
         if code == 53, flags.intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift,.maskSecondaryFn]).isEmpty {
@@ -674,6 +716,7 @@ final class ShortcutMonitor {
     static func canonical(_ value: String) -> String {
         let parts = value.components(separatedBy: "+").map { $0.trimmingCharacters(in: .whitespaces) }
         let special = parts.joined(separator: " + ")
+        if let single = ModifierTap.canonical(special) { return single }
         if special.lowercased() == "fn" { return "Fn" }
         if special.lowercased() == "fn + left shift" { return "Fn + Left Shift" }
         if special.lowercased() == "fn + space" { return "Fn + Space" }
@@ -715,7 +758,7 @@ final class ShortcutMonitor {
                 let special = ["Fn", "Fn + Left Shift", "Fn + Space"].contains(value)
                 let parts = value.components(separatedBy: " + ")
                 let regular = parts.count >= 2 && Set(parts.dropLast()).count == parts.count - 1 && parts.dropLast().allSatisfy { ["Cmd", "Ctrl", "Alt", "Shift"].contains($0) } && parts.dropLast().contains(where: { $0 != "Shift" }) && Self.codes.values.contains(parts.last ?? "")
-                guard special || regular else { throw ZiError("不支持组合 \(value)。支持 Fn、Fn + Left Shift、Fn + Space，或 Cmd/Ctrl/Alt 加按键。") }
+                guard special || regular || ModifierTap.names.contains(value) else { throw ZiError("不支持组合 \(value)。支持左右 Cmd、Option、Ctrl、Shift 单键、Fn 系列或 Cmd/Ctrl/Alt 组合键。") }
                 if let first = used[value] {
                     let owner = [first, mode].first { previous[$0]?.map(canonical).contains(value) == true } ?? first
                     throw ZiError("快捷键重复，\(value) 已由「\(names[owner] ?? owner)」使用。请先删除原绑定。")

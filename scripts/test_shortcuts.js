@@ -63,6 +63,15 @@ try{
  check(all('.shortcut-empty').length===4&&fits(),'all-empty')
  for(const mode of Object.keys(defaults)){click('[data-restore-shortcut='+mode+']');await flush()}
  check(JSON.stringify(state.preferences.shortcuts)===JSON.stringify(defaults),'all-restored')
+ for(const name of ['Right Cmd','Left Cmd','Right Option','Left Option','Right Shift','Left Shift','Left Ctrl','Right Ctrl']){
+  click('[data-add-shortcut=dictation]')
+  send(name);await flush()
+  check(state.preferences.shortcuts.dictation[1]===name && fits(),'single-'+name)
+  click('[data-remove-shortcut=dictation][data-index="1"]');await flush()
+  check(state.preferences.shortcuts.dictation.length===1,'removed-'+name)
+ }
+ click('[data-add-shortcut=ask]');send('Right Cmd');await flush()
+ check(state.preferences.shortcuts.ask[1]==='Right Cmd'&&fits(),'reassigned')
  state.phase='recording';refreshRefinementLock()
  check(all('[data-remove-shortcut]').every(b=>b.disabled),'recording-locked')
  return 'PASS '+checks.length+' '+checks.join(' ')

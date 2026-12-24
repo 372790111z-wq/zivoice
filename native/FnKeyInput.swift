@@ -1,12 +1,96 @@
 import AppKit
 import IOKit.hid
 
+/// Shared by shortcut capture and the listen-only global tap. A modifier is
+/// tentative until its own release. Never suppress a normal keyboard event.
+struct ModifierTap {
+    struct Key {
+        let name: String
+        let flag: CGEventFlags
+        let deviceBit: UInt64
+    }
+    // Physical virtual key and NX_DEVICE*KEYMASK. Some keyboards supply
+    // only the aggregate flag. Contradictory side information fails closed.
+    static let keys: [Int64:Key] = [
+        55: Key(name:"Left Cmd",    flag:.maskCommand,   deviceBit:0x08),
+        54: Key(name:"Right Cmd",   flag:.maskCommand,   deviceBit:0x10),
+        58: Key(name:"Left Option", flag:.maskAlternate, deviceBit:0x20),
+        61: Key(name:"Right Option",flag:.maskAlternate, deviceBit:0x40),
+        59: Key(name:"Left Ctrl",   flag:.maskControl,   deviceBit:0x01),
+        62: Key(name:"Right Ctrl",  flag:.maskControl,   deviceBit:0x2000),
+        56: Key(name:"Left Shift",  flag:.maskShift,     deviceBit:0x02),
+        60: Key(name:"Right Shift", flag:.maskShift,     deviceBit:0x04)
+    ]
+    static let names = Set(keys.values.map(\.name))
+    static func canonical(_ input: String) -> String? {
+        let s = input.lowercased().filter { !$0.isWhitespace }
+        for (prefix,side) in [("左","Left"),("右","Right"),("left","Left"),("right","Right")] where s.hasPrefix(prefix) {
+            switch s.dropFirst(prefix.count) {
+            case "cmd","command","⌘": return side + " Cmd"
+            case "option","alt","⌥": return side + " Option"
+            case "ctrl","control","⌃": return side + " Ctrl"
+            case "shift","⇧": return side + " Shift"
+            default: return nil
+            }
+        }
+        return nil
+    }
+
+    private var pending: (code:Int64, time:UInt64)?
+    private var blocked = false
+    private var last: UInt64 = 0
+    private var down = Set<Int64>()
+    private static let flags: CGEventFlags = [.maskCommand,.maskShift,.maskControl,.maskAlternate,.maskSecondaryFn]
+
+    mutating func reset(through time: UInt64 = 0) {
+        self = Self()
+        last = time
+    }
+    mutating func cancel() {
+        if pending != nil { blocked = true }
+        pending = nil
+    }
+    mutating func consume(_ type: CGEventType, code: Int64, flags: CGEventFlags,
+                          time: UInt64, pointerDown: Bool = false) -> String? {
+        guard type == .flagsChanged || type == .keyDown || type == .keyUp else {
+            cancel()
+            return nil
+        }
+        guard time > last else { cancel(); return nil }
+        last = time
+        let active = flags.intersection(Self.flags)
+        if type != .flagsChanged {
+            cancel()
+            if type == .keyDown { down.insert(code) } else { down.remove(code) }
+            blocked = !active.isEmpty
+            return nil
+        }
+        let sides = flags.rawValue & 0x207f
+        if active.isEmpty {
+            defer { pending = nil; blocked = false }
+            guard !blocked, sides == 0, !pointerDown, down.isEmpty,
+                  let press = pending, press.code == code,
+                  time - press.time <= 450_000_000 else { return nil }
+            return Self.keys[code]?.name
+        }
+        guard pending == nil, !blocked, down.isEmpty, !pointerDown,
+              let key = Self.keys[code], active == key.flag,
+              sides == 0 || sides == key.deviceBit else {
+            pending = nil
+            blocked = true
+            return nil
+        }
+        pending = (code,time)
+        return nil
+    }
+}
+
 /// One gesture across the hardware and translated event streams. Timestamps are
 /// monotonic nanoseconds; late copies of an already completed gesture cannot arm
 /// another recording. Ordinary keyboard content is never retained here.
 struct FnInputRouter {
     private var gesture: FnShortcutGesture
-    private var hardwareHeld = false
+    private(set) var hardwareHeld = false
     private var nativeHeld = false
     private var completedThrough: UInt64 = 0
 

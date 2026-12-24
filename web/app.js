@@ -443,7 +443,7 @@ function shortcutRows(p){
        </button>
        <button class="shortcut-remove" data-remove-shortcut="${mode}" data-index="${index}" aria-label="删除${label}快捷键 ${esc(value)}"${disabled}>删除</button>
      </div>`).join('')
-   const editor=shortcutEdit?.mode===mode?'<div class="shortcut-edit"><input id="shortcutValue" aria-label="快捷键组合" placeholder="例如 Cmd + Shift + K" value="'+esc(shortcutEdit.value??(shortcutEdit.index<values.length?values[shortcutEdit.index]:''))+'" '+(shortcutCaptureActive?'readonly':'')+'><p class="capture-hint">'+(shortcutCaptureActive?'请按快捷键，Esc 取消。支持 Fn 或 Cmd / Ctrl / Alt 组合。':'可输入组合名称，或点击按键录入。')+'</p><div><button data-shortcut-capture>'+ (shortcutCaptureActive?'手动输入':'按键录入')+'</button><button data-confirm-shortcut class="primary" '+(shortcutCaptureActive?'disabled':'')+'>确定</button><button data-cancel-shortcut>取消</button></div></div>':''
+   const editor=shortcutEdit?.mode===mode?'<div class="shortcut-edit"><input id="shortcutValue" aria-label="快捷键组合" placeholder="例如 Cmd + Shift + K" value="'+esc(shortcutEdit.value??(shortcutEdit.index<values.length?values[shortcutEdit.index]:''))+'" '+(shortcutCaptureActive?'readonly':'')+'><p class="capture-hint">'+(shortcutCaptureActive?'短按并松开左或右 Cmd、Option、Ctrl、Shift，或按 Fn 和组合键。Esc 取消。':'可输入「右 Cmd」等单键或组合名称，也可点击按键录入。')+'</p><div><button data-shortcut-capture>'+ (shortcutCaptureActive?'手动输入':'按键录入')+'</button><button data-confirm-shortcut class="primary" '+(shortcutCaptureActive?'disabled':'')+'>确定</button><button data-cancel-shortcut>取消</button></div></div>':''
    return `<div class="row shortcut-row">
      <label><b>${label}</b><p>${description}</p></label>
      <div class="shortcut-editor">
