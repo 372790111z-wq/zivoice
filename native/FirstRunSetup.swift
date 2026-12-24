@@ -31,13 +31,14 @@ import CryptoKit
     }
     var canRecord: Bool { (!automaticallyRequired && !visible) || (modelsReady && permissions.values.allSatisfy { $0 }) }
     var snapshot: [String: Any] {
-        ["shortcut":owner.store.state.preferences.shortcuts["dictation"]?.first ?? "Fn", "visible":visible,"phase":phase,"downloaded":downloaded,"total":total,"file":file,
+        ["shortcut":owner.store.state.preferences.shortcuts["dictation"]?.first ?? "", "visible":visible,"phase":phase,"downloaded":downloaded,"total":total,"file":file,
          "message":message,"errorCode":errorCode,"modelsReady":modelsReady,"warmingStage":warmingStage,"warmingRetryUsed":warmingRetryUsed,"permissions":permissions,
-         "canContinue":canRecord,"running":task != nil]
+         "canContinue":canRecord,"running":task != nil,
+         "microphoneUndetermined":AVCaptureDevice.authorizationStatus(for:.audio) == .notDetermined]
     }
     func changed() { onChange?() }
     func refreshPermissions() {
-        if modelsReady { phase = canRecord ? "ready" : "permissions"; message = canRecord ? "准备好了，试试第一句口述。" : (ZiVoicePaths.isPreviewBuild ? "请允许试用版录音，结果仅在试用版预览。" : "最后，允许 ZiVoice 录音并在当前应用输入。") }
+        if modelsReady { phase = canRecord ? "ready" : "permissions"; message = canRecord ? "准备好了，试试第一句口述。" : (ZiVoicePaths.isPreviewBuild ? "请允许试用版录音，结果仅在试用版预览。" : "在系统设置中为 ZiVoice 开启下方权限，返回后会自动检查。") }
         changed()
     }
     func start() {

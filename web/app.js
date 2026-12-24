@@ -15,7 +15,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], e
 let settingsSaving=false;
 let styleResetConfirm=false, styleResetPending=false;
 let historyRetryPending=null;
-let state=null, route='home', settingsTab='设置', editing=false, toastTimer, selectedRecord=null,shortcutDraft=null,shortcutEdit=null,termEditID=null,historyTab='all',termDialogGeneration=0,shortcutCaptureActive=false,captureRequest=0;
+let state=null, route='home', settingsTab='设置', editing=false, toastTimer, selectedRecord=null,shortcutEdit=null,termEditID=null,historyTab='all',termDialogGeneration=0,shortcutCaptureActive=false,captureRequest=0;
 
 const refinementNames={punct:'仅标点',light:'轻度清理',natural:'自然整理',written:'书面表达'}
 const modalStack=[];
@@ -312,7 +312,7 @@ function styleSettingsSection(p){
 }
 function renderRecordingControls(){
  const p=state.preferences;
-$$('#modeButtons [data-start]').forEach(b=>{const m=b.dataset.start;if(state.audioTrial){b.hidden=m!=='dictation';b.textContent=state.phase==='recording'?'结束口述并预览':'开始口述';b.disabled=!['idle','recording'].includes(state.phase);return}b.innerHTML=esc({dictation:'口述',translation:'翻译',ask:'问任何问题',command:'选中文字后改写'}[m])+'<span class="keys">'+(p.shortcuts[m]||[]).map(keyCaps).join('</span><span class="keys">')+'</span>';b.disabled=!['idle','recording'].includes(state.phase)});
+$$('#modeButtons [data-start]').forEach(b=>{const m=b.dataset.start;if(state.audioTrial){b.hidden=m!=='dictation';b.textContent=state.phase==='recording'?'结束口述并预览':'开始口述';b.disabled=!['idle','recording'].includes(state.phase);return}b.innerHTML=esc({dictation:'口述',translation:'翻译',ask:'问任何问题',command:'选中文字后改写'}[m])+'<span class="keys">'+((p.shortcuts?.[m]||[]).map(keyCaps).join('</span><span class="keys">')||'<small>未设置</small>')+'</span>';b.disabled=!['idle','recording'].includes(state.phase)});
 $('#recordBar').hidden=state.phase==='idle'||state.nativeRecordingHUD===true;$('#phaseLabel').textContent=phases[state.phase]||state.phase;$('#recordDuration').textContent=state.current?.duration?state.current.duration.toFixed(1)+'s':'';$('#stopRecord').disabled=state.phase!=='recording';
 }
 function recordingProgress(e){
@@ -413,21 +413,59 @@ function askTermDelete(ids,opener){pendingTermDelete=ids.slice();$('#termDeleteS
 document.addEventListener('change',async e=>{if(e.target.dataset.selectTerm){const id=e.target.dataset.selectTerm;e.target.checked?selectedTerms.add(id):selectedTerms.delete(id);renderTerms()}if(e.target.id==='selectVisibleTerms'){selectedTerms=e.target.checked?new Set(visibleTerms().map(t=>t.id)):new Set();renderTerms()}if(['dictionaryEnabled','dictionaryLearning'].includes(e.target.id)){dictionaryOptionsPending=true;const args={useDictionary:$('#dictionaryEnabled').checked,learnDictionary:$('#dictionaryLearning').checked};renderTerms();try{await act('dictionaryOptions',args)}finally{dictionaryOptionsPending=false;renderTerms()}}});
 function openTerm(id=null,opener=document.activeElement){termDialogGeneration++;termEditID=id;const term=state.terms.find(x=>x.id===id);$('#termTitle').textContent=id?'编辑词汇':'添加到词典';$('#term').value=term?.text||'';$('#termAliases').value=(term?.aliases||[]).join('\n');$('#addTerm').textContent=id?'保存':'添加词汇';$('#termError').hidden=true;show('#termModal',opener);$('#term').focus()}
 async function saveTerm(){const button=$('#addTerm'),ticket=termDialogGeneration;button.disabled=true;try{const next=await call(termEditID?'editTerm':'addTerm',{id:termEditID,text:$('#term').value,aliases:$('#termAliases').value.split('\n').map(x=>x.trim()).filter(Boolean)});state=next;if(ticket===termDialogGeneration)close('#termModal');render()}catch(error){if(ticket===termDialogGeneration){$('#termError').hidden=false;$('#termError').textContent=error.message||String(error)}}finally{button.disabled=false}}
-function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>文字历史、词典和偏好保存在这台 Mac 的 ZiVoice 数据目录。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
+function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>文字历史、词典和偏好保存在这台 Mac 的 ZiVoice 数据目录。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。'+(p.shortcuts?.dictation?.length?'使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。':'语音输入快捷键未设置，可在设置中添加。')+'</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
 function renderResult(id){const x=state.records.find(x=>x.id===id);if(!x)return;selectedRecord=id;
 $('#resultBody').innerHTML='<h2>'+modes[x.mode]+'结果</h2><p class="hint">'+esc(new Date(x.createdAt).toLocaleString())+' · '+x.duration.toFixed(1)+' 秒 · '+(x.status==='completed'?deliveryLabels[deliveryBucket(x)]:esc(x.status))+'</p>'+(deliveryBucket(x)==='displayed'?'<p class="hint">已在同一输入框读到本次完整结果；原内容变化未核验，未据此启动词典学习，也不会自动再次输入。</p>':'')+(deliveryBucket(x)==='unconfirmed'?'<p class="hint">已尝试输入，但无法回读确认；为避免重复，没有自动再次输入。文字保留在下方。</p>':'')+(deliveryBucket(x)==='legacy'?'<p class="hint">这是旧版的输入标记，未记录回读确认。</p>':'')+'<p class="hint" data-annotation-id="zv-result-delivery-status">处理：'+esc(processingDescription(x))+'；交付：'+esc(deliveryDescription(x))+'</p>'+(x.audioCapture?.temporaryMute?'<p class="hint">音乐静音：'+esc(x.audioCapture.temporaryMute.message)+'</p>':'')+(x.error?'<p class="error-box">'+esc(x.error)+'</p>':'')+refinementHistory(x)+(x.processingNote?'<p class="hint">'+esc(x.processingNote)+'</p>':'')+'<h3 data-annotation-id="zv-asr-result">原始转写</h3><div class="result-text">'+esc(x.asrSourceText||x.rawText||'尚无转写')+(x.asrSourceText?'<p class="hint">'+esc(x.recognitionNote||'金额单位整理')+'</p><div>'+esc(x.rawText)+'</div>':'')+'</div><h3 data-annotation-id="zv-text-processing">'+(x.asrRun?.status==='review'?'待核对稿':'最终结果')+'</h3><div class="result-text" data-annotation-id="zv-result-delivery">'+esc(x.finalText||'尚无处理结果')+'</div><div class="toolbar">'+historyRetryButton(x)+historyCopyButton(x)+'</div><div class="run-table"><b>识别模型</b><br>'+runDescription(x.asrRun)+'<br><b>文本模型</b><br>'+runDescription(x.textRun)+(Number.isFinite(x.postStopElapsedMs)?'<br>结束录音到交付：'+(x.postStopElapsedMs/1000).toFixed(2)+' 秒':'')+(x.dictionaryCorrections?.length?'<br>词典纠正：'+x.dictionaryCorrections.map(c=>esc(c.original)+' → '+esc(c.replacement)).join('；'):'')+(x.recognitionAudioLabel?'<br>本次识别使用'+esc(x.recognitionAudioLabel):'')+'<br>词典提示：'+(x.dictionaryApplied?'已随本次请求提供（不保证模型采纳）':'未提供')+'<br>原始录音：'+(x.audioPath?'已保留':'未保留 / 已按策略删除')+'</div>'}
-function settingsOpen(tab='设置'){settingsFailure='';dismissModals();settingsTab=tab;editing=false;shortcutDraft=null;shortcutEdit=null;if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings();show('#settingsModal');refreshRefinementLock()}
+function settingsOpen(tab='设置'){settingsFailure='';dismissModals();settingsTab=tab;editing=false;shortcutEdit=null;if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings();show('#settingsModal');refreshRefinementLock()}
 const sections=[['账户','user'],['设置','settings'],['模型与服务','layers'],['音频','audio'],['个性化','pen'],['关于','info'],['帮助','help']];
 function checkbox(id,label,desc,value,disabled=false){return '<div class="row"><label for="'+id+'"><b>'+label+'</b><p>'+desc+'</p></label><input class="switch" id="'+id+'" type="checkbox" '+(value?'checked':'')+' '+(disabled?'disabled':'')+'></div>'}
 function selectOptions(values,current){if(current&&!values.some(([v])=>v===current))values=[...values,[current,'原有值（当前不可用）：'+current]];return values.map(([v,l])=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(l)+'</option>').join('')}
-function permissions(){return '<h3 class="settingtitle"><span data-icon="user"></span>系统权限</h3><div class="permissions"><button data-permission="microphone">麦克风：'+(state.permissions.microphone===3?'已授权':'检查授权')+'</button><button data-permission="accessibility">辅助功能：'+(state.permissions.accessibility?'已授权':'用于输入交付')+'</button><button data-permission="input">输入监控：'+(state.permissions.inputMonitoring?'已授权':'用于全局快捷键')+'</button><button id="refreshShortcuts">重新启用快捷键</button></div><p class="hint">权限弹窗请由你处理；授权后点“重新启用”。本应用不会替你更改系统隐私设置。</p>'}
+function permissions(){return '<h3 class="settingtitle"><span data-icon="user"></span>系统权限</h3><div class="permissions"><button data-permission="microphone">麦克风：'+(state.permissions.microphone===3?'已授权':'检查授权')+'</button><button data-permission="accessibility">辅助功能：'+(state.permissions.accessibility?'已授权':'打开系统设置')+'</button><button data-permission="input">输入监控：'+(state.permissions.inputMonitoring?'已授权':'打开系统设置')+'</button><button id="refreshShortcuts">重新启用快捷键</button></div><p class="hint">在系统设置中为 ZiVoice 开启对应权限，返回后自动检查。如果快捷键仍未生效，点“重新启用快捷键”。</p>'}
 function serviceProtocol(stage,provider,model){if(provider==='qwen3')return '完整语音模型在本机运行；音频不上传。本机识别：'+esc(state?.qwenASR?.status||'未启动')+'。首次启动需要预加载。';if(provider==='whisper')return '完整语音模型在本机运行；音频不上传。';if(stage==='asr'&&provider==='remote'&&model==='qwen-audio-3.1-asr-flash')return '百炼同步识别：POST 根地址/services/aigc/multimodal-generation/generation（JSON 音频）；根地址使用 /api/v1。';if(stage==='asr'&&provider==='remote'&&model==='glm-asr-2512')return '智谱标准语音 API：POST 根地址/audio/transcriptions；最长30秒，不使用 Coding 专用端点。';return '兼容协议：'+(stage==='asr'?'POST 根地址/audio/transcriptions（WAV multipart）':'POST 根地址/chat/completions（JSON）')}
 function modelLocation(c){if(['apple','whisper','qwen3','local'].includes(c.provider))return '本机';if(c.provider==='remote'){try{if(['localhost','127.0.0.1','[::1]'].includes(new URL(c.endpoint).hostname))return '本机 · 环回API'}catch{}return '云端'}return '未配置'}
 function modelSummary(stage,title,c){const asr=stage==='asr',live=asr&&c.provider==='qwen3'?state.qwenASR?.status:asr&&c.provider==='apple'?'仅设备端':state.connections[stage]||(['none','off'].includes(c.provider)?'尚未配置':'已配置 · 尚未验证');return '<div class="model-summary"><div class="purpose-icon">'+icon(asr?'mic':'globe')+'</div><div class="model-summary-name"><h3>'+title+'</h3><p>'+esc(serviceName(c))+'</p><small data-model-status="'+stage+'">'+esc(modelLocation(c))+' · '+esc(live)+'</small><small data-model-draft="'+stage+'" hidden>编辑中</small></div><button type="button" data-config-target="'+stage+'Config" aria-controls="'+stage+'Config" aria-expanded="false">配置</button></div>'}
 function modelForm(stage,title){const c=state.preferences[stage],apple=c.provider==='apple',inactive=['none','off','apple'].includes(c.provider),localFile=['whisper','qwen3'].includes(c.provider),keyHidden=inactive||localFile;return '<section class="model-purpose" data-purpose="'+stage+'" data-annotation-id="'+(stage==='asr'?'zv-model-asr':'zv-model-transform')+'">'+modelSummary(stage,title,c)+'<div id="'+stage+'Config" class="model-config" hidden><div class="model-form" data-annotation-id="'+(stage==='asr'?'zv-model-services':'zv-text-service')+'"><div class="formgrid"><label for="'+stage+'Provider">服务类型</label><select id="'+stage+'Provider">'+selectOptions([['none','未配置'],...(stage==='asr'?[['apple','Apple Speech（仅设备端）'],['whisper','Whisper.cpp（本机完整权重）'],['qwen3','Qwen3-ASR（本机）']]:[['off','关闭文本处理']]),['local','本地兼容 API'],['remote','自定义远程兼容 API']],c.provider)+'</select><label for="'+stage+'Endpoint">'+(c.provider==='whisper'?'GGML 模型文件路径':c.provider==='qwen3'?'本机模型目录':'服务根地址')+'</label><input id="'+stage+'Endpoint" value="'+esc(c.endpoint)+'" '+(inactive?'disabled':'')+'><label for="'+stage+'Model">模型名称 / ID</label><input id="'+stage+'Model" value="'+esc(c.model)+'" '+(inactive?'disabled':'')+'><label data-key-field for="'+stage+'Key" '+(keyHidden?'hidden':'')+'>API 密钥</label><input data-key-field id="'+stage+'Key" type="password" autocomplete="off" placeholder="'+(state.credentials[stage]?'已存钥匙串；留空保持':'可选，保存到系统钥匙串')+'" '+(keyHidden?'disabled hidden':'')+'><div class="field-note">'+serviceProtocol(stage,c.provider,c.model)+'</div><label for="'+stage+'Consent">远程发送授权</label><label><input id="'+stage+'Consent" type="checkbox" '+(c.allowRemote?'checked':'')+' '+(c.provider!=='remote'?'disabled':'')+'>允许向上面明确配置的服务发送本模式所需音频或文字，以及已启用的词典提示。</label><label>已保存配置检查</label><span class="hint">'+(apple?'设备端支持：'+(state.appleSpeech.supported?'是':'否')+'；当前可用：'+(state.appleSpeech.available?'是':'否'):esc(state.connections[stage]||'尚未核验'))+'</span><label>最近实际调用</label><span class="hint">'+runDescription(latestRun(stage))+'</span></div><button type="button" data-probe="'+stage+'">检查已保存配置</button>'+(stage==='asr'?'<button type="button" data-asr-compare '+(state.phase!=='idle'||!['apple','whisper','qwen3'].includes(c.provider)?'disabled':'')+'>'+(state.asrDiagnosticArmed?'取消下一次识别对照':'对照下一次录音（本机）')+'</button><p class="hint">仅下一次20秒内口述；不自动替换结果，包含额外等待，音频按原策略清理。</p>':'')+'</div></div></section>'}
 function localTextForm(){const c=state.localText||{},local=state.preferences.localDictation===true,config=state.preferences.text,run=state.records.find(x=>x.mode==='dictation'&&x.textRun)?.textRun;return '<section class="model-purpose" data-purpose="refinement" data-annotation-id="zv-model-refinement"><div class="model-summary"><div class="purpose-icon">'+icon('pen')+'</div><div class="model-summary-name"><h3>AI 整理 · 普通口述</h3><p id="refinementModelName">'+esc(local?c.model||'Qwen3-4B-Instruct-2507 Q4_K_M · B3':serviceName(config))+'</p><small id="refinementModelLocation">'+esc(local?'本机 · '+(c.status||'尚未启动'):modelLocation(config)+' · 复用翻译、问答和改写服务')+'</small><small id="refinementDraft" hidden></small></div><button type="button" data-config-target="localConfig" aria-controls="localConfig" aria-expanded="false">配置</button></div><div id="localConfig" class="model-config" hidden><div class="model-form" data-annotation-id="zv-local-dictation-service">'+checkbox('localDictation','使用本机文本模型整理','关闭后复用下方已保存文本服务；不会增加第四个模型。',local,!c.available&&!local)+'<p class="hint">'+esc(c.available?c.status||'未启动':'模型或运行时尚未就绪，保留已有选择')+'。保留完整模型整理；单次最多3000字，超限明确报错。配置缺失不自动联网回退。</p><div class="run-table"><b>最近普通口述实际使用</b><br>'+runDescription(run)+'</div></div></div>'+refinementForm()+'</section>'}
 
-function shortcutRows(p){if(!shortcutDraft||(!shortcutEdit&&!settingsSaving))shortcutDraft=structuredClone(p.shortcuts);const descriptions={dictation:['语音输入','按下开始和停止语音输入。'],translation:['翻译','按下开始和停止翻译。'],ask:['随便问','按下开始和停止随便提问。'],command:['选中文字后改写','选中文字后，用语音描述修改要求。']};return '<div data-annotation-id="zv-shortcuts-preferences">'+Object.entries(descriptions).map(([mode,[label,description]])=>{const values=shortcutDraft[mode];return '<div class="row shortcut-row"><label><b>'+label+'</b><p>'+description+'</p></label><div class="shortcut-editor">'+values.map((value,index)=>'<div class="shortcut-binding"><button class="shortcut-keys" data-edit-shortcut="'+mode+'" data-index="'+index+'" aria-label="修改'+label+'快捷键">'+keyCaps(value)+'</button><button class="shortcut-remove" data-remove-shortcut="'+mode+'" data-index="'+index+'" aria-label="移除此快捷键" '+(values.length===1?'disabled':'')+'>×</button></div>').join('')+'<button class="add-shortcut" data-add-shortcut="'+mode+'">添加另一个</button>'+(shortcutEdit?.mode===mode?'<div class="shortcut-edit"><input id="shortcutValue" aria-label="快捷键组合" placeholder="例如 Cmd + Shift + K" value="'+esc(shortcutEdit.value??(shortcutEdit.index<values.length?values[shortcutEdit.index]:''))+'" '+(shortcutCaptureActive?'readonly':'')+'><p class="capture-hint">'+(shortcutCaptureActive?'请按快捷键，Esc 取消。支持 Fn 或 Cmd / Ctrl / Alt 组合。':'可输入组合名称，或点击按键录入。')+'</p><div><button data-shortcut-capture>'+ (shortcutCaptureActive?'手动输入':'按键录入')+'</button><button data-confirm-shortcut class="primary" '+(shortcutCaptureActive?'disabled':'')+'>确定</button><button data-cancel-shortcut>取消</button></div></div>':'')+'</div></div>'}).join('')+'</div>'}
+function shortcutRows(p){
+ const descriptions={dictation:['语音输入','按下开始和停止语音输入。'],translation:['翻译','按下开始和停止翻译。'],ask:['随便问','按下开始和停止随便提问。'],command:['选中文字后改写','选中文字后，用语音描述修改要求。']}
+ if(Object.keys(descriptions).some(mode=>!Array.isArray(p.shortcuts?.[mode])))return '<p role="alert">快捷键设置不完整，请重新打开设置。已保留原配置。</p>'
+ const disabled=shortcutEdit||settingsSaving?' disabled':''
+ return '<div data-annotation-id="zv-shortcuts-preferences">'+Object.entries(descriptions).map(([mode,[label,description]])=>{
+   const values=p.shortcuts[mode],defaults=state.shortcutDefaults?.[mode]||[]
+   const restore=defaults.filter(key=>!values.includes(key))
+   const bindings=values.map((value,index)=>`
+     <div class="shortcut-binding">
+       <button class="shortcut-keys" data-edit-shortcut="${mode}" data-index="${index}" aria-label="修改${label}快捷键 ${esc(value)}"${disabled}>
+         <span class="shortcut-caps">${keyCaps(value)}</span><span>修改</span>
+       </button>
+       <button class="shortcut-remove" data-remove-shortcut="${mode}" data-index="${index}" aria-label="删除${label}快捷键 ${esc(value)}"${disabled}>删除</button>
+     </div>`).join('')
+   const editor=shortcutEdit?.mode===mode?'<div class="shortcut-edit"><input id="shortcutValue" aria-label="快捷键组合" placeholder="例如 Cmd + Shift + K" value="'+esc(shortcutEdit.value??(shortcutEdit.index<values.length?values[shortcutEdit.index]:''))+'" '+(shortcutCaptureActive?'readonly':'')+'><p class="capture-hint">'+(shortcutCaptureActive?'请按快捷键，Esc 取消。支持 Fn 或 Cmd / Ctrl / Alt 组合。':'可输入组合名称，或点击按键录入。')+'</p><div><button data-shortcut-capture>'+ (shortcutCaptureActive?'手动输入':'按键录入')+'</button><button data-confirm-shortcut class="primary" '+(shortcutCaptureActive?'disabled':'')+'>确定</button><button data-cancel-shortcut>取消</button></div></div>':''
+   return `<div class="row shortcut-row">
+     <label><b>${label}</b><p>${description}</p></label>
+     <div class="shortcut-editor">
+       ${bindings||'<p class="shortcut-empty">未设置</p>'}
+       <div class="shortcut-actions">
+         <button class="add-shortcut" data-add-shortcut="${mode}"${disabled}>${values.length?'添加另一个':'添加快捷键'}</button>
+         ${restore.length?`<button data-restore-shortcut="${mode}" title="添加 ${esc(restore.join('、'))}，保留已有快捷键"${disabled}>恢复默认键</button>`:''}
+       </div>
+       ${editor}
+     </div></div>`
+ }).join('')+'</div>'
+}
+function saveShortcut(mode,update){
+ const next=structuredClone(state.preferences.shortcuts)
+ update(next[mode])
+ shortcutEdit=null
+ syncEditing()
+ saveChange({shortcuts:next})
+ renderSettings()
+}
+function applyCapturedShortcut(value){
+ const {mode,index}=shortcutEdit
+ saveShortcut(mode,list=>{list[index]=value})
+}
 async function stopShortcutCapture(){captureRequest++;const wasActive=shortcutCaptureActive;shortcutCaptureActive=false;if(wasActive)try{await call('cancelShortcutCapture')}catch{}}
 async function startShortcutCapture(){const ticket=++captureRequest;shortcutCaptureActive=true;editing=true;renderSettings();$('#shortcutValue')?.focus();try{await call('beginShortcutCapture',{requestID:String(ticket)})}catch{if(ticket!==captureRequest||!shortcutEdit)return;shortcutCaptureActive=false;renderSettings();$('#shortcutValue')?.focus()}}
 function loginSettings(){const v=state.loginItem||{status:'unknown',eligible:false,message:'系统状态尚未读取'},labels={not_registered:'未启用',enabled:'系统已启用',requires_approval:'待系统批准',not_found:'服务不可用',unknown:'未知'};return '<section class="login-settings" data-annotation-id="zv-login-item"><div class="row"><label><b>登录时启动</b><p>跟随系统登录项状态。默认关闭。</p></label><span class="real-status">'+esc(labels[v.status]||'未知')+'</span></div><p class="hint">'+esc(v.message)+(v.error?'<br>'+esc(v.error):'')+'</p><div class="toolbar"><button data-login-enable="'+(['enabled','requires_approval'].includes(v.status)?'false':'true')+'" '+(!v.eligible?'disabled':'')+'>'+(['enabled','requires_approval'].includes(v.status)?'关闭登录启动':'启用登录启动')+'</button><button data-refresh-settings>刷新系统状态</button>'+(v.status==='requires_approval'?'<button data-login-settings>打开系统登录项</button>':'')+'</div></section>'}
@@ -513,7 +551,7 @@ function syncEditing(){
 }
 function leaveSettings(){
  if(shortcutCaptureActive)void stopShortcutCapture()
- shortcutEdit=null;shortcutDraft=null;styleResetConfirm=false
+ shortcutEdit=null;styleResetConfirm=false
  if([...serviceDrafts.values()].some(d=>d.error))toast('未完成的模型配置未生效，已保留原设置。')
  serviceDrafts.clear();editing=false
  for(const field of $$('#settingsBody input[type=password]'))field.value=''
@@ -525,14 +563,12 @@ function saveChange(changes,stage=null,draft=null){
    try{
      const reply=await call('preferenceChanges',changes)
      state.preferences=reply.preferences
-     for(const key of ['credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','styleFeedback'])if(reply[key]!=null)state[key]=reply[key]
+     for(const key of ['shortcutsEnabled','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','styleFeedback'])if(reply[key]!=null)state[key]=reply[key]
      renderHomeStyle()
      if(stage && serviceDrafts.get(stage)===draft)serviceDrafts.delete(stage)
-     if(changes.shortcuts)shortcutDraft=null
      return true
    }catch(e){
      settingsFailure=e.message||String(e)
-     if(changes.shortcuts)shortcutDraft=null
      if(stage && serviceDrafts.get(stage)===draft)draft.error=settingsFailure
      toast('设置未生效，'+settingsFailure)
      return false
@@ -705,18 +741,24 @@ if(b.id==='styleResetConfirm'){
 }
 if(b.dataset.settingsTab){
  if(shortcutCaptureActive)await stopShortcutCapture()
- shortcutDraft=null;shortcutEdit=null;settingsFailure='';styleResetConfirm=false
+ shortcutEdit=null;settingsFailure='';styleResetConfirm=false
  settingsTab=b.dataset.settingsTab;syncEditing()
  if($('#settingsScroll'))$('#settingsScroll').scrollTop=0
  renderSettings()
 }
 if(b.hasAttribute('data-close'))close('#'+b.closest('.modal').id);
 if(b.dataset.start)await act('toggle',{mode:b.dataset.start});if(b.id==='stopRecord')await act('stop');if(b.id==='cancelRecord')await act('cancel');
-if(b.dataset.editShortcut||b.dataset.addShortcut){const mode=b.dataset.editShortcut||b.dataset.addShortcut;if(shortcutCaptureActive)void stopShortcutCapture();shortcutEdit={mode,index:b.dataset.addShortcut?shortcutDraft[mode].length:Number(b.dataset.index)};renderSettings();await startShortcutCapture()}
+if(b.closest('[data-annotation-id="zv-shortcuts-preferences"]')&&
+   (state.phase!=='idle'||settingsSaving&&!shortcutEdit||shortcutEdit&&!b.closest('.shortcut-edit')))return
+if(b.dataset.editShortcut||b.dataset.addShortcut){const mode=b.dataset.editShortcut||b.dataset.addShortcut;if(shortcutCaptureActive)void stopShortcutCapture();shortcutEdit={mode,index:b.dataset.addShortcut?state.preferences.shortcuts[mode].length:Number(b.dataset.index)};renderSettings();await startShortcutCapture()}
 if(b.hasAttribute('data-cancel-shortcut')){await stopShortcutCapture();shortcutEdit=null;syncEditing();renderSettings()}
 if(b.hasAttribute('data-shortcut-capture')){if(shortcutCaptureActive){await stopShortcutCapture();renderSettings();$('#shortcutValue').focus()}else await startShortcutCapture()}
-if(b.hasAttribute('data-confirm-shortcut')){const edit=shortcutEdit,value=$('#shortcutValue').value.trim();await stopShortcutCapture();if(!edit||shortcutEdit!==edit)return;if(!value)return toast('请输入快捷键组合。');shortcutDraft[shortcutEdit.mode][shortcutEdit.index]=value;shortcutEdit=null;syncEditing();saveChange({shortcuts:structuredClone(shortcutDraft)});renderSettings()}
-if(b.dataset.removeShortcut){const list=shortcutDraft[b.dataset.removeShortcut];if(list.length>1){list.splice(Number(b.dataset.index),1);saveChange({shortcuts:structuredClone(shortcutDraft)});renderSettings()}}
+if(b.hasAttribute('data-confirm-shortcut')){const edit=shortcutEdit,value=$('#shortcutValue').value.trim();await stopShortcutCapture();if(!edit||shortcutEdit!==edit)return;if(!value)return toast('请输入快捷键组合。');applyCapturedShortcut(value)}
+if(b.dataset.removeShortcut)saveShortcut(b.dataset.removeShortcut,list=>list.splice(Number(b.dataset.index),1))
+if(b.dataset.restoreShortcut){
+ const mode=b.dataset.restoreShortcut
+ saveShortcut(mode,list=>list.push(...state.shortcutDefaults[mode].filter(key=>!list.includes(key))))
+}
 if(b.id==='refreshShortcuts')await act('refreshShortcuts');if(b.dataset.permission)await act('permissions',{kind:b.dataset.permission});
 if(b.hasAttribute('data-setup-open')){close('#settingsModal');await act('setupStart')}
 if(b.hasAttribute('data-asr-compare')){if(editing||settingsSaving)return toast('请先补全模型配置或等待校验。');await act('prepareASRComparison')}
@@ -734,7 +776,7 @@ $$('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)close('#'
 $('#historySearch').oninput=renderHistory;$('#historyMode').onchange=()=>{historyTab='all';renderHistory()};$('#dictionarySearch').oninput=()=>{selectedTerms.clear();renderTerms()};$('#showDeleted').onchange=renderHistory;$('#showDeletedTerms').onchange=()=>{selectedTerms.clear();renderTerms()};$('#term').onkeydown=e=>{if(e.key==='Enter')$('#addTerm').click()};
 window.ZiVoiceNativeEvent=e=>{if(e.type==='styleFeedback'){
  if(state?.preferences?.learnStyle){state.styleFeedback=e.message;$$('[data-style-note]').forEach(el=>el.textContent=styleFeedbackText())}
-}else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string'){shortcutDraft[shortcutEdit.mode][shortcutEdit.index]=e.value;saveChange({shortcuts:structuredClone(shortcutDraft)})}shortcutEdit=null;syncEditing();renderSettings()}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};
+}else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string')applyCapturedShortcut(e.value);else{shortcutEdit=null;syncEditing();renderSettings()}}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};
 
 function refreshSettingsReadOnly(){if(!state||$('#settingsModal').hidden)return;if(settingsTab==='设置')refreshLoginState();
 if($('#musicOutputName'))$('#musicOutputName').textContent=state.devices.find(d=>d.isDefaultOutput)?.name||'未知设备';

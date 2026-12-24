@@ -63,6 +63,11 @@
     {
       "id": "20261110-generic-delivery-learning",
       "label": "ZiVoice 通用交付与词典学习（空框与追加交付已验收，学习边界保留）",
+      "current": false
+    },
+    {
+      "id": "20261224-shortcuts",
+      "label": "ZiVoice 0.1.13 快捷键解绑和复用",
       "current": true
     }
   ],

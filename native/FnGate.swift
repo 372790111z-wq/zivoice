@@ -85,6 +85,34 @@ enum FnGate {
     /// 长提示停留时长：基础 2.6 秒，按字数加时，封顶 6.5 秒，保证完整可读。
     static func dwellSeconds(forText text: String) -> TimeInterval { min(6.5, 2.6 + 0.055 * Double(text.count)) }
 
+    // Only explicit clicks may open Settings. Never accept a URL from web content.
+    enum PermissionAction: Equatable {
+        case requestMicrophone, settings(String), none
+    }
+    static func permissionAction(kind: String, preview: Bool, microphone: AVAuthorizationStatus) -> PermissionAction? {
+        if kind == "microphone" {
+            switch microphone {
+            case .notDetermined: return .requestMicrophone
+            case .authorized: return PermissionAction.none
+            default: return .settings("microphone")
+            }
+        }
+        guard !preview else { return nil }
+        switch kind {
+        case "accessibility": return .settings("accessibility")
+        case "input", "inputMonitoring": return .settings("inputMonitoring")
+        default: return nil
+        }
+    }
+    static func openSettings(forPermission key: String, open: (URL) -> Bool) throws {
+        guard let url = settingsURL(forPermission: key), let name = permissionNames[key] else {
+            throw ZiError("无法识别这项权限。")
+        }
+        guard open(url) else {
+            throw ZiError("未能打开系统设置。请前往「系统设置 → 隐私与安全性 → " + name + "」，为 ZiVoice 开启权限。")
+        }
+    }
+
     static func settingsURL(forPermission key: String) -> URL? {
         let anchors = ["microphone": "Privacy_Microphone", "accessibility": "Privacy_Accessibility", "inputMonitoring": "Privacy_ListenEvent"]
         guard let anchor = anchors[key] else { return nil }

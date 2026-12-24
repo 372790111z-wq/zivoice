@@ -626,12 +626,12 @@ final class ShortcutMonitor {
         }
         hardwareFn.onCancel = { [weak self] in self?.resetPressedKeys() }
         if usesHardwareFn { _ = hardwareFn.start() }
-        return true
+        return listenersReady
     }
     func resetPressedKeys() { fnInput.reset(discardingThrough: DispatchTime.now().uptimeNanoseconds, rightShiftDown: CGEventSource.keyState(.combinedSessionState, key: 60)); held.removeAll() }
     private var usesHardwareFn: Bool { bindings.values.joined().contains { $0.hasPrefix("Fn") } }
     private var tapReady: Bool {
-        guard let tap else { return false }
+        guard let tap, let source, CFRunLoopSourceIsValid(source) else { return false }
         return CFMachPortIsValid(tap) && CGEvent.tapIsEnabled(tap: tap)
     }
     var listenersReady: Bool { tapReady && (!usesHardwareFn || hardwareFn.isRunning) }
@@ -640,7 +640,8 @@ final class ShortcutMonitor {
         guard CGPreflightListenEventAccess() else { return false }
         if !tapReady { return start() }
         if usesHardwareFn && !hardwareFn.isRunning { _ = hardwareFn.start() }
-        return true
+        if !usesHardwareFn && hardwareFn.isRunning { hardwareFn.stop() }
+        return listenersReady
     }
     func stop() { hardwareFn.stop(); if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }; if let tap { CFMachPortInvalidate(tap) }; tap = nil; source = nil; resetPressedKeys() }
     func handleHardwareFn(down: Bool, flags: CGEventFlags, timestamp: UInt64) {
@@ -681,17 +682,45 @@ final class ShortcutMonitor {
         guard mods.count == parts.count - 1 else { return value }
         return (mods + [key]).joined(separator: " + ")
     }
-    static func validate(_ bindings: [String: [String]]) throws {
-        var used = Set<String>()
-        for mode in ["dictation", "translation", "ask", "command"] {
-            guard let values = bindings[mode], !values.isEmpty else { throw ZiError("每种模式至少保留一个快捷键。") }
+    typealias Bindings = [String: [String]]
+
+    // Synchronous on the main run loop. The tap reads bindings directly.
+    // Keep it for recording Escape even when all four lists are empty.
+    func rebind(_ next: Bindings) -> Bool {
+        resetPressedKeys()
+        bindings = next
+        return recoverListening()
+    }
+
+    static func commit(from old: Bindings, to next: Bindings, activate: (Bindings) -> Bool,
+                       persist: () throws -> Void) throws {
+        guard old != next else { return try persist() }
+        do {
+            guard activate(next) else { throw ZiError("无法启用新快捷键，请检查输入监控权限。") }
+            try persist()
+        } catch {
+            guard activate(old) else { throw ZiError("已保留原设置，快捷键监听暂不可用。请检查输入监控权限。") }
+            throw error
+        }
+    }
+
+    static func validate(_ bindings: Bindings, previous: Bindings = [:]) throws {
+        let names = ["dictation":"语音输入", "translation":"翻译", "ask":"随便问", "command":"选中文字后改写"]
+        guard Set(bindings.keys) == Set(names.keys) else { throw ZiError("快捷键设置不完整，请重新打开设置。") }
+        var used = [String:String]()
+        for mode in names.keys.sorted() {
+            let values = bindings[mode] ?? []
             for original in values {
                 let value = canonical(original)
                 let special = ["Fn", "Fn + Left Shift", "Fn + Space"].contains(value)
                 let parts = value.components(separatedBy: " + ")
                 let regular = parts.count >= 2 && Set(parts.dropLast()).count == parts.count - 1 && parts.dropLast().allSatisfy { ["Cmd", "Ctrl", "Alt", "Shift"].contains($0) } && parts.dropLast().contains(where: { $0 != "Shift" }) && Self.codes.values.contains(parts.last ?? "")
                 guard special || regular else { throw ZiError("不支持组合 \(value)。支持 Fn、Fn + Left Shift、Fn + Space，或 Cmd/Ctrl/Alt 加按键。") }
-                let key = value.lowercased(); guard used.insert(key).inserted else { throw ZiError("快捷键重复：\(value)。") }
+                if let first = used[value] {
+                    let owner = [first, mode].first { previous[$0]?.map(canonical).contains(value) == true } ?? first
+                    throw ZiError("快捷键重复，\(value) 已由「\(names[owner] ?? owner)」使用。请先删除原绑定。")
+                }
+                used[value] = mode
             }
         }
     }

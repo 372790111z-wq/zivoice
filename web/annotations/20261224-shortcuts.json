@@ -1,0 +1,27 @@
+{
+  "id": "20261224-shortcuts",
+  "label": "ZiVoice 0.1.13 快捷键解绑和复用",
+  "current": true,
+  "requirements": [
+    {
+      "id": "ZV-003",
+      "label": "ZiVoice 0.1.13 快捷键解绑和复用",
+      "status": "in-progress",
+      "fullPrdContent": "# 快捷键解绑和复用\n\n2026-12-24，ZV-003 快捷键规则更新。用户已授权直接实施及双机更新。本节取代 v0.1 中每种模式至少保留一项的约束。\n\n每个组合都有修改和删除入口。可删至未设置，保留首页按钮。恢复默认键只补回该功能的默认组合，保留自定义组合。若已被占用，指出占用功能，不自动移走。删除成功后可立即跨功能复用。\n\n禁止空字符串、缺失功能、重复和不支持的组合。录音期间锁定编辑，取消后丢弃延迟返回的按键。检查事件监听和所需的 Fn 监听，监听或写盘失败保留原设置并提示。全部解绑仍可用 Esc 取消录音。\n\n离屏验证包含两种宽度、故障回退、重新读取和模拟按键分发。外接键盘和其他应用的实际全局按键仍需要用户实测。\n",
+      "annotations": [
+        {
+          "id": "zv-shortcuts-preferences",
+          "annotationId": "zv-shortcuts-preferences",
+          "label": "快捷键设置",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-shortcuts-preferences']",
+          "sections": [
+            "ZV-003 快捷键解绑和复用"
+          ]
+        }
+      ],
+      "nativeVerification": false,
+      "deferred": false
+    }
+  ]
+}

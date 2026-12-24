@@ -698,8 +698,8 @@ final class FixtureProtocol: URLProtocol {
     _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-settings-tab=设置]').click()")
     let markers = try await ui.web.evaluateJavaScript("['zv-app-navigation','zv-history','zv-dictionary','zv-home-insights','zv-recording-control','zv-shortcuts-preferences'].every(id=>document.querySelector('[data-annotation-id='+id+']'))") as? Bool ?? false
     try check(markers, "native-dom-stable-annotation-targets")
-    let lastBindingProtected = try await ui.web.evaluateJavaScript("document.querySelector('[data-remove-shortcut=dictation]').disabled && document.querySelectorAll('[data-edit-shortcut=translation] .key').length===2 && [...document.querySelectorAll('#settingsBody h3')].filter(x=>x.textContent==='系统权限').length===1") as? Bool ?? false
-    try check(lastBindingProtected, "shortcut-keycaps-and-last-binding-protected")
+    let lastBindingRemovable = try await ui.web.evaluateJavaScript("!document.querySelector('[data-remove-shortcut=dictation]').disabled && document.querySelectorAll('[data-edit-shortcut=translation] .key').length===2 && [...document.querySelectorAll('#settingsBody h3')].filter(x=>x.textContent==='系统权限').length===1") as? Bool ?? false
+    try check(lastBindingRemovable, "shortcut-keycaps-and-last-binding-removable")
     _ = try await ui.web.evaluateJavaScript("document.querySelector('[data-add-shortcut=dictation]').click()")
     for _ in 0..<100 { if (try? await ui.web.evaluateJavaScript("document.querySelector('#shortcutValue')?.readOnly===false")) as? Bool == true { break }; try await Task.sleep(nanoseconds: 20_000_000) }
     _ = try await ui.web.evaluateJavaScript("document.querySelector('#shortcutValue').value='Cmd + Shift + D';document.querySelector('[data-confirm-shortcut]').click()")

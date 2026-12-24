@@ -4,6 +4,51 @@ import Foundation
 func fnGateChecks() throws -> [String] {
     var passed: [String] = []
     func check(_ condition: @autoclosure () -> Bool, _ name: String) throws { guard condition() else { throw ZiError("断言失败：" + name) }; passed.append(name) }
+    let initial = Preferences().shortcuts
+    let empty = initial.mapValues { _ in [String]() }
+    try ShortcutMonitor.validate(empty)
+    var saved = Preferences()
+    saved.shortcuts = empty
+    let reloaded = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(saved))
+    try check(reloaded.shortcuts == empty, "shortcuts-unset-survives-reload")
+    func rejected(_ b: ShortcutMonitor.Bindings, _ reason: String) throws -> Bool {
+        do { try ShortcutMonitor.validate(b, previous: initial); return false }
+        catch let error as ZiError { return error.localizedDescription.contains(reason) }
+    }
+    var candidate = empty
+    candidate.removeValue(forKey: "command")
+    let missing = try rejected(candidate, "不完整")
+    candidate = empty
+    candidate["ask"] = [""]
+    let blank = try rejected(candidate, "不支持")
+    candidate = initial
+    candidate["ask"] = ["shift+cmd+k"]
+    let owner = try rejected(candidate, "选中文字后改写")
+    try check(missing && blank && owner, "shortcuts-reject-malformed-and-report-original-owner")
+    var current = initial
+    var disk = initial
+    func change(_ b: ShortcutMonitor.Bindings, ready: Bool = true, writable: Bool = true) throws {
+        try ShortcutMonitor.validate(b)
+        try ShortcutMonitor.commit(from: disk, to: b, activate: { current = $0; return ready || current == disk }) {
+            if !writable { throw ZiError("磁盘故障") }
+            disk = b
+        }
+    }
+    do { try change(empty, ready: false); throw NSError(domain:"expected",code:1) } catch is ZiError {}
+    try check(current == initial && disk == initial, "shortcuts-monitor-failure-no-save")
+    do { try change(empty, writable: false); throw NSError(domain:"expected",code:2) } catch is ZiError {}
+    try check(current == initial && disk == initial, "shortcuts-write-failure-restores-monitor")
+    try change(empty)
+    for key in initial.keys {
+        var moved = empty
+        moved[key] = ["Fn", "Cmd + Shift + K"]
+        try change(moved)
+        try check(current == moved && disk == moved, "shortcuts-reuse-" + key)
+        try change(empty)
+    }
+    try change(initial)
+    try check(current == initial && disk == initial, "shortcuts-defaults-restored")
+
     let granted = ["microphone": true, "accessibility": true, "inputMonitoring": true]
 
     // 预热自动重试上限
@@ -44,5 +89,21 @@ func fnGateChecks() throws -> [String] {
     try check(FnGate.dwellSeconds(forText: "短") >= 2.5
            && FnGate.dwellSeconds(forText: String(repeating: "字", count: 200)) <= 6.5
            && FnGate.dwellSeconds(forText: String(repeating: "字", count: 200)) > FnGate.dwellSeconds(forText: "短"), "fn-gate-dwell-scales-with-length-within-bounds")
+    for (kind, key, anchor) in [("accessibility","accessibility","Privacy_Accessibility"),
+                               ("input","inputMonitoring","Privacy_ListenEvent"),
+                               ("inputMonitoring","inputMonitoring","Privacy_ListenEvent")] {
+        try check(FnGate.permissionAction(kind:kind,preview:false,microphone:.authorized) == .settings(key), "route-" + kind)
+        try check(FnGate.permissionAction(kind:kind,preview:true,microphone:.authorized) == nil, "restricted-" + kind)
+        var targets: [URL] = []
+        try FnGate.openSettings(forPermission:key) { targets.append($0); return true }
+        try check(targets.map(\.absoluteString) == ["x-apple.systempreferences:com.apple.preference.security?" + anchor], "pane-" + kind)
+        var failure = ""
+        do { try FnGate.openSettings(forPermission:key) { _ in false } } catch let error as ZiError { failure = error.message }
+        try check(failure.contains(FnGate.permissionNames[key]!) && failure.contains("系统设置"),"failure-" + kind)
+    }
+    try check(FnGate.permissionAction(kind:"https://invalid.example",preview:false,microphone:.notDetermined) == nil, "reject-arbitrary-input")
+    try check(FnGate.permissionAction(kind:"microphone",preview:false,microphone:.notDetermined) == .requestMicrophone, "microphone-first")
+    try check(FnGate.permissionAction(kind:"microphone",preview:false,microphone:.denied) == .settings("microphone"), "microphone-denied")
+    try check(FnGate.permissionAction(kind:"microphone",preview:false,microphone:.authorized) == FnGate.PermissionAction.none, "microphone-granted")
     return passed
 }

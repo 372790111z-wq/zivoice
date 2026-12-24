@@ -192,7 +192,15 @@ import ServiceManagement
                 if !ZiVoicePaths.isPreviewBuild && !background && (store.state.needsAutomaticLocalSetup == true || needsB3) {
                     firstRun?.visible = true
                     firstRun?.start()
-                } else { firstRun?.startExistingOnly() }
+                } else {
+                    // Model setup can already be saved when macOS asks to relaunch for access.
+                    // Reuse local models and resume the guide without running the downloader.
+                    if !background, !ZiVoicePaths.isPreviewBuild, let setup = firstRun,
+                       !FnGate.missingPermissions(setup.permissions).isEmpty {
+                        setup.visible = true
+                    }
+                    firstRun?.startExistingOnly()
+                }
             }
         } else {
             if store.state.preferences.localDictation == true { localText.warm() }
@@ -425,6 +433,7 @@ import ServiceManagement
         guard shortcutCapture.isActive else { return }
         let requestID = shortcutCaptureID ?? ""; shortcutCaptureID = nil
         shortcutCapture.stop(); shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && shortcuts.start()
+        scheduleShortcutRecoveryIfNeeded()
         if notify { emit(["type": "shortcutCaptured", "value": NSNull(), "requestID": requestID]) }
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -465,7 +474,7 @@ import ServiceManagement
         }
     }
     func snapshot() -> [String: Any] {
-        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() {
@@ -1132,9 +1141,10 @@ import ServiceManagement
             shortcutCapture.start { [weak self] value in
                 guard let self, self.shortcutCaptureID == requestID else { return }; self.shortcutCaptureID = nil
                 self.shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && self.shortcuts.start()
+                self.scheduleShortcutRecoveryIfNeeded()
                 self.emit(["type": "shortcutCaptured", "value": value as Any? ?? NSNull(), "requestID": requestID])
             }
-            guard shortcutCapture.isActive else { shortcutCaptureID = nil; shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && shortcuts.start(); throw ZiError("按键录入暂不可用，请手动输入组合名称。") }
+            guard shortcutCapture.isActive else { shortcutCaptureID = nil; shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && shortcuts.start(); scheduleShortcutRecoveryIfNeeded(); throw ZiError("按键录入暂不可用，请手动输入组合名称。") }
             return ["capturing": true]
         case "cancelShortcutCapture": endShortcutCapture(); return ["capturing": false]
         case "preferences", "preferenceChanges":
@@ -1171,7 +1181,7 @@ import ServiceManagement
                 preferences.applyMusicProtection()
             }
             if let level = preferences.refinementLevel, RefinementLevel(rawValue: level) == nil, level != store.state.preferences.refinementLevel { throw ZiError("整理程度不合法，设置未保存。") }
-            try ShortcutMonitor.validate(preferences.shortcuts)
+            try ShortcutMonitor.validate(preferences.shortcuts, previous: previous.shortcuts)
             preferences.shortcuts = preferences.shortcuts.mapValues { $0.map(ShortcutMonitor.canonical) }
             for (stage,config) in [("asr",preferences.asr), ("text",preferences.text)] where (!patch || args[stage] != nil) && !["none", "off", "apple", "whisper", "qwen3"].contains(config.provider) { _ = try validatedServiceURL(config, suffix: "models") }
             if !patch || args["asr"] != nil, preferences.asr.provider == "whisper" { _ = try ModelServices.validateWhisper(preferences.asr) }
@@ -1194,8 +1204,18 @@ import ServiceManagement
             }
             do {
                 try SettingsCredentialTransaction.perform(keys:updates,read:Credentials.readForUpdate,write:{try Credentials.write($1,account:$0)},remove:Credentials.removeNewTransactionItem) {
-                    store.state.preferences = preferences
-                    do { try store.save() } catch { store.state.preferences = previous; throw error }
+                    let changing = previous.shortcuts != preferences.shortcuts
+                    if changing && (shortcutCapture.isActive || ZiVoicePaths.isPreviewBuild) {
+                        throw ZiError("当前无法更改全局快捷键。")
+                    }
+                    defer { if changing { scheduleShortcutRecoveryIfNeeded() } }
+                    try ShortcutMonitor.commit(from: previous.shortcuts, to: preferences.shortcuts, activate: { bindings in
+                        shortcutsEnabled = shortcuts.rebind(bindings)
+                        return shortcutsEnabled
+                    }) {
+                        store.state.preferences = preferences
+                        do { try store.save() } catch { store.state.preferences = previous; throw error }
+                    }
                 }
             } catch {
                 for account in updates.keys { sessionCredentials.invalidate(account); credentialPresence[account] = Credentials.has(account) }
@@ -1213,7 +1233,6 @@ import ServiceManagement
             if previous.text != preferences.text { connectionStates.removeValue(forKey: "text"); probeRequests.removeValue(forKey: "text") }
             if previous.localDictation != preferences.localDictation { if preferences.localDictation == true { localText.warm() } else { localText.stop() } }
             if previous.showDock != preferences.showDock { updateActivationPolicy() }
-            if previous.shortcuts != preferences.shortcuts { shortcuts.bindings = preferences.shortcuts }
             if previous.theme != preferences.theme { NSApp.appearance = NSAppearance(named: preferences.theme == "dark" ? .darkAqua : .aqua) }
             buildStatusMenu(); broadcast(); return snapshot()
         case "credential":
@@ -1273,10 +1292,17 @@ import ServiceManagement
             guard let record = store.state.records.first(where: { $0.id == args["id"] as? String }) else { throw ZiError("记录不存在。") }
             let source = try HistoryCopy.write(record); return ["success":true,"source":source]
         case "permissions":
-            if ZiVoicePaths.isPreviewBuild, args["kind"] as? String != "microphone" { return snapshot() }
-            if args["kind"] as? String == "accessibility" { let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]; _ = AXIsProcessTrustedWithOptions(options as CFDictionary) }
-            else if args["kind"] as? String == "input" { _ = CGRequestListenEventAccess(); shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && shortcuts.start() }
-            else if args["kind"] as? String == "microphone" { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+            guard let kind = args["kind"] as? String,
+                  let action = FnGate.permissionAction(kind:kind, preview:ZiVoicePaths.isPreviewBuild,
+                      microphone:AVCaptureDevice.authorizationStatus(for:.audio)) else {
+                throw ZiError("此版本不支持这项权限。")
+            }
+            switch action {
+            case .requestMicrophone: _ = await AVCaptureDevice.requestAccess(for:.audio)
+            case .settings(let key):
+                try FnGate.openSettings(forPermission:key) { NSWorkspace.shared.open($0) }
+            case .none: break
+            }
             firstRun?.refreshPermissions(); broadcast(); return snapshot()
         case "refreshShortcuts": shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && shortcuts.start(); broadcast(); return snapshot()
         case "openData": NSWorkspace.shared.open(store.directory); return ["success": true]
