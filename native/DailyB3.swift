@@ -34,6 +34,10 @@ extension ModelServices {
         let examples = style.map { direction -> String in
             let pair: (String, String)
             switch direction {
+            case .brief: pair = ("我想请你检查文档。", "请你检查文档" + end)
+            case .expanded: pair = ("请你检查文档。", "我想请你检查文档" + end)
+            case .look: pair = ("帮我看一下文档。", "帮我看看文档" + end)
+            case .takeLook: pair = ("帮我看看文档。", "帮我看一下文档" + end)
             case .concise: pair = ("请帮我准备资料。", "请准备资料" + end)
             case .polite: pair = ("请准备资料。", "请帮我准备资料" + end)
             case .omitPeriod: pair = ("消息已发出。", "消息已发出")
@@ -45,6 +49,10 @@ extension ModelServices {
         }
         let rules = style.map { direction -> String in
             switch direction {
+            case .brief: return "仅将开头的「我想请你」精简为「请你」"
+            case .expanded: return "仅将开头的「请你」写为「我想请你」"
+            case .look: return "仅将请求开头的「看一下」写为「看看」"
+            case .takeLook: return "仅将请求开头的「看看」写为「看一下」"
             case .concise: return "以「请帮我」开头的请求写为「请」开头"
             case .polite: return "以「请」开头的请求写为「请帮我」开头"
             case .omitPeriod: return "去掉最后一个句号。句子之间的句号保留"

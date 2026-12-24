@@ -195,8 +195,8 @@ refreshAtMidnight();
 function styleReportData(){
  const enabled=state?.preferences?.learnStyle===true;
  if(state?.styleReport)return {...state.styleReport,enabled,activePreferenceCount:enabled?(state.styleReport.activePreferenceCount||0):0};
- const defs=[['chat','聊天','微信、飞书等即时聊天应用'],['mail','邮件','邮件客户端'],['document','文档','文档与笔记编辑器'],['assistant','AI 助手','AI 助手客户端'],['developer','开发工具','IDE、终端与编码工具']];
- return {enabled,recordedScenarioCount:0,totalCorrections:0,activePreferenceCount:0,overallProgress:null,overallProgressText:'—',scenarios:defs.map(([id,title,summary])=>({id,title,summary,hasData:false,corrections:0,progress:null,progressText:'—',activePreferences:[],learningDirections:[],dimensions:[{id:'request_tone',title:'请求开头',totalCorrections:0,windowCount:0,majorityCount:0,threshold:3,tied:false,progress:0,progressText:'—'},{id:'trailing_period',title:'陈述句末句号',totalCorrections:0,windowCount:0,majorityCount:0,threshold:3,tied:false,progress:0,progressText:'—'},{id:'sentence_line_break',title:'相邻句换行',totalCorrections:0,windowCount:0,majorityCount:0,threshold:3,tied:false,progress:0,progressText:'—'}]}))};
+ const defs=[['chat','聊天','微信、飞书等即时聊天应用'],['mail','邮件','邮件客户端'],['document','文档','文档与笔记编辑器'],['assistant','AI 助手','AI 助手客户端'],['developer','开发工具','Codex、T3 Code、WorkBuddy、Antigravity 等']];
+ return {enabled,recordedScenarioCount:0,totalCorrections:0,activePreferenceCount:0,overallProgress:null,overallProgressText:'—',scenarios:defs.map(([id,title,summary])=>({id,title,summary,hasData:false,corrections:0,progress:null,progressText:'—',activePreferences:[],learningDirections:[],dimensions:[['brevity','请求精简'],['wording','查看用词'],['request_tone','请求开头'],['trailing_period','陈述句末句号'],['sentence_line_break','相邻句换行']].map(([id,title])=>({id,title,totalCorrections:0,windowCount:0,majorityCount:0,threshold:3,tied:false,progress:0,progressText:'—'}))}))};
 }
 function styleRingSVG(progress,size=56){
  const r=(size-8)/2, c=2*Math.PI*r, hasValue=Number.isFinite(progress);
@@ -209,7 +209,9 @@ function styleRingSVG(progress,size=56){
 }
 function styleFeedbackText(){
  if(!state?.preferences?.learnStyle)return '';
- return state.styleFeedback ? '最近一次口述 · '+state.styleFeedback : '在支持的应用里，输入后约 15 秒内修改请求开头、句号或换行。';
+ const recent=state.styleFeedback?'最近一次口述 · '+state.styleFeedback:'修改后停留约 2 秒，系统会核对本次调整。'
+ const sent=state.styleHintsSent||[]
+ return sent.length?recent+' · 已向 B3 提示「'+sent.join('、')+'」':recent;
 }
 function renderHomeStyle(){
  const card=$('#homeStyleCard');
@@ -219,11 +221,9 @@ function renderHomeStyle(){
  const learnedCount=r.scenarios.reduce((n,s)=>n+(s.activePreferences?.length||0),0);
  const statusLabel=r.enabled?'已开启':(hasSamples?'已暂停':'未开启');
  const statusClass=r.enabled?'is-on':'is-off';
- const meta=hasSamples
-  ?(r.enabled
-    ?('已记录 '+r.recordedScenarioCount+' 个场景 · 共 '+r.totalCorrections+' 次有效纠正'+(r.activePreferenceCount?' · '+r.activePreferenceCount+' 项已学会':''))
-    :('已暂停 · 已记录 '+r.recordedScenarioCount+' 个场景 · 共 '+r.totalCorrections+' 次有效纠正'+(learnedCount?' · 已学习 '+learnedCount+' 项（暂停应用）':'')))
-  :(r.enabled?'已记录 0 次有效纠正':'未开启 · 可在个性化中开启本机学习');
+ const active=r.enabled?r.activePreferenceCount:0
+ const meta=r.enabled?(hasSamples?'已覆盖 '+r.recordedScenarioCount+' 个场景':'在原输入框里修改一次句号、换行或请求用词，即可开始学习。'):(hasSamples?'暂停期间保留已有记录':'可在个性化中开启本机学习')
+ const counts='<div class="style-counts"><div><strong>'+esc(r.totalCorrections)+'</strong><span>有效修改</span></div><div><strong>'+esc(active)+'</strong><span>生效偏好</span></div></div>'
  const tiles=r.scenarios.map(s=>{
   const pct=Number.isFinite(s.progress)?Math.max(0,Math.min(100,s.progress)):0;
   return '<div class="style-home-cat'+(s.hasData?' has-data':'')+'">'
@@ -236,7 +236,8 @@ function renderHomeStyle(){
   +'<button type="button" class="pill style-report-link" data-settings="个性化" data-settings-focus="zv-style-report">查看报告</button>'
   +'</div>'
   +'<div class="style-home-body">'
-  +'<div class="style-home-metric">'+styleRingSVG(r.overallProgress,54)+'<div><div class="style-home-num">'+esc(hasSamples?r.overallProgressText:'—')+'</div><div class="style-home-sub">'+(hasSamples?'整体学习进度（非识别准确率）':'等待有效纠正')+'</div><small>'+esc(meta)+'</small><small data-style-note>'+esc(styleFeedbackText())+'</small></div></div>'
+  +'<div class="style-home-metric">'+counts+'<div class="style-progress">'+styleRingSVG(r.overallProgress,42)+'<div><div class="style-home-num">'+esc(hasSamples?r.overallProgressText:'—')+'</div><div class="style-home-sub">学习进度</div></div></div></div>'
+  +'<div class="style-activity"><span>'+esc(meta)+'</span><small data-style-note role="status">'+esc(styleFeedbackText())+'</small></div>'
   +'<div class="style-home-cats" aria-label="各场景学习进度">'+tiles+'</div>'
   +'</div>';
 }
@@ -291,7 +292,7 @@ function styleSettingsSection(p){
  }).join('');
  return '<h3 class="settingtitle">写作风格学习</h3>'
   +'<div class="style-learning-control" data-annotation-id="zv-style-learning">'
-  +checkbox('learnStyle','自动学习个人表达习惯','开启后仅在本机观察本次普通口述交付后约 15 秒内原输入框的稳定修改，按应用场景分别学习。B3 只参考已学偏好，直接输出模型稿，不保证每次采纳。本机仅保存学习统计、不上传学习数据，不改变既有语音与文本服务；关闭后暂停学习与应用，保留已有统计。',p.learnStyle===true)
+  +checkbox('learnStyle','自动学习个人表达习惯','普通口述上屏后，在原输入框内修改并停留约 2 秒。最多观察 30 秒，切换输入框或再次录音会结束观察。B3 参考已生效的偏好，保留模型直出。本机仅保存学习统计、不上传学习数据，不改变既有语音与文本服务；关闭后暂停学习与应用，保留已有统计。',p.learnStyle===true)
   +'<div class="row style-reset-row"><label><b>学习数据管理</b><p>清空全部场景统计并终止在途观察，不影响历史记录与词典。</p></label><button type="button" id="styleResetAsk" class="pill" '+(styleResetPending?'disabled':'')+'>清空学习数据</button></div>'
   +resetBlock
   +'</div>'
@@ -305,8 +306,9 @@ function styleSettingsSection(p){
   +'</div>'
   +'<div class="style-scenario-list">'+scenarioCards+'</div>'
   +'<div class="style-report-notes">'
-  +'<p><b>计算方法</b>：每个有记录的场景含 3 类偏好（请求开头、陈述句末句号、相邻句换行）。每类按最近 5 次有效纠正判断，同方向至少 3 次且占严格多数时形成偏好；进度为多数方向次数 ÷ 3（封顶 100%，平票 0.0%，无样本显示 —）。场景进度取 3 类均值，整体取有记录场景等权均值，保留 1 位小数；新增场景或反向纠正可能导致进度下降。</p>'
-  +'<p><b>数据范围与边界</b>：仅普通口述且智能整理生效时，按交付前目标应用场景隔离（微信、飞书归聊天；邮件、文档、AI 助手、开发工具各自独立；未知应用与通用浏览器跳过）。本机仅存场景、类型与方向统计，不留原文、输入框快照、按键、网址或窗口标题，不扫描历史；仅学习统计不上传。</p>'
+  +'<p><b>学习范围</b>　请求开头、精简程度、查看用词、句末句号和相邻句换行。例如把「帮我看一下」改成「帮我看看」。仅统计在原输入框中核实的单项风格修改。没有修改、只纠正事实或改变多项内容时不计数。</p>'
+  +'<p><b>生效条件</b>　按场景和习惯分别计算，最近 5 次有效修改中至少 3 次方向相同才生效。各项进度取多数次数除以 3，平票为零。进度按五项及有记录的场景分别取平均。生效代表可作为提示，模型可能不采纳。</p>'
+  +'<p><b>数据范围</b>　支持中文、中英混说及长段落。涉及金额、否定等内容时只学习可独立核对的安全句子。保护内容不加风格提示。未知应用及通用浏览器跳过。学习档案仅存场景、类别、方向和计数，不存正文或窗口信息。</p>'
   +'</div>'
   +'</div>';
 }
@@ -563,7 +565,7 @@ function saveChange(changes,stage=null,draft=null){
    try{
      const reply=await call('preferenceChanges',changes)
      state.preferences=reply.preferences
-     for(const key of ['shortcutsEnabled','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','styleFeedback'])if(reply[key]!=null)state[key]=reply[key]
+     for(const key of ['shortcutsEnabled','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','styleFeedback','styleHintsSent'])if(reply[key]!=null)state[key]=reply[key]
      renderHomeStyle()
      if(stage && serviceDrafts.get(stage)===draft)serviceDrafts.delete(stage)
      return true

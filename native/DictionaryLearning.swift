@@ -275,14 +275,14 @@ extension FocusTarget: DictionaryFieldReader {}
     }
 
     /// Verifies that `inserted` actually appeared relative to `priorValue`
-    /// before observing stable in-place edits within ~15 seconds.
+    /// before observing stable in-place edits within ~30 seconds.
     func startBackgroundVerified(target: any DictionaryFieldReader, inserted: String, priorValue: String, status: @escaping (String) -> Void = { _ in }, receive: @escaping (String, String, @escaping @MainActor () -> Bool) -> Void) {
         stop()
         task = Task { @MainActor in
             var reason = "未能确认文字已进入原输入框"
             defer { if !Task.isCancelled && !reason.isEmpty { status(reason) } }
             var baseline: DictionaryObservation?
-            for _ in 0..<10 {
+            for _ in 0..<20 {
                 do { try await pause(50_000_000) } catch { return }
                 guard !Task.isCancelled, let value = target.dictionaryFieldValue() else { return }
                 if let found = DictionaryObservation(prior: priorValue, baseline: value, inserted: inserted) {
@@ -294,7 +294,7 @@ extension FocusTarget: DictionaryFieldReader {}
             reason = "未检测到稳定的修改"
             var last = inserted
             var stable = 0
-            for _ in 0..<30 {
+            for _ in 0..<60 {
                 do { try await pause(500_000_000) } catch { return }
                 guard !Task.isCancelled, let value = target.dictionaryFieldValue(),
                       let edited = baseline.text(in: value),

@@ -143,3 +143,14 @@ body.dark .style-tag.paused{background:#2e2c2c;color:#b8bfb2}
 
 @media(max-width:720px){.style-scenario-tags,.style-dim-grid{grid-template-columns:1fr}}
 @media(max-width:620px){.style-home-card{padding:14px}.style-report-overview{flex-direction:column;align-items:flex-start}.style-scenario-score{text-align:left}.style-reset-actions button{flex:1}}
+
+.style-counts,.style-progress{display:flex;align-items:center;gap:12px}
+.style-counts{flex:1;gap:clamp(20px,5vw,56px)}
+.style-counts strong,.style-home-card .style-home-num{font-size:22px;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums}
+.style-counts span,.style-home-card .style-home-sub{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.style-activity{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.style-activity small{display:block;margin-top:3px;font-size:12px;color:var(--muted)}
+.style-activity small:empty{display:none}
+.style-scenario-card .style-dim-grid{grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
+.style-scenario-id small{overflow-wrap:anywhere}
+.style-home-metric{flex-wrap:wrap}

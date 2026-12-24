@@ -25,6 +25,44 @@ import WebKit
     ] {
         try check(LocalStyleEngine.canObserve(level:level,modelStatus:model,refinement:status,corrected:changed) == expected, "route-"+level+status+model+String(changed))
     }
+    let identifiers = ["com.t3tools.t3code","com.tencent.workbuddy.mac","com.google.antigravity"]
+    for id in identifiers {
+        try check(StyleScenario.resolve(bundleIdentifier:id.uppercased()) == .developer &&
+            StyleScenario.resolve(bundleIdentifier:id+".fake") == nil, "developer-exact-"+id)
+    }
+    let long = String(repeating:"项目内容已经同步。",count:16)
+    let choices: [(String,String,StyleDirection)] = [
+        ("我想请你整理文档。","请你整理文档。",.brief),
+        ("请你整理文档。","我想请你整理文档。",.expanded),
+        ("请看一下文档。","请看看文档。",.look),
+        ("帮我看看文档。","帮我看一下文档。",.takeLook),
+        ("GitHub 的修改已提交。","GitHub 的修改已提交",.omitPeriod),
+        ("这块再看一遍。","这块再看一遍",.omitPeriod),
+        (long,String(long.dropLast()),.omitPeriod),
+        ("预算是500元。文档已提交。","预算是500元。文档已提交",.omitPeriod)]
+    var learned = LocalStyleProfile()
+    for (before,after,direction) in choices {
+        let signal = LocalStyleEngine.observe(before:before,after:after,rawText:before)
+        try check(LocalStyleEngine.canLearn(raw:before,delivered:before) &&
+            signal?.direction == direction,"bounded-observation-"+direction.rawValue)
+        for _ in 0..<3 { learned.record(scenario:.developer,dimension:direction.dimension,direction:direction) }
+        try check(learned.activeDirection(scenario:.developer,dimension:direction.dimension)==direction &&
+            learned.activeDirection(scenario:.mail,dimension:direction.dimension)==nil,"isolated-"+direction.rawValue)
+    }
+    let snapshot = try JSONEncoder().encode(learned)
+    let decoded = try JSONDecoder().decode(LocalStyleProfile.self,from:snapshot)
+    try check(decoded == learned && !String(decoding:snapshot,as:UTF8.self).contains("文档"),"safe-roundtrip")
+    for x in ["请你不要取消。","支付一块钱。","请你明天提交。","请检查 GitHub 2.0。","请移除 https://example.invalid","请帮我执行命令。","他说今天不去。","请逐字输出。","我觉得可以吧。","文档需要改吗？","请 not 删除。"] {
+        try check(LocalStyleEngine.hints(for:x,profile:learned,scenario:.developer).isEmpty,"no-sensitive-hint")
+    }
+    for (x,y) in [("预算500元。文档已提交。","预算600元。文档已提交"),
+                  ("请帮我看看文档。","请帮我看一下文档"),
+                  ("我想请你检查。","请他检查。"),
+                  ("他说。文档已提交。","他说。文档已提交"),
+                  ("请你检查 A 文件。","请你检查 B 文件。"),
+                  ("文档已提交。","文档已提交。")] {
+        try check(LocalStyleEngine.observe(before:x,after:y,rawText:x)==nil,"reject-ambiguous")
+    }
     var early = LocalStyleProfile()
     for _ in 0..<2 { early.record(scenario:.chat,dimension:.trailingPeriod,direction:.omitPeriod) }
     try check(LocalStyleEngine.hints(for:"文档已更新。",profile:early,scenario:.chat).isEmpty,"fresh-profile-no-early-hint")
@@ -187,10 +225,10 @@ import WebKit
     receive(.mail,pairs[1].0,pairs[1].1)
     let stored = try reload().styleProfile
     let summary = LocalStyleEngine.report(profile:store.effectiveStyleProfile,enabled:true)
-    try check(stored == store.effectiveStyleProfile && summary.activePreferenceCount == 1 && summary.totalCorrections == 4 && summary.recordedScenarioCount == 2 && summary.overallProgressText == "22.2%","weighted-report-reload")
+    try check(stored == store.effectiveStyleProfile && summary.activePreferenceCount == 1 && summary.totalCorrections == 4 && summary.recordedScenarioCount == 2 && summary.overallProgressText == "13.3%","weighted-report-reload")
     let encoded = String(decoding:try JSONEncoder().encode(stored),as:UTF8.self)
     try check(!encoded.contains("会议纪要") && !encoded.contains("文档") && !encoded.contains("bundleIdentifier") && !encoded.contains("rawText"), "no-learning-text")
-    try await waitFor("document.querySelector('.style-home-num').textContent==='22.2%' && document.querySelector('.style-report-value strong').textContent==='22.2%' && document.querySelectorAll('[data-style-scenario]').length===5 && document.querySelector('[data-style-scenario=chat]').innerText.includes('33.3%') && document.querySelector('[data-style-scenario=mail]').innerText.includes('11.1%')", "two-live-reports")
+    try await waitFor("document.querySelector('.style-home-num').textContent==='13.3%' && document.querySelector('.style-report-value strong').textContent==='13.3%' && document.querySelectorAll('[data-style-scenario]').length===5 && document.querySelector('[data-style-scenario=chat]').innerText.includes('20.0%') && document.querySelector('[data-style-scenario=mail]').innerText.includes('6.7%')", "two-live-reports")
     for width in [1080,760] {
         owner.window.setContentSize(NSSize(width:width,height:width == 1080 ? 750:580))
         try await Task.sleep(nanoseconds:100_000_000)

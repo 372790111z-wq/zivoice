@@ -1,0 +1,47 @@
+{
+  "id": "20261224-style",
+  "label": "ZiVoice 0.1.14 本地表达习惯学习",
+  "current": true,
+  "requirements": [
+    {
+      "id": "ZV-011",
+      "label": "ZiVoice 0.1.14 本地表达习惯学习",
+      "status": "in-progress",
+      "fullPrdContent": "# ZV-011 个性化学习\n\n2026-12-24 更新，适用版本 0.1.14。只调整个性化学习，保留词典规则和 B3 模型直出。\n\n普通口述成功输入后，在支持的同一输入框短时观察稳定修改。纯复制、未修改、换框、无法核验、取消、跨越保护范围或多种含义的修改都不计入。长口述中有风险内容时，只有原始与上屏句子严格对齐且仅修改独立安全句才可学习。支持含英文的中文句子。开发工具增加 T3 Code、WorkBuddy 和 Antigravity。\n\n按聊天、邮件、文档、AI 助手、开发工具分开记录。请求语气、请求长短、固定用词、句末句号和分行各自计算，最近五次有效修改中同方向达到三次才激活。档案只记方向和计数。暂停和重置须阻止旧观察回写。旧档案可读，降级保存可能忽略新增维度。\n\n首页展示记录次数、生效数、学习进度与当前反馈。报告分场景展示各维度。提示只在相符场景且当前口述安全适用时传给本地 B3。不得把编辑器正文当作示例，禁止程序事后改写或替换模型结果。提示发送和实际采纳分开判断。\n\n离屏覆盖两种窗口宽度、规则边界、持久化、场景隔离和模型对照。外部应用输入框实际可观察性须单独验收。\n",
+      "annotations": [
+        {
+          "id": "zv-style-home",
+          "annotationId": "zv-style-home",
+          "label": "学习概况",
+          "page": "首页",
+          "selector": "[data-annotation-id='zv-style-home']",
+          "sections": [
+            "ZV-011 个性化学习"
+          ]
+        },
+        {
+          "id": "zv-style-learning",
+          "annotationId": "zv-style-learning",
+          "label": "个性化学习",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-style-learning']",
+          "sections": [
+            "ZV-011 个性化学习"
+          ]
+        },
+        {
+          "id": "zv-style-report",
+          "annotationId": "zv-style-report",
+          "label": "个性化报告",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-style-report']",
+          "sections": [
+            "ZV-011 个性化学习"
+          ]
+        }
+      ],
+      "nativeVerification": false,
+      "deferred": false
+    }
+  ]
+}

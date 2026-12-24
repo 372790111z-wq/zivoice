@@ -76,6 +76,7 @@ import ServiceManagement
     let styleObserver=DictionaryEditObserver()
     // Transient feedback only. Never log or persist editor contents.
     private var styleFeedback = ""
+    private var styleHintsSent: [String] = []
     var dictionaryNoticeTask:Task<Void,Never>?
     var appleSession: (any AppleRecognitionSession)?
     var current: VoiceRecord?
@@ -474,7 +475,7 @@ import ServiceManagement
         }
     }
     func snapshot() -> [String: Any] {
-        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() {
@@ -577,17 +578,21 @@ import ServiceManagement
     func stopStyleLearning() {
         styleObserver.stop()
         styleFeedback = ""
+        styleHintsSent = []
     }
     func receiveStyleEdit(scenario: StyleScenario, rawText: String, before: String, after: String, fieldIsCurrent: @escaping @MainActor () -> Bool) {
         guard phase == "idle", store.state.preferences.styleLearningEnabled else { return }
         guard fieldIsCurrent() else { updateStyleFeedback("原输入框已改变"); return }
         guard let signal = LocalStyleEngine.observe(before: before, after: after, rawText: rawText) else {
-            updateStyleFeedback("这次修改不属于单一的安全风格调整")
+            updateStyleFeedback("修改涉及内容或多种变化，未计入偏好")
             return
         }
         do {
             try store.recordStyleObservation(scenario: scenario, dimension: signal.dimension, direction: signal.direction)
-            styleFeedback = "已记录一次" + signal.dimension.title + "调整"
+            let state = store.effectiveStyleProfile.evaluation(scenario: scenario, dimension: signal.dimension)
+            let count = store.effectiveStyleProfile.scenarios[scenario.rawValue]?.record(for: signal.dimension).recent.filter { $0 == signal.direction }.count ?? 0
+            let progress = state.activeDirection == signal.direction ? "已生效" : "最近同向 " + String(count) + " 次"
+            styleFeedback = scenario.title + "已记录「" + signal.direction.title + "」，" + progress
             broadcast()
         } catch {
             styleFeedback = "学习记录保存失败"
@@ -863,7 +868,11 @@ import ServiceManagement
                     if !hints.isEmpty { promptedScenario = scene }
                 }
                 let processed = try await localText.services.dailyDictation(processingText, language:preferences.translationTarget, config:connection.config, key:connection.key, terms:modelTerms, level:preferences.refinementLevel, style:hints)
-                guard ticket == generation else { return }; final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
+                guard ticket == generation else { return }
+                if processed.refinement?.status == "model_direct", store.state.preferences.styleLearningEnabled {
+                    styleHintsSent = hints.map(\.title)
+                }
+                final = processed.text; record.textRun = processed.run; record.processingNote = processed.note; record.refinement = processed.refinement; record.dictionaryApplied = record.dictionaryApplied || !terms.isEmpty
             } else if !["none", "off"].contains(preferences.text.provider) {
                 setPhase("processing_text")
                 let credentialStarted = Date(); let key = await sessionCredentials.read("text")
@@ -899,7 +908,7 @@ import ServiceManagement
                 record.targetApplication = target?.application ?? "结果卡片"
                 record.targetMetadata = target?.metadata
                 if store.state.preferences.styleLearningEnabled && preferences.styleLearningEnabled {
-                    styleFeedback = "当前整理模式不参与学习"
+                    styleFeedback = "本次整理未满足学习条件"
                     if LocalStyleEngine.canObserve(level: preferences.refinementLevel, modelStatus: record.textRun?.status,
                         refinement: record.refinement?.status, corrected: !(record.refinement?.corrections ?? []).isEmpty) {
                         // Keep the existing legacy path isolated. B3 is always delivered verbatim.
@@ -908,9 +917,9 @@ import ServiceManagement
                                 scenario: resolved, rawText: record.rawText).text
                         }
                         if target == nil { styleFeedback = "没有可用的当前输入框" }
-                        else if resolved == nil { styleFeedback = "暂不支持此应用场景" }
-                        else if !LocalStyleEngine.isSafeCandidate(record.rawText) || !LocalStyleEngine.isSafeCandidate(LocalStyleEngine.observationText(deliveredText)) {
-                            styleFeedback = "仅学习简短中文，含数字、否定、引用等内容时跳过"
+                        else if resolved == nil { styleFeedback = "暂不支持此应用，未读取输入框内容用于学习" }
+                        else if !LocalStyleEngine.canLearn(raw: record.rawText, delivered: deliveredText) {
+                            styleFeedback = "未找到可独立学习的安全句子"
                         } else {
                             styleScenario = resolved
                             preDispatchFieldValue = target?.dictionaryFieldValue()

@@ -68,6 +68,11 @@
     {
       "id": "20261224-shortcuts",
       "label": "ZiVoice 0.1.13 快捷键解绑和复用",
+      "current": false
+    },
+    {
+      "id": "20261224-style",
+      "label": "ZiVoice 0.1.14 本地表达习惯学习",
       "current": true
     }
   ],
