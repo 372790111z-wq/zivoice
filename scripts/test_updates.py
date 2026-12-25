@@ -71,6 +71,87 @@ class TestRelease(unittest.TestCase):
                     worker.download(io.BytesIO(data), result, Path(d) / str(i))
 
 
+class TestProgress(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "staging").mkdir()
+        self.image = self.root / "staging" / "download.dmg"
+        self.release = worker.parse_release(SAMPLE)
+        self.partial = self.root / ("download-" + self.release["digest"] + ".part")
+        self.events = []
+
+    def fetch(self, data, status, span=None):
+        stream = io.BytesIO(data)
+        stream.status = status
+        stream.headers = {"Content-Range": span}
+        with patch.object(worker, "fetch", return_value=stream) as request:
+            worker.retrieve(self.release, self.image, lambda *args: self.events.append(args))
+            return request
+
+    def test_resume_real_byte_counts(self):
+        self.partial.write_bytes(DATA[:3])
+        request = self.fetch(DATA[3:], 206, "bytes 3-9/10")
+        request.assert_called_once_with(self.release["url"], 3)
+        self.assertEqual(self.events[0], ("download", 3, 10, 0))
+        self.assertEqual(self.events[-2][:3], ("download", 10, 10))
+        self.assertEqual(self.events[-1], ("verify", 10, 10, 0))
+        self.assertEqual(self.image.read_bytes(), DATA)
+        self.assertFalse(self.partial.exists())
+
+    def test_ignored_range_restarts(self):
+        self.partial.write_bytes(b"bad")
+        self.fetch(DATA, 200)
+        self.assertEqual(self.events[0][1], 0)
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_range_conflict(self):
+        self.partial.write_bytes(DATA[:3])
+        with self.assertRaises(ValueError):
+            self.fetch(DATA[3:], 206, "bytes 2-9/10")
+        self.assertFalse(self.partial.exists() or self.image.exists())
+
+    def test_bad_prefix_does_not_pass(self):
+        self.partial.write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            self.fetch(DATA[3:], 206, "bytes 3-9/10")
+        self.assertFalse(self.partial.exists() or self.image.exists())
+
+    def test_network_failure_keeps_bytes(self):
+        class Interrupted(io.BytesIO):
+            def read(self, size=-1):
+                if self.tell():
+                    raise ConnectionError()
+                return super().read(3)
+        stream = Interrupted(DATA)
+        stream.status = 200
+        with patch.object(worker, "fetch", return_value=stream), self.assertRaises(ConnectionError):
+            worker.retrieve(self.release, self.image, lambda *args: None)
+        self.assertEqual(self.partial.read_bytes(), DATA[:3])
+        self.fetch(DATA[3:], 206, "bytes 3-9/10")
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_cancel_never_stages(self):
+        def cancel(*args):
+            raise InterruptedError()
+        stream = io.BytesIO(DATA)
+        stream.status = 200
+        with patch.object(worker, "fetch", return_value=stream), patch.object(worker, "run") as run:
+            with self.assertRaises(InterruptedError):
+                worker.stage(self.release, self.image.parent, cancel)
+            run.assert_not_called()
+        self.assertFalse(self.image.exists())
+
+    def test_partial_link_is_refused(self):
+        p = self.root / "unrelated"
+        p.write_bytes(b"private")
+        self.partial.symlink_to(p)
+        with self.assertRaises(ValueError):
+            self.fetch(DATA, 200)
+        self.assertEqual(p.read_bytes(), b"private")
+
+
 class TestSwitch(unittest.TestCase):
     def setUp(self):
         storage = tempfile.TemporaryDirectory()

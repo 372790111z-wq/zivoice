@@ -984,11 +984,11 @@ final class FixtureProtocol: URLProtocol {
     try check(ui.latestTranscription?.id == unverified.id, "latest-copy-skips-deleted-records")
     for reason in ["focus_changed_after_attempt","direct_input_interrupted"] {
         let unsafe = TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:reason)
-        try check(ApplicationController.dictationCopyTitle(unsafe,record:unverified) == nil, "actual-interruption-keeps-actionable-recovery-" + reason)
+        try check(ApplicationController.dictationCopyTitle(unsafe,record:unverified) == "请先检查原输入框", "actual-interruption-offers-direct-copy-" + reason)
     }
     ui.presentDelivery(TextDeliveryResult(status:"unconfirmed",method:"native_paste",reason:"focus_changed_after_attempt"),record:unverified)
-    try check(ui.deliveryRecovery?.window?.isVisible == true, "focus-change-after-paste-still-shows-recovery")
-    ui.deliveryRecovery?.close(); ui.hideRecordingHUD()
+    try check(ui.compactResult?.window?.isVisible == true && ui.deliveryRecovery?.window?.isVisible != true, "focus-change-after-paste-shows-direct-copy")
+    ui.compactResult?.close(); ui.hideRecordingHUD()
     external.mode = "ask"
     ui.presentDelivery(TextDeliveryResult(status:"card",method:"none",reason:"answer_card"),record:external)
     try check(!ui.window.isVisible && ui.resultCard?.window?.isVisible == true,"explicit-question-mode-presents-detached-card-without-opening-main-window")

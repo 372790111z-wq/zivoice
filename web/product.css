@@ -154,3 +154,9 @@ body.dark .style-tag.paused{background:#2e2c2c;color:#b8bfb2}
 .style-scenario-card .style-dim-grid{grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr))}
 .style-scenario-id small{overflow-wrap:anywhere}
 .style-home-metric{flex-wrap:wrap}
+
+.software-update{margin-bottom:16px}
+.software-update .row{border-bottom:none}
+.software-update #releaseDetails{display:grid;gap:9px;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:14px;font-variant-numeric:tabular-nums}
+.software-update #releaseDetails progress{width:100%;height:8px;accent-color:#225bea}
+.software-update #releaseDetails small,.software-update .release-notes{color:var(--muted);font-size:13px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;margin:0}

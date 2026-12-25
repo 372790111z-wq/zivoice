@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import select
 import shutil
 import subprocess
 import sys
@@ -60,10 +61,12 @@ class Redirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url):
+def fetch(url, offset=0):
     import truststore
     truststore.inject_into_ssl()
     request = urllib.request.Request(url, headers={"User-Agent": "ZiVoice-Updater", "Cache-Control": "no-cache"})
+    if offset:
+        request.add_header("Range", f"bytes={offset}-")
     return urllib.request.build_opener(Redirect()).open(request, timeout=24)
 
 
@@ -82,20 +85,84 @@ def latest():
         return parse_release(json.loads(data))
 
 
-def download(response, release, path):
+def download(response, release, path, offset=0, report=None):
+    total = release["size"]
     digest = hashlib.sha256()
-    size = 0
-    deadline = time.monotonic() + 1200
-    with path.open("xb") as out:
+    if offset:
+        with path.open("rb") as prefix:
+            for chunk in iter(lambda: prefix.read(512 * 1024), b""):
+                digest.update(chunk)
+            require(prefix.tell() == offset)
+    size = offset
+    started = time.monotonic()
+    last = started
+    if report:
+        report("download", size, total, 0)
+    with path.open("ab" if offset else "xb") as out:
         while True:
-            block = response.read(1024 * 512)
+            block = response.read(64 * 1024)
             if not block:
                 break
             size += len(block)
-            require(size <= release["size"] and time.monotonic() < deadline)
+            now = time.monotonic()
+            require(size <= total, "安装包大小不符，请重新下载")
+            if now - started > 3600:
+                raise TimeoutError()
             digest.update(block)
             out.write(block)
-    require(size == release["size"] and digest.hexdigest() == release["digest"])
+            if report and (now - last >= 0.3 or size == total):
+                report("download", size, total, int((size-offset) / max(0.1, now-started)))
+                last = now
+    if size != total:
+        if report:
+            raise ConnectionError("下载中断，请重试")
+        raise ValueError("下载中断，请重试")
+    if report:
+        report("verify", size, total, 0)
+    require(digest.hexdigest() == release["digest"], "安装包校验失败，请重新下载")
+
+
+def retrieve(release, image, report):
+    # Only the locked, private updater directory holds resumable data.
+    path = image.parent.parent / ("download-" + release["digest"] + ".part")
+    require(not path.is_symlink())
+    if path.exists():
+        require(path.is_file() and path.stat().st_nlink == 1)
+    offset = path.stat().st_size if path.exists() else 0
+    if offset >= release["size"] or not offset:
+        path.unlink(missing_ok=True)
+        offset = 0
+    try:
+        try:
+            stream = fetch(release["url"], offset) if offset else fetch(release["url"])
+        except urllib.error.HTTPError as exc:
+            if exc.code != 416 or not offset:
+                raise
+            path.unlink()
+            offset = 0
+            stream = fetch(release["url"])
+        with stream as response:
+            if response.status == 200:
+                if offset:
+                    path.unlink()
+                    offset = 0
+            else:
+                expected = f"bytes {offset}-{release['size']-1}/{release['size']}"
+                require(response.status == 206 and response.headers.get("Content-Range") == expected,
+                        "服务器返回的下载范围不符，请重试")
+            download(response, release, path, offset, report)
+        path.rename(image)
+    except ValueError:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def progress(phase, size, total, speed):
+    # EOF on the command pipe cancels the operation. Never trust a UI percentage
+    # as proof of readiness. The final acknowledgement follows all validation.
+    if select.select([sys.stdin.buffer], [], [], 0)[0]:
+        raise InterruptedError()
+    print(json.dumps(dict(phase=phase, received=size, total=total, speed=speed)), flush=True)
 
 
 def run(*args, timeout=120):
@@ -112,10 +179,14 @@ def identity(app):
     return build, version
 
 
-def stage(release, root):
+def stage(release, root, report=None):
     image, mount, candidate = root / "download.dmg", root / "volume", root / NAME
-    with fetch(release["url"]) as response:
-        download(response, release, image)
+    if report:
+        retrieve(release, image, report)
+        report("stage", release["size"], release["size"], 0)
+    else:
+        with fetch(release["url"]) as response:
+            download(response, release, image)
     mount.mkdir()
     run("/usr/bin/hdiutil", "attach", image, "-readonly", "-nobrowse", "-noautoopen",
         "-mountpoint", mount, "-quiet")
@@ -212,9 +283,9 @@ def prepare(app, parent, action, target, digest):
         else:
             require(action == "install" and target > expected[0])
             release = latest()
-            require(release["build"] == target and release["digest"] == digest)
+            require(release["build"] == target and release["digest"] == digest, "版本已变化，请重新检查更新")
             require(shutil.disk_usage(base).free > release["size"] + 1500 * 1024**2, "可用空间不足")
-            candidate = stage(release, root)
+            candidate = stage(release, root, progress)
             requested = target, release["version"]
         require(os.getppid() == parent)
         print('{"prepared":true}', flush=True)
@@ -249,6 +320,16 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
-        print('{"error":true}', flush=True)
+    except Exception as exc:
+        if isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)):
+            message = "网络连接中断，请重试"
+        elif isinstance(exc, BlockingIOError):
+            message = "上次更新正在结束，请稍后重试"
+        elif isinstance(exc, ValueError) and str(exc).startswith(("请先把应用", "应用目录", "可用空间", "安装包", "服务器返回", "下载中断", "版本已变化")):
+            message = str(exc)
+        elif isinstance(exc, OSError) and exc.errno == 28:
+            message = "可用空间不足"
+        else:
+            message = "更新包或签名验证失败，请重新检查更新"
+        print(json.dumps({"error":message}), flush=True)
         sys.exit(1)

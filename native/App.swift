@@ -139,7 +139,7 @@ import ServiceManagement
         firstRun?.preparing == false && ![compactResult?.window, resultCard?.window,
             visibleTranslation?.window, failureRecovery?.window, deliveryRecovery?.window].contains { $0?.isVisible == true }
     }
-    var phase = "idle"
+    var phase = "idle" { didSet { if oldValue != phase { updates.activityChanged() } } }
     var generation = 0
     var sessionPreferences: Preferences?
     var connectionStates: [String: String] = [:]
@@ -384,9 +384,7 @@ import ServiceManagement
         switch outcome.status {
         case "card": return "复制最后的转录"
         case "dispatched" where outcome.offerCopy: return "请先检查原输入框"
-        case "unconfirmed" where outcome.method == "native_paste" &&
-            ["readback_not_confirmed","unexpected_value_change"].contains(outcome.reason):
-            return "请先检查原输入框"
+        case "unconfirmed": return "请先检查原输入框"
         default: return nil
         }
     }
@@ -439,6 +437,7 @@ import ServiceManagement
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if phase != "idle" { let alert = NSAlert(); alert.messageText = "当前任务尚未完成"; alert.informativeText = "退出将取消当前任务。按已选择策略，本次失败临时录音在退出时清理；文字历史仍保留。"; alert.addButton(withTitle: "继续任务"); alert.addButton(withTitle: "退出并取消"); if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel } }
+        updates.shutdown()
         shortcutRecoveryTask?.cancel(); shortcutRecoveryTask = nil
         firstRun?.stop(); shortcutCapture.stop(); cancelRun(source:"application_exit"); shortcuts.stop(); publicPairShortcuts.stop(); recorder.cancel(); localText.stop(); stopStyleLearning()
         target?.finishPaste(confirmed:false)
@@ -475,7 +474,7 @@ import ServiceManagement
         }
     }
     func snapshot() -> [String: Any] {
-        ["setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        ["release":updates.snapshot, "setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() {
@@ -518,13 +517,16 @@ import ServiceManagement
         guard let record else { return false }
         return record.mode != "ask" && (record.startSource == "shortcut" || record.targetMetadata != nil)
     }
-    private func showCopyResult(_ record: VoiceRecord, title: String) {
+    private func showCopyResult(_ record: VoiceRecord, title: String, uncertain:Bool=false) {
         let panel = compactResult ?? CompactResultPanel()
         compactResult = panel
         let note = record.refinement?.status == "model_direct" ? (record.processingNote ?? Self.recoveryWarning(record)) : Self.recoveryWarning(record)
-        panel.configure(title:title,body:record.finalText,closeOnSuccess:true,note:note) { [weak self] in
+        let caution = uncertain ? "请先检查原输入框，避免重复粘贴。" : nil
+        let lines = [caution, note].compactMap { $0 }.filter { !$0.isEmpty }
+        panel.configure(title:uncertain ? "转录完成" : title,body:record.finalText,closeOnSuccess:true,
+                        note:lines.isEmpty ? nil : lines.joined(separator:"\n")) { [weak self] in
             guard let self, let saved = self.store.state.records.first(where: { $0.id == record.id && !$0.deleted }),
-                  saved.finalText == record.finalText else { throw ZiError("记录已变化，请到历史记录查看。") }
+                  saved.mode == record.mode, saved.finalText == record.finalText else { throw ZiError("记录已变化，请到历史记录查看。") }
             try HistoryCopy.write(saved)
         }
         panel.present()
@@ -532,8 +534,13 @@ import ServiceManagement
     func presentDelivery(_ outcome: TextDeliveryResult, record: VoiceRecord) {
         deliveryRecovery?.close(); failureRecovery?.close()
         visibleTranslation?.close()
+        guard !record.deleted else { return }
+        if record.mode == "dictation" {
+            compactResult?.close()
+            guard !record.finalText.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return }
+        }
         if let title = Self.dictationCopyTitle(outcome, record:record) {
-            showCopyResult(record, title:title)
+            showCopyResult(record, title:title, uncertain:outcome.status != "card")
             return
         }
         if ["inserted","displayed","dispatched"].contains(outcome.status) { return }
@@ -1294,6 +1301,7 @@ import ServiceManagement
                 throw ZiError("请先结束当前任务，再修改这条记录。")
             }
             guard var record = store.state.records.first(where: { $0.id == args["id"] as? String }) else { throw ZiError("记录不存在。") }; record.deleted = args["deleted"] as? Bool ?? true; try store.upsert(record); broadcast(); return snapshot()
+        case "manageUpdate": updates.present(); return true
         case "checkUpdates": checkUpdates(); return snapshot()
         case "retry":
             try retryRecord(id:args["id"] as? String ?? ""); return snapshot()

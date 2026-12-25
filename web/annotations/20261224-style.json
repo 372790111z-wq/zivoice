@@ -1,7 +1,7 @@
 {
   "id": "20261224-style",
   "label": "ZiVoice 0.1.14 本地表达习惯学习",
-  "current": true,
+  "current": false,
   "requirements": [
     {
       "id": "ZV-011",
