@@ -119,7 +119,7 @@ struct Term: Codable, Identifiable {
     var source: String? = nil
     var aliases: [String]? = nil
 }
-struct DiskState: Codable { var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var styleProfile: LocalStyleProfile? = nil; var needsAutomaticLocalSetup: Bool? }
+struct DiskState: Codable { var m5ShadowV1: ExpressionMemory? = nil; var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var styleProfile: LocalStyleProfile? = nil; var needsAutomaticLocalSetup: Bool? }
 struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
 struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
 
@@ -180,6 +180,7 @@ final class StateStore {
             do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: file)) }
             catch { throw ZiError("本地数据读取失败。原文件已保留，请先备份后检查；应用不会覆盖损坏的数据。") }
         } else { state = DiskState(); state.preferences.refinementLevel = RefinementLevel.natural.rawValue; if ZiVoicePaths.isSelfUsePackage { state.needsAutomaticLocalSetup = true } }
+        state.m5ShadowV1?.migrateAudit()
         if ZiVoicePaths.isPreviewBuild {
             state.preferences.applyMusicProtection()
             state.needsAutomaticLocalSetup=false
@@ -219,10 +220,15 @@ final class StateStore {
             catch { DispatchQueue.main.async { failure(error) } }
         }
     }
-    func upsert(_ record: VoiceRecord) throws {
+    func upsert(_ record: VoiceRecord,observation:ExpressionEvent?=nil) throws {
+        let oldMemory=state.m5ShadowV1
+        if let observation {
+            var next=memory;next.remember(observation)
+            editingRow=true;state.m5ShadowV1=next;editingRow=false
+        }
         let previous = state.records
         stage(record)
-        do { try persist(changed:record.id) } catch { state.records = previous; throw error }
+        do { try persist(changed:record.id) } catch { state.records = previous;state.m5ShadowV1=oldMemory; throw error }
     }
     func addTerm(_ text: String, aliases: [String] = [], source: String = "manual") throws {
         let term = try validatedTerm(text)
@@ -305,10 +311,28 @@ final class StateStore {
         state.styleProfile = profile
         do { try save() } catch { state.styleProfile = previous; throw error }
     }
+    var memory:ExpressionMemory { state.m5ShadowV1 ?? ExpressionMemory() }
+    // No second full history write for no-change or abandoned observations.
+    // A diagnostic change without evidence is checkpointed at the next normal save.
+    func stageDiagnostics(_ value:ExpressionMemory) {
+        editingRow=true
+        state.m5ShadowV1=value
+        editingRow=false
+    }
+    func commitMemory(_ value:ExpressionMemory) throws {
+        let previous=state.m5ShadowV1
+        // Header only. Preserve cached history rows.
+        editingRow=true
+        defer { editingRow=false }
+        state.m5ShadowV1=value
+        do {try save()} catch {state.m5ShadowV1=previous;throw error}
+    }
     func resetStyleProfile() throws {
+        let oldMemory=state.m5ShadowV1
+        state.m5ShadowV1=ExpressionMemory()
         let previous = state.styleProfile
         state.styleProfile = LocalStyleProfile()
-        do { try save() } catch { state.styleProfile = previous; throw error }
+        do { try save() } catch { state.m5ShadowV1=oldMemory; state.styleProfile = previous; throw error }
     }
 }
 

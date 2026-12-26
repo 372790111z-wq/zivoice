@@ -213,9 +213,91 @@ function styleFeedbackText(){
  const sent=state.styleHintsSent||[]
  return sent.length?recent+' · 已向 B3 提示「'+sent.join('、')+'」':recent;
 }
+let memoryTab=0,memoryFilter='全部',memorySelected='',forgetPending='',memoryBusy=false
+const memoryButton=(action,label,value='',active=false)=>'<button type="button" class="pill'+(active?' em-selected':'')+'" data-memory="'+action+'" data-value="'+esc(value)+'">'+esc(label)+'</button>'
+const memoryRate=(n,d)=>d?Math.round(1000*n/d)/10+'%':'—'
+function learningReview(a){
+ if(!a?.lifetime)return ''
+ const c=a.lifetime, f=a.first, limit=a.threshold
+ const rates=t=>'<div class="em-stats"><span><b>'+t.learned+' / '+t.changed+'</b>记入证据 · '+memoryRate(t.learned,t.changed)+'</span><span><b>'+t.hits+' / '+t.predicted+'</b>预测命中 · '+memoryRate(t.hits,t.predicted)+'</span><span><b>'+t.conflicts+'</b>同类改法冲突</span></div>'+
+  '<p>待验证 '+t.pending+' 次，跳过 '+t.skipped+' 次。待验证的修改暂不计入有效学习。</p>'
+ let text='<div class="em-audit" data-annotation-id="zv-learning-audit">'
+ if(f){
+  text+='<div class="em-sample"><div class="em-line"><b>首次学习质量审查</b><span>前 '+limit+' 条</span></div><p>'+esc(new Date(a.completedAt*1000).toLocaleDateString())+' · '+esc(a.assessment)+'</p>'+rates(f)+'</div>'
+ }else{
+  text+='<div class="em-sample"><div class="em-line"><b>首次学习质量审查</b><span>'+c.changed+' / '+limit+' 条</span></div><progress aria-label="首轮真实修改" value="'+c.changed+'" max="'+limit+'"></progress><p>还差 '+(limit-c.changed)+' 次已核实的修改。到达后自动审查并提醒一次。</p></div>'
+ }
+ text+='<h4>累计核实修改 '+c.changed+' 次</h4>'+rates(c)+'<p>每次普通口述最多计一次修改。累计统计跨周保留，清空学习数据后重新计数。</p></div>'
+ return text
+}
+function memorySummary(r,p){
+ const enabled=p.learnStyle===true
+ const audit=r.audit
+ const badge=audit?.first?'首次审查已完成':audit?'首次审查 · '+audit.lifetime.changed+' / '+audit.threshold+' 条':''
+ const active=enabled&&!r.observeOnly?r.items.filter(h=>h.eligible).length:0
+ return '<div class="style-home-head"><div class="style-home-title"><h3>个性化学习</h3><span class="style-pill '+(enabled?'is-on':'is-off')+'">'+(!enabled?'已暂停':r.observeOnly?'只观察':'学习并应用')+'</span></div><button class="pill style-report-link" data-settings="个性化" data-settings-focus="zv-style-report">查看报告</button></div>'+
+ '<div class="em-stats"><span><b>'+r.items.length+'</b>表达习惯</span><span><b>'+active+'</b>可应用</span><span><b>'+r.learned+'</b>近 7 天记下修改</span></div>'+(badge?'<b class="em-review-status">'+esc(badge)+'</b>':'')+'<p class="hint" data-style-note>'+esc(state.styleFeedback||r.recent[0]?.reason||'在原输入框修改普通口述后，系统会尝试核实修改。')+'</p>'
+}
+function expressionReport(r,p,resetBlock){
+ const enabled=p.learnStyle===true
+ const label=h=>h.disabled?'已停用':h.review?'待复核':!enabled?'已暂停':h.provisional?'待验证':!h.eligible?'观察中':r.observeOnly?'仅观察':'可应用'
+ const names=['我的表达习惯','学习记录','效果报告','隐私与数据']
+ let out='<div class="style-learning-control" data-annotation-id="zv-style-learning">'+checkbox('learnStyle','个性化学习','只观察时继续积累证据，不改变口述。关闭后暂停学习和应用，保留已有习惯。',enabled)
+ +'<div class="em-nav">'+(r.shadowBuild?'<small>本机影子版 · B3 保持直出</small>':enabled?memoryButton('observe','只观察','',r.observeOnly)+memoryButton('apply','学习并应用','',!r.observeOnly):'')+'</div></div>'
+ +'<section id="styleReport" class="style-report em-report" data-annotation-id="zv-style-report"><div class="em-nav">'+names.map((s,i)=>memoryButton('tab',s,i,i===memoryTab)).join('')+'</div>'
+ if(memoryTab===0){
+   const scopes=['全部','通用','场景','应用','观察']
+   const items=r.items.filter(h=>memoryFilter==='全部'||h.scope===memoryFilter)
+   const h=items.find(x=>x.id===memorySelected)||items[0]
+   if(h){
+    out+='<div class="em-sample"><div class="em-line"><b>'+esc(h.title)+'</b><span>'+label(h)+'</span></div><div class="em-compare"><div>默认整理<p>'+esc(h.before)+'</p></div><div>偏好写法示例<p>'+esc(h.after)+'</p></div></div>'
+      +'<p>固定例句 · '+esc(h.where||'范围核实中')+' · '+h.count+' 次近期独立证据，'+h.reversed+' 次改回</p>'
+      +'<p>'+esc(r.shadowBuild?(h.provisional?'仅记录结构，未做模型复核，不计入有效学习。':'仅用后续独立修改验证，不改变口述。'):h.review?'出现相反修改，已暂停提示。':h.eligible?'独立修改方向稳定，只对适用内容提示，B3 直接输出。':'证据不足或已过期，不改变输出。')+'</p>'
+      +'<div class="em-nav">'+(forgetPending===h.id?'确认忘记这条习惯和关联记录？'+memoryButton('cancel','取消')+memoryButton('forget','确认忘记',h.id):memoryButton(h.disabled?'resume':'disable',h.disabled?(r.shadowBuild?'恢复观察':'恢复使用'):'停用这条习惯',h.id)+memoryButton('ask','忘记',h.id))+'</div></div>'
+   }
+   out+='<div class="em-nav">'+scopes.map(s=>memoryButton('filter',s,s,s===memoryFilter)).join('')+'</div>'
+   out+=items.map(x=>'<button class="em-line" data-memory="pick" data-value="'+esc(x.id)+'"><span>'+esc(x.title)+'<small>'+esc(x.where||x.scope)+' · '+x.count+' 次</small></span><span>'+label(x)+' ›</span></button>').join('')||'<p>暂时没有这类习惯。只记录能核实的风格修改。</p>'
+ }else if(memoryTab===1){
+  out+='<p>近 7 天，最多显示最近 24 条。未确认发送的口述不会算作直接发送。</p>'
+  out+=r.recent.map(x=>'<div class="em-line"><span>'+esc(x.reason)+'</span><small>'+esc(new Date(x.date).toLocaleString())+'</small></div>').join('')||'<p>暂无学习记录</p>'
+ }else if(memoryTab===2){
+  out+=learningReview(r.audit)
+  out+='<h4>近 7 天</h4>'
+  out+='<p>最近 7 天 · 最多 1200 条。回车或输入框清空无法证明发送成功，直接发送率、发送前二次修改率和误学习率暂不可核实。</p>'
+  if(r.shadowBuild)out+='<p>本机只观察。已核实的修改中，独立且通过校验的修改计入学习。另有 '+r.provisional+' 次候选仅记录结构，未做模型复核。</p><p>用已有习惯预测后来的独立修改，包含待验证的结构。预测命中不代表 B3 已应用，也无法证明节省了修改。</p>'
+  for(const [title,n,d] of r.shadowBuild?[['观察覆盖率',r.watched,r.total],['有效学习率',r.learned,r.changed],['后续修改预测命中率',r.hits,r.predicted]]:[['观察覆盖率',r.watched,r.total],['有效学习率',r.learned,r.changed],['B3 提示后输出符合率',r.matched,r.hint],['已观察到的偏好改回占比',r.reversed,r.matched]]){
+   out+='<div class="em-line"><div>'+title+'<small>'+n+' / '+d+' 次</small></div><b>'+memoryRate(n,d)+'</b></div>'
+  }
+  out+='<h4>未计入学习的原因</h4>'+Object.entries(r.skips).map(([msg,n])=>'<div class="em-line">'+esc(msg)+'<span>'+n+' 次</span></div>').join('')
+ }else{
+  out+='<p>在同一输入框短时核实修改。仅在本机存储抽象习惯、去重指纹、应用范围和统计，不另存输入框正文。忘记单条习惯会删除相关明细，匿名累计次数保留。清空学习数据会一并清除累计次数和首次审查。</p><button class="pill" id="styleResetAsk">清空学习数据</button>'+resetBlock
+ }
+ return out+'</section>'
+}
+async function handleMemory(b){
+ const action=b.dataset.memory,id=b.dataset.value
+ if(memoryBusy||settingsSaving||styleResetPending)return
+ forgetPending='';styleResetConfirm=false
+ if(action==='tab')memoryTab=Number(id)
+ else if(action==='pick')memorySelected=id
+ else if(action==='filter')memoryFilter=id
+ else if(action==='ask')forgetPending=id
+ else if(action!=='cancel'){
+  memoryBusy=true
+  try{state=await call('expressionControl',{action,id});renderHomeStyle()}
+  catch(err){settingsFailure=err.message||String(err);toast('未生效，'+settingsFailure)}
+  finally{memoryBusy=false}
+ }
+ if(!$('#settingsModal').hidden&&settingsTab==='个性化'){
+  renderSettings()
+  if(action==='pick')$('#styleReport')?.scrollIntoView({block:'start'})
+ }
+}
+
 function renderHomeStyle(){
  const card=$('#homeStyleCard');
  if(!card||!state)return;
+ if(state.expression){card.innerHTML=memorySummary(state.expression,state.preferences);return}
  const r=styleReportData();
  const hasSamples=r.recordedScenarioCount>0;
  const learnedCount=r.scenarios.reduce((n,s)=>n+(s.activePreferences?.length||0),0);
@@ -253,8 +335,9 @@ function styleSettingsSection(p){
     :('已暂停 · 已记录 '+r.recordedScenarioCount+' 个场景 · 共 '+r.totalCorrections+' 次有效纠正'+(learnedCount?' · 已学习 '+learnedCount+' 项偏好（重新开启后恢复应用）':'')))
   :(r.enabled?'已记录 0 次有效纠正':'未开启 · 开启后修正普通口述结果即可累计');
  const resetBlock=styleResetConfirm
-  ?'<div class="style-reset-confirm" role="region" aria-label="确认清空学习数据"><p>确认清空全部写作风格学习数据？此操作不可撤销。</p><div class="style-reset-actions"><button type="button" id="styleResetCancel" '+(styleResetPending?'disabled':'')+'>取消</button><button type="button" id="styleResetConfirm" class="danger" '+(styleResetPending?'disabled':'')+'>'+(styleResetPending?'正在清空…':'确认清空')+'</button></div></div>'
+  ?'<div class="style-reset-confirm" role="region" aria-label="确认清空学习数据"><p>确认清空全部写作风格学习数据？累计次数和首次审查也会清空，此操作不可撤销。</p><div class="style-reset-actions"><button type="button" id="styleResetCancel" '+(styleResetPending?'disabled':'')+'>取消</button><button type="button" id="styleResetConfirm" class="danger" '+(styleResetPending?'disabled':'')+'>'+(styleResetPending?'正在清空…':'确认清空')+'</button></div></div>'
   :'';
+ if(state.expression)return expressionReport(state.expression,p,resetBlock)
  const prefLabel=r.enabled?'已学会的偏好':'已学习偏好（已暂停）';
  const prefEmpty=r.enabled?'暂无已学会的偏好':'暂无已学习偏好';
  const prefTagClass=r.enabled?'active':'paused';
@@ -568,7 +651,7 @@ function syncEditing(){
 }
 function leaveSettings(){
  if(shortcutCaptureActive)void stopShortcutCapture()
- shortcutEdit=null;styleResetConfirm=false
+ shortcutEdit=null;styleResetConfirm=false;forgetPending=''
  if([...serviceDrafts.values()].some(d=>d.error))toast('未完成的模型配置未生效，已保留原设置。')
  serviceDrafts.clear();editing=false
  for(const field of $$('#settingsBody input[type=password]'))field.value=''
@@ -580,7 +663,7 @@ function saveChange(changes,stage=null,draft=null){
    try{
      const reply=await call('preferenceChanges',changes)
      state.preferences=reply.preferences
-     for(const key of ['shortcutsEnabled','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','styleFeedback','styleHintsSent'])if(reply[key]!=null)state[key]=reply[key]
+     for(const key of ['shortcutsEnabled','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','expression','styleFeedback','styleHintsSent'])if(reply[key]!=null)state[key]=reply[key]
      renderHomeStyle()
      if(stage && serviceDrafts.get(stage)===draft)serviceDrafts.delete(stage)
      return true
@@ -735,9 +818,11 @@ if(b.hasAttribute('data-login-enable')){b.disabled=true;try{state=await call('lo
 if(b.hasAttribute('data-login-settings'))await act('loginSettings');
 if(b.dataset.page)navigate(b.dataset.page)
 if(b.hasAttribute('data-settings')){
+ if(b.dataset.settingsFocus==='zv-style-report' && state?.expression?.audit)memoryTab=2
  settingsOpen(b.dataset.settings);
  if(b.dataset.settingsFocus){const el=$('[data-annotation-id="'+b.dataset.settingsFocus+'"]');el?.scrollIntoView({block:'start'})}
 }
+if(b.dataset.memory){await handleMemory(b);return}
 if(b.id==='styleResetAsk'){styleResetConfirm=true;settingsFailure='';renderSettings();$('#styleResetCancel')?.focus()}
 if(b.id==='styleResetCancel'){styleResetConfirm=false;renderSettings();$('#styleResetAsk')?.focus()}
 if(b.id==='styleResetConfirm'){
@@ -796,6 +881,11 @@ window.ZiVoiceNativeEvent=e=>{if(e.type==='release'){
  state.release=e.release
  const slot=$('#releaseDetails')
  if(slot)slot.innerHTML=releaseDetails(e.release)
+}else if(e.type==='expression'){
+ if(state?.preferences?.learnStyle){
+  state.expression=e.expression;state.styleFeedback=e.message;renderHomeStyle()
+  if(!$('#settingsModal').hidden&&settingsTab==='个性化'&&!settingsSaving&&!styleResetPending)renderSettings()
+ }
 }else if(e.type==='styleFeedback'){
  if(state?.preferences?.learnStyle){state.styleFeedback=e.message;$$('[data-style-note]').forEach(el=>el.textContent=styleFeedbackText())}
 }else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string')applyCapturedShortcut(e.value);else{shortcutEdit=null;syncEditing();renderSettings()}}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};

@@ -78,6 +78,16 @@
     {
       "id": "20261225-update",
       "label": "ZiVoice 0.1.17 转录复制和更新进度",
+      "current": false
+    },
+    {
+      "id": "20261226-expression",
+      "label": "ZiVoice 个人表达记忆（候选）",
+      "current": false
+    },
+    {
+      "id": "20261226-audit",
+      "label": "ZiVoice 0.1.18 本机学习质量审查",
       "current": true
     }
   ],

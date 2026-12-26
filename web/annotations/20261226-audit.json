@@ -1,0 +1,57 @@
+{
+  "id": "20261226-audit",
+  "label": "ZiVoice 0.1.18 本机学习质量审查",
+  "current": true,
+  "requirements": [
+    {
+      "id": "ZV-012",
+      "label": "ZiVoice 0.1.18 本机学习质量审查",
+      "status": "in-progress",
+      "fullPrdContent": "# ZV-012 本机学习质量审查\n\n## 目标和入口\n\n0.1.18 为本机普通口述用户提供观察模式。首页的个性化学习卡显示进度，查看报告进入设置中的个性化效果报告。保留习惯列表、记录、隐私设置和暂停开关。没有自动应用入口。此发布范围取代候选版 ZV-011 的应用和模型复核设想。\n\n## 统计与反馈\n\n仅在已开启学习且能核实本次插入位置时短时观察。相同原输入框中的稳定改动或已核实的回车前修改每次口述最多计一次。未改、空白、核实前撤销、换应用或失去输入位置不计。模型稿与原转写之间的差异不属于用户修改。无法核实发送状态。\n\n保留近七天最多 1200 条诊断和 45 天证据时效。跨周统计不因上述到期而归零。仅回填已有且可核实的修改事件，不从已有历史推断。每台设备独立计算。暂停保留统计，忘记习惯删除对应习惯和近期明细，匿名合计保留。清空学习数据同时清空累计和首轮审查。\n\n首次累计 30 次后保存当时的合计和分析，存盘成功后短提示一次。第 31 次起继续累计，前 30 次保留。没有可评估预测时显示暂无，冲突单列。学习率分母为核实修改数，分子为通过校验的独立证据数。相同稿的重复手改可累计修改次数，重复证据不再次学习。预测先于本次学习，命中率仅对可比较的新修改计算，包含待验证结构。不得用预测率代替实际减少修改的比例。\n\n## 隐私、约束与验收\n\n累计只存数字及首次完成时间。观察数据沿用本机结构描述、应用范围和去重指纹，不新增正文或音频副本。保留 B3 直出，不向模型传入习惯或调用复核，不增加定时任务。汇总复用记录存盘，未形成证据的诊断通常等到下次正常保存，异常退出有丢失最后一次未落盘诊断的可能。\n\n检查跨周、重启、第 29 至 31 次、重复回调、写入失败、无分母、清空重置、历史兼容、原界面回归和升级恢复。人工语义正确性及长期系统负载须另行评估。旧版可能忽略新增字段，回退前保留本机数据备份。\n",
+      "annotations": [
+        {
+          "id": "zv-style-home",
+          "annotationId": "zv-style-home",
+          "label": "学习概况",
+          "page": "首页",
+          "selector": "[data-annotation-id='zv-style-home']",
+          "sections": [
+            "ZV-012 本机学习质量审查"
+          ]
+        },
+        {
+          "id": "zv-style-learning",
+          "annotationId": "zv-style-learning",
+          "label": "个性化学习",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-style-learning']",
+          "sections": [
+            "ZV-012 本机学习质量审查"
+          ]
+        },
+        {
+          "id": "zv-style-report",
+          "annotationId": "zv-style-report",
+          "label": "个性化报告",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-style-report']",
+          "sections": [
+            "ZV-012 本机学习质量审查"
+          ]
+        },
+        {
+          "id": "zv-learning-audit",
+          "annotationId": "zv-learning-audit",
+          "label": "累计与首轮审查",
+          "page": "设置",
+          "selector": "[data-annotation-id='zv-learning-audit']",
+          "sections": [
+            "ZV-012 本机学习质量审查"
+          ]
+        }
+      ],
+      "nativeVerification": false,
+      "deferred": false
+    }
+  ]
+}

@@ -600,6 +600,8 @@ final class ShortcutMonitor {
     var onTrigger: ((String) -> Void)?
     // Return true only when the app accepted cancellation for an active
     // recording. The existing listen-only tap never swallows another app's Esc.
+    var onPlainReturn:(()->Void)?
+    var onContextLost:(()->Void)?
     var onRecordingEscape: (() -> Bool)?
     var bindings: [String: [String]] = [:] {
         didSet { watchesModifiers = bindings.values.joined().contains(where: ModifierTap.names.contains) }
@@ -634,6 +636,7 @@ final class ShortcutMonitor {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.willSleepNotification,
                      NSWorkspace.didWakeNotification, NSWorkspace.sessionDidResignActiveNotification] {
             contextObservers.append(center.addObserver(forName:name, object:nil, queue:.main) { [weak self] _ in
+                self?.onContextLost?()
                 self?.single.reset(through: DispatchTime.now().uptimeNanoseconds)
             })
         }
@@ -703,6 +706,10 @@ final class ShortcutMonitor {
             return
         }
         guard type == .keyDown else { return }
+        if code == 36, flags.intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift,.maskSecondaryFn]).isEmpty,
+           event.getIntegerValueField(.keyboardEventAutorepeat)==0 {
+            onPlainReturn?() // Never consume Return, read text or call AX inside the event tap.
+        }
         if code == 53, flags.intersection([.maskCommand,.maskControl,.maskAlternate,.maskShift,.maskSecondaryFn]).isEmpty {
             guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0, !held.contains(code) else { return }
             if onRecordingEscape?() == true { held.insert(code); return }
