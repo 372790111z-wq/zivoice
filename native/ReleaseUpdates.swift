@@ -216,6 +216,9 @@ struct UpdateDisplay {
         }
     }
     private func explainBusy() {
+        if owner?.accountReadyForUpdate == false {
+            panel?.hint.stringValue="请先完成账户操作，或在账户页取消邮件验证。";return
+        }
         panel?.hint.stringValue=owner?.switchInputReady == false ? "请先选择可用的麦克风" : "请先结束当前任务并关闭结果卡，再试一次。"
     }
     private func canRestore(_ target:String) -> Bool {

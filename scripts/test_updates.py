@@ -23,6 +23,41 @@ SAMPLE = dict(draft=False, prerelease=False, tag_name=TAG, body="更新说明",
                            digest="sha256:" + hashlib.sha256(DATA).hexdigest())])
 
 
+class TestMigration(unittest.TestCase):
+    def test_rollback_keeps_new_history_and_pauses_owner(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            db = base / "profile-v1.sqlite3"
+            old = base / "state.json"
+            old.write_bytes(b"original")
+            original = old.stat().st_ino
+            conn = sqlite3.connect(db)
+            conn.executescript("create table profile(id,body);create table history(id,position,body);")
+            header = dict(records=[], terms=[], preferences={}, syncLedger="cA==", inactiveProfile="YQ==")
+            conn.execute("insert into profile values(1,?)", (json.dumps(header),))
+            for pos in range(3):
+                conn.execute("insert into history values(?,?,?)", (str(pos),pos,json.dumps(dict(id=str(pos)))))
+            conn.commit()
+            conn.close()
+            backup = worker.legacy_profile(base)
+            legacy = json.loads(old.read_text())
+            self.assertEqual([r["id"] for r in legacy["records"]], ["2","1","0"])
+            self.assertFalse(db.exists())
+            self.assertNotIn("syncLedger",legacy)
+            self.assertNotIn("inactiveProfile",legacy)
+            self.assertEqual(json.loads((base/".sync-resume-v1").read_text())["syncLedger"],"cA==")
+            worker.restore_profile(backup)
+            self.assertTrue(db.exists())
+            self.assertEqual(old.stat().st_ino, original)
+            self.assertFalse((base/".sync-resume-v1").exists())
+            self.assertEqual(old.read_bytes(),b"original")
+            db.write_bytes(b"broken")
+            with self.assertRaises(sqlite3.DatabaseError):
+                worker.legacy_profile(base)
+            self.assertEqual(old.read_bytes(),b"original")
+
+
 class TestRelease(unittest.TestCase):
     def test_public_attachment_no_api(self):
         with patch.object(worker, "fetch", return_value=io.BytesIO(json.dumps(SAMPLE).encode())) as request:

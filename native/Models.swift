@@ -114,12 +114,18 @@ struct VoiceRecord: Codable, Identifiable {
     var refinement: RefinementEvidence?
     var refinementAttempts: [RefinementEvidence]?
 }
-struct Term: Codable, Identifiable {
+struct Term: Codable, Identifiable, Equatable {
     var id = UUID().uuidString; var text: String; var deleted = false
     var source: String? = nil
     var aliases: [String]? = nil
 }
-struct DiskState: Codable { var m5ShadowV1: ExpressionMemory? = nil; var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var styleProfile: LocalStyleProfile? = nil; var needsAutomaticLocalSetup: Bool? }
+protocol StatePersistence:AnyObject {
+    var url:URL {get}
+    func read() throws ->DiskState?
+    func write(_ state:DiskState,changed:String?)throws
+    func backup(_ data:Data,key:String)throws
+}
+struct DiskState: Codable { var syncLedger:Data? = nil; var inactiveProfile:Data? = nil; var m5ShadowV1: ExpressionMemory? = nil; var preferences = Preferences(); var records: [VoiceRecord] = []; var terms: [Term] = []; var styleProfile: LocalStyleProfile? = nil; var needsAutomaticLocalSetup: Bool? }
 struct ZiError: LocalizedError { var message: String; var errorDescription: String? { message }; init(_ message: String) { self.message = message } }
 struct NoSpeechDetected: LocalizedError { var errorDescription: String? { "未听到有效语音，请重试。" } }
 
@@ -169,17 +175,49 @@ final class StateStore {
     let directory: URL
     let file: URL
     private let writer = HistoryWriter()
+    let database:StatePersistence?
+    var onSyncChange:(()->Void)?
+    private var lastTerms:[Term]=[]
     private var revision:UInt64 = 0
     private var editingRow = false
     var state: DiskState { didSet { if !editingRow { revision &+= 1 } } }
-    init(directory: URL? = nil) throws {
+    init(directory: URL? = nil, database:StatePersistence?=nil) throws {
+        self.database=database
         self.directory = directory ?? ZiVoicePaths.support
-        file = self.directory.appendingPathComponent("state.json")
+        let legacy = self.directory.appendingPathComponent("state.json")
+        file=database?.url ?? legacy
         try FileManager.default.createDirectory(at: self.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        if FileManager.default.fileExists(atPath: file.path) {
-            do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: file)) }
+        let existing=try database?.read()
+        if let existing {state=existing}
+        else if FileManager.default.fileExists(atPath: legacy.path) {
+            do { state = try JSONDecoder().decode(DiskState.self, from: Data(contentsOf: legacy)) }
             catch { throw ZiError("本地数据读取失败。原文件已保留，请先备份后检查；应用不会覆盖损坏的数据。") }
         } else { state = DiskState(); state.preferences.refinementLevel = RefinementLevel.natural.rawValue; if ZiVoicePaths.isSelfUsePackage { state.needsAutomaticLocalSetup = true } }
+        if existing==nil,let database {
+            // The legacy app rewrites JSON without account fields. Reattach
+            // its private workspace only on migration, with sync paused.
+            let resume=self.directory.appendingPathComponent(".sync-resume-v1")
+            if FileManager.default.fileExists(atPath:resume.path) {
+                guard FileManager.default.fileExists(atPath:legacy.path),
+                      (try? FileManager.default.destinationOfSymbolicLink(atPath:resume.path)) == nil else {
+                    throw ZiError("回退资料不完整，请核对本机备份。")
+                }
+                let saved=try JSONDecoder().decode([String:Data].self,from:Data(contentsOf:resume))
+                if let ledger=saved["syncLedger"] {
+                    var owner=try JSONDecoder().decode(SyncOwner.self,from:ledger)
+                    owner.paused=true
+                    state.syncLedger=try JSONEncoder().encode(owner)
+                    state.inactiveProfile=saved["inactiveProfile"]
+                }
+            }
+            try database.write(state,changed:nil)
+            let canonical=JSONEncoder()
+            canonical.outputFormatting = [.sortedKeys]
+            guard let restored=try database.read(),try canonical.encode(restored)==canonical.encode(state) else {
+                throw ZiError("本机数据库迁移核对失败，旧文件保留。")
+            }
+        }
+        lastTerms=state.terms
         state.m5ShadowV1?.migrateAudit()
         if ZiVoicePaths.isPreviewBuild {
             state.preferences.applyMusicProtection()
@@ -187,13 +225,23 @@ final class StateStore {
         }
     }
     func primeHistory() {
+        guard database==nil else{return}
         let snapshot = state, token = revision
         writer.queue.async { [writer] in _ = try? writer.encode(snapshot,revision:token,changed:nil) }
     }
     func save() throws { try persist(changed:nil) }
+    func saveProfile()throws {try persist(changed:database==nil ? nil : "")}
     private func persist(changed:String?) throws {
         let snapshot = state, token = revision
-        try writer.queue.sync { try writer.write(snapshot,revision:token,changed:changed,to:file) }
+        try writer.queue.sync {
+            if let database { try database.write(snapshot,changed:changed) }
+            else { try writer.write(snapshot,revision:token,changed:changed,to:file) }
+        }
+        if (changed==nil || changed==""),lastTerms != state.terms {lastTerms=state.terms;onSyncChange?()}
+    }
+    func retainOriginal(_ data:Data,key:String)throws {
+        guard let database else {throw ZiError("本机数据库未就绪。")}
+        try writer.queue.sync {try database.backup(data,key:key)}
     }
     // Called only after the packaged models have actually loaded. Legacy profiles stay untouched.
     func finishAutomaticLocalSetup() throws {
@@ -215,8 +263,11 @@ final class StateStore {
     func checkpoint(_ record:VoiceRecord, failure:@escaping @MainActor (Error)->Void) {
         stage(record)
         let snapshot = state, token = revision
-        writer.queue.async { [writer,file] in
-            do { try writer.write(snapshot,revision:token,changed:record.id,to:file) }
+        writer.queue.async { [writer,file,database] in
+            do {
+                if let database {try database.write(snapshot,changed:record.id)}
+                else {try writer.write(snapshot,revision:token,changed:record.id,to:file)}
+            }
             catch { DispatchQueue.main.async { failure(error) } }
         }
     }
@@ -325,7 +376,7 @@ final class StateStore {
         editingRow=true
         defer { editingRow=false }
         state.m5ShadowV1=value
-        do {try save()} catch {state.m5ShadowV1=previous;throw error}
+        do {try saveProfile();onSyncChange?()} catch {state.m5ShadowV1=previous;throw error}
     }
     func resetStyleProfile() throws {
         let oldMemory=state.m5ShadowV1

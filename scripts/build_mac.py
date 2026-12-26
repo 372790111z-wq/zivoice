@@ -134,6 +134,13 @@ def build(args):
         for name in ("index.html", "app.js", "app.css", "product.css", "setup.js", "setup.css"):
             shutil.copy2(REPO / "web" / name, resources / "web" / name)
         info = plistlib.loads((REPO / "native/Info.plist").read_bytes())
+        import re as _re, os as _os
+        project, key = (_os.environ.get(k) for k in ("ZV_PROJECT", "ZV_PUBLIC_KEY"))
+        if project or key:
+            if not (_re.fullmatch(r"[a-z0-9]{20}", project or "") and
+                    _re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]{16,160}", key or "")):
+                raise ValueError("Invalid ZiVoice public project configuration")
+            info.update(ZVProject=project, ZVPublicKey=key)
         info["LSMinimumSystemVersion"] = "27.0"
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
         manifest = {"schema": 1, "architecture": "arm64", "minimumMacOS": "27.0", "sourceSHA256": frozen,

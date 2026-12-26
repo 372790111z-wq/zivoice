@@ -1,4 +1,4 @@
-"""Private release helper. No application database, credentials or audio access."""
+"""Private release helper. Convert the closed local profile only when rolling back across the SQLite boundary."""
 import ctypes
 import fcntl
 import hashlib
@@ -226,8 +226,100 @@ def boot(app, root):
     raise RuntimeError("未收到启动确认")
 
 
+def export(source: Path, destination: Path, resume=None) -> tuple[int, int]:
+    import sqlite3
+    if source.is_symlink() or not source.is_file():
+        raise ValueError("Select a local ZiVoice database")
+    db = sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        db.execute("PRAGMA trusted_schema=OFF")
+        db.execute("BEGIN")
+        if db.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+            raise ValueError("Database integrity check failed")
+        raw, = db.execute("SELECT body FROM profile WHERE id=1").fetchone()
+        profile = json.loads(raw)
+        if profile["records"] or "preferences" not in profile:
+            raise ValueError("Unknown profile schema")
+        for uid, body in db.execute("SELECT id,body FROM history ORDER BY position DESC"):
+            record = json.loads(body)
+            if record["id"] != uid:
+                raise ValueError("Record identity mismatch")
+            profile["records"].append(record)
+        # Roll back only the currently visible workspace. Keep inactive account
+        # profiles and cloud bookkeeping inside the original database.
+        private = {key: profile.pop(key) for key in ("syncLedger", "inactiveProfile") if key in profile}
+        if resume is not None:
+            with resume.open("xb") as f:
+                f.write(json.dumps(private).encode())
+                f.flush()
+                os.fsync(f.fileno())
+        result = json.dumps(profile, ensure_ascii=False, allow_nan=False,
+                            separators=(",", ":")).encode()
+        if json.loads(result) != profile:
+            raise ValueError("Export validation failed")
+    finally:
+        db.close()
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as out:
+        out.write(result)
+        out.flush()
+        os.fsync(out.fileno())
+    if destination.read_bytes() != result:
+        raise ValueError("Export did not persist")
+    return len(profile["records"]), len(profile["terms"])
+
+
+def restore_profile(folder):
+    base = folder.parent
+    db = base / "profile-v1.sqlite3"
+    if (folder / db.name).exists():
+        require(not db.exists())
+        (folder / db.name).rename(db)
+    for name in ("state.json", ".sync-resume-v1"):
+        if (folder / name).exists():
+            os.replace(folder / name, base / name)
+        elif (folder / (name + ".absent")).exists():
+            (base / name).unlink(missing_ok=True)
+
+
+def legacy_profile(base):
+    require(base.resolve() == base and base.stat().st_uid == os.getuid())
+    db = base / "profile-v1.sqlite3"
+    require(db.is_file() and not db.is_symlink())
+    folder = Path(tempfile.mkdtemp(prefix="before-rollback-", dir=base))
+    legacy, resume = base / "state.json", base / ".sync-resume-v1"
+    def stamp(path):
+        require(not path.is_symlink())
+        if not path.exists():
+            return None
+        st = path.stat()
+        require(path.is_file() and st.st_uid == os.getuid())
+        return st.st_ino, st.st_size, st.st_mtime_ns
+    def snapshot():
+        for suffix in ("-wal", "-journal", "-shm"):
+            require(not db.with_name(db.name + suffix).exists())
+        return [stamp(path) for path in (db, legacy, resume)]
+    before = snapshot()
+    export(db, folder / "export.json", folder / "resume")
+    for path in (legacy, resume):
+        if path.exists():
+            os.link(path, folder / path.name)
+        else:
+            (folder / (path.name + ".absent")).touch(mode=0o600)
+    require(snapshot() == before)
+    try:
+        os.replace(folder / "resume", resume)
+        os.replace(folder / "export.json", legacy)
+        db.rename(folder / db.name)
+    except Exception:
+        restore_profile(folder)
+        raise
+    return folder
+
+
 def activate(app, candidate, root, previous, expected, requested):
     # Never remove the only copy of either version. A live app always takes priority.
+    backup = None
     changed = False
     installing = candidate != previous
     earlier = root / "Earlier.app"
@@ -241,6 +333,8 @@ def activate(app, candidate, root, previous, expected, requested):
                 saved = True
             candidate.rename(previous)
             staged = True
+        elif expected[0] >= "202612270012" > requested[0]:
+            backup = legacy_profile(Path.home() / "Library/Application Support/ZiVoice")
         exchange(app, previous)
         changed = True
         require(identity(app) == requested)
@@ -253,6 +347,8 @@ def activate(app, candidate, root, previous, expected, requested):
         if changed:
             require(identity(previous) == expected)
             exchange(app, previous)
+        if backup is not None:
+            restore_profile(backup)
         if staged:
             previous.rename(candidate)
         if saved:

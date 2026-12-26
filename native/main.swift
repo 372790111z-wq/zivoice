@@ -149,7 +149,7 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-h
     MainActor.assumeIsolated {
     let app = NSApplication.shared
     do {
-        let store = try StateStore()
+        let store = try StateStore(database:ZiVoicePaths.isPreviewBuild ? nil : LocalDatabase(ZiVoicePaths.support))
         let controller = try ApplicationController(store: store)
         app.delegate = controller
         withExtendedLifetime(controller) { app.run() }

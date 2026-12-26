@@ -86,6 +86,7 @@ enum StyleScenario: String, Codable, CaseIterable, Hashable {
         "com.sublimetext.4": .developer
     ]
 
+    static var portableApplications:[String] { Array(exactBundleMap.keys) }
     static func resolve(bundleIdentifier: String?) -> StyleScenario? {
         guard let raw = bundleIdentifier?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else { return nil }

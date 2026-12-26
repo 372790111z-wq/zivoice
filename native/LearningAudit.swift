@@ -28,7 +28,43 @@ struct EditTally: Codable, Equatable {
     }
 
 }
+// Stable receipts outlive the seven-day diagnostic window. No source text,
+// application, fingerprint, free-form diagnostic or local habit ID is serialized.
+struct EditReceipt: Codable, Equatable {
+    var id:UUID
+    var date:Date
+    var learned:Bool
+    var pending:Bool
+    var hit:Bool?
+    var reversed:Bool
+    init?(_ event:ExpressionEvent) {
+        guard event.closed==true,event.watched,event.changed,!event.hint,
+              let uid=UUID(uuidString:event.id) else{return nil}
+        id=uid;date=event.date
+        learned=event.habit != nil && event.learned
+        pending=event.habit != nil && !learned && event.provisional==true
+        hit=event.forecast==nil || event.habit==nil ? nil : event.hit
+        reversed=hit != nil && event.reversed
+    }
+    var event:ExpressionEvent {
+        ExpressionEvent(id:id.uuidString,date:date,reason:"",watched:true,changed:true,
+            learned:learned,hint:false,matched:false,reversed:reversed,
+            habit:learned || pending || hit != nil ? "synced":nil,
+            forecast:hit==nil ? nil:"synced",hit:hit,provisional:pending,closed:true)
+    }
+}
+
 struct LearningAudit: Codable {
+    private(set) var receipts:[EditReceipt]?
+    mutating func seed(_ events:[ExpressionEvent]){
+        guard receipts==nil else{return}
+        var seen=Set<UUID>()
+        receipts=events.compactMap(EditReceipt.init).filter{seen.insert($0.id).inserted}
+    }
+    mutating func accept(_ incoming:[EditReceipt]) {
+        var seen=Set((receipts ?? []).map(\.id))
+        for note in incoming where seen.insert(note.id).inserted { record(note.event) }
+    }
     static let threshold=30
     private(set) var lifetime=EditTally()
     private(set) var first:EditTally?
@@ -39,6 +75,10 @@ struct LearningAudit: Codable {
         for e in legacy where e.closed==true && seen.insert(e.id).inserted {record(e)}
     }
     mutating func record(_ row:ExpressionEvent) {
+        if let note=EditReceipt(row) {
+            if receipts==nil {receipts=[]}
+            receipts?.append(note)
+        }
         lifetime.add(row)
         if first==nil && lifetime.changed==Self.threshold {
             first=lifetime

@@ -270,7 +270,7 @@ function expressionReport(r,p,resetBlock){
   }
   out+='<h4>未计入学习的原因</h4>'+Object.entries(r.skips).map(([msg,n])=>'<div class="em-line">'+esc(msg)+'<span>'+n+' 次</span></div>').join('')
  }else{
-  out+='<p>在同一输入框短时核实修改。仅在本机存储抽象习惯、去重指纹、应用范围和统计，不另存输入框正文。忘记单条习惯会删除相关明细，匿名累计次数保留。清空学习数据会一并清除累计次数和首次审查。</p><button class="pill" id="styleResetAsk">清空学习数据</button>'+resetBlock
+  out+='<p>在同一输入框短时核实修改。不另存输入框正文。开启学习同步时，抽象习惯、场景标识和去重统计会同步到同一账户。忘记单条习惯会删除相关明细，匿名累计次数保留。清空学习数据会一并清除累计次数和首次审查。</p><button class="pill" id="styleResetAsk">清空学习数据</button>'+resetBlock
  }
  return out+'</section>'
 }
@@ -335,7 +335,7 @@ function styleSettingsSection(p){
     :('已暂停 · 已记录 '+r.recordedScenarioCount+' 个场景 · 共 '+r.totalCorrections+' 次有效纠正'+(learnedCount?' · 已学习 '+learnedCount+' 项偏好（重新开启后恢复应用）':'')))
   :(r.enabled?'已记录 0 次有效纠正':'未开启 · 开启后修正普通口述结果即可累计');
  const resetBlock=styleResetConfirm
-  ?'<div class="style-reset-confirm" role="region" aria-label="确认清空学习数据"><p>确认清空全部写作风格学习数据？累计次数和首次审查也会清空，此操作不可撤销。</p><div class="style-reset-actions"><button type="button" id="styleResetCancel" '+(styleResetPending?'disabled':'')+'>取消</button><button type="button" id="styleResetConfirm" class="danger" '+(styleResetPending?'disabled':'')+'>'+(styleResetPending?'正在清空…':'确认清空')+'</button></div></div>'
+  ?'<div class="style-reset-confirm" role="region" aria-label="确认清空学习数据"><p>确认清空本机学习数据、累计次数和首次审查？这会暂停学习同步，保留云端副本。重新合并可能恢复已同步的统计。</p><div class="style-reset-actions"><button type="button" id="styleResetCancel" '+(styleResetPending?'disabled':'')+'>取消</button><button type="button" id="styleResetConfirm" class="danger" '+(styleResetPending?'disabled':'')+'>'+(styleResetPending?'正在清空…':'确认清空')+'</button></div></div>'
   :'';
  if(state.expression)return expressionReport(state.expression,p,resetBlock)
  const prefLabel=r.enabled?'已学会的偏好':'已学习偏好（已暂停）';
@@ -375,7 +375,7 @@ function styleSettingsSection(p){
  }).join('');
  return '<h3 class="settingtitle">写作风格学习</h3>'
   +'<div class="style-learning-control" data-annotation-id="zv-style-learning">'
-  +checkbox('learnStyle','自动学习个人表达习惯','普通口述上屏后，在原输入框内修改并停留约 2 秒。最多观察 30 秒，切换输入框或再次录音会结束观察。B3 参考已生效的偏好，保留模型直出。本机仅保存学习统计、不上传学习数据，不改变既有语音与文本服务；关闭后暂停学习与应用，保留已有统计。',p.learnStyle===true)
+  +checkbox('learnStyle','自动学习个人表达习惯','普通口述上屏后，在原输入框内修改并停留约 2 秒。最多观察 30 秒，切换输入框或再次录音会结束观察。B3 保留模型直出。关闭后暂停学习，已有统计保留。学习同步可在账户中单独关闭。',p.learnStyle===true)
   +'<div class="row style-reset-row"><label><b>学习数据管理</b><p>清空全部场景统计并终止在途观察，不影响历史记录与词典。</p></label><button type="button" id="styleResetAsk" class="pill" '+(styleResetPending?'disabled':'')+'>清空学习数据</button></div>'
   +resetBlock
   +'</div>'
@@ -412,14 +412,14 @@ function recordingProgress(e){
    row=state.records[i<0?0:i];
  }
  refreshHistoryProgress(row);
- if(!$('#settingsModal').hidden&&!editing&&!settingsSaving)renderSettings();else refreshSettingsReadOnly();
+ if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();
  if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}
 }
 function render(){if(!state)return;document.body.classList.toggle('dark',state.preferences.theme==='dark');$('#boot').hidden=true;stats();renderHomeStyle();const p=state.preferences;
 $('#homeModels').innerHTML='<b>语音识别</b><br>'+esc(serviceName(p.asr))+(p.localDictation?'<br><b>口述整理（本机）</b><br>'+esc(state.localText?.model||'Qwen3-4B-Instruct-2507 Q4_K_M · B3')+'<br><b>翻译、问答和改写</b>':'<br><b>文本处理</b>')+'<br>'+esc(serviceName(p.text));
 $('#setupNotice').innerHTML=state.audioTrial?'<div class="notice-line">音乐保护试用版。点击下方「开始口述」，结果只在本窗口预览。 <button class="textbutton" data-settings="音频">音频设置</button></div>':p.asr.provider==='none'?'<div class="notice-line">先在“模型与服务”选择 Apple 设备端识别或填写可用服务，再开始真实录入。 <button class="textbutton" data-settings="模型与服务">设置模型</button></div>':!state.shortcutsEnabled?'<div class="notice-line">全局快捷键尚未启用。可以使用此窗口的录入按钮，或在设置中授权输入监控。</div>':'';
 renderRecordingControls();
-renderHistory();renderTerms();if(!$('#settingsModal').hidden&&!editing&&!settingsSaving)renderSettings();else refreshSettingsReadOnly();if(selectedRecord&&!$('#resultModal').hidden)renderResult(selectedRecord);
+renderHistory();renderTerms();if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();if(selectedRecord&&!$('#resultModal').hidden)renderResult(selectedRecord);
 if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}renderIcons()}
 const statusLabels={completed:'已完成',failed:'处理失败',cancelled:'已取消',interrupted:'已中断',starting:'正在启动',recording:'正在录音',processing_asr:'正在识别',processing_text:'正在处理文字',delivering:'正在交付'};
 function recordDate(value){const date=new Date(value);if(Number.isNaN(date.getTime()))return {day:'日期未知',time:''};const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);return {day:date.toDateString()===today.toDateString()?'今天':date.toDateString()===yesterday.toDateString()?'昨天':date.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'}),time:date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}}
@@ -498,7 +498,7 @@ function askTermDelete(ids,opener){pendingTermDelete=ids.slice();$('#termDeleteS
 document.addEventListener('change',async e=>{if(e.target.dataset.selectTerm){const id=e.target.dataset.selectTerm;e.target.checked?selectedTerms.add(id):selectedTerms.delete(id);renderTerms()}if(e.target.id==='selectVisibleTerms'){selectedTerms=e.target.checked?new Set(visibleTerms().map(t=>t.id)):new Set();renderTerms()}if(['dictionaryEnabled','dictionaryLearning'].includes(e.target.id)){dictionaryOptionsPending=true;const args={useDictionary:$('#dictionaryEnabled').checked,learnDictionary:$('#dictionaryLearning').checked};renderTerms();try{await act('dictionaryOptions',args)}finally{dictionaryOptionsPending=false;renderTerms()}}});
 function openTerm(id=null,opener=document.activeElement){termDialogGeneration++;termEditID=id;const term=state.terms.find(x=>x.id===id);$('#termTitle').textContent=id?'编辑词汇':'添加到词典';$('#term').value=term?.text||'';$('#termAliases').value=(term?.aliases||[]).join('\n');$('#addTerm').textContent=id?'保存':'添加词汇';$('#termError').hidden=true;show('#termModal',opener);$('#term').focus()}
 async function saveTerm(){const button=$('#addTerm'),ticket=termDialogGeneration;button.disabled=true;try{const next=await call(termEditID?'editTerm':'addTerm',{id:termEditID,text:$('#term').value,aliases:$('#termAliases').value.split('\n').map(x=>x.trim()).filter(Boolean)});state=next;if(ticket===termDialogGeneration)close('#termModal');render()}catch(error){if(ticket===termDialogGeneration){$('#termError').hidden=false;$('#termError').textContent=error.message||String(error)}}finally{button.disabled=false}}
-function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>文字历史、词典和偏好保存在这台 Mac 的 ZiVoice 数据目录。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。'+(p.shortcuts?.dictation?.length?'使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。':'语音输入快捷键未设置，可在设置中添加。')+'</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
+function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>本机保留文字历史、词典和偏好。仅当你登录并确认同步时，所选的词典、纠正写法、表达偏好和学习统计才会通过 Supabase 在同一账户的设备间同步。账户同步不包含录音或转录正文。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。'+(p.shortcuts?.dictation?.length?'使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。':'语音输入快捷键未设置，可在设置中添加。')+'</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
 function renderResult(id){const x=state.records.find(x=>x.id===id);if(!x)return;selectedRecord=id;
 $('#resultBody').innerHTML='<h2>'+modes[x.mode]+'结果</h2><p class="hint">'+esc(new Date(x.createdAt).toLocaleString())+' · '+x.duration.toFixed(1)+' 秒 · '+(x.status==='completed'?deliveryLabels[deliveryBucket(x)]:esc(x.status))+'</p>'+(deliveryBucket(x)==='displayed'?'<p class="hint">已在同一输入框读到本次完整结果；原内容变化未核验，未据此启动词典学习，也不会自动再次输入。</p>':'')+(deliveryBucket(x)==='unconfirmed'?'<p class="hint">已尝试输入，但无法回读确认；为避免重复，没有自动再次输入。文字保留在下方。</p>':'')+(deliveryBucket(x)==='legacy'?'<p class="hint">这是旧版的输入标记，未记录回读确认。</p>':'')+'<p class="hint" data-annotation-id="zv-result-delivery-status">处理：'+esc(processingDescription(x))+'；交付：'+esc(deliveryDescription(x))+'</p>'+(x.audioCapture?.temporaryMute?'<p class="hint">音乐静音：'+esc(x.audioCapture.temporaryMute.message)+'</p>':'')+(x.error?'<p class="error-box">'+esc(x.error)+'</p>':'')+refinementHistory(x)+(x.processingNote?'<p class="hint">'+esc(x.processingNote)+'</p>':'')+'<h3 data-annotation-id="zv-asr-result">原始转写</h3><div class="result-text">'+esc(x.asrSourceText||x.rawText||'尚无转写')+(x.asrSourceText?'<p class="hint">'+esc(x.recognitionNote||'金额单位整理')+'</p><div>'+esc(x.rawText)+'</div>':'')+'</div><h3 data-annotation-id="zv-text-processing">'+(x.asrRun?.status==='review'?'待核对稿':'最终结果')+'</h3><div class="result-text" data-annotation-id="zv-result-delivery">'+esc(x.finalText||'尚无处理结果')+'</div><div class="toolbar">'+historyRetryButton(x)+historyCopyButton(x)+'</div><div class="run-table"><b>识别模型</b><br>'+runDescription(x.asrRun)+'<br><b>文本模型</b><br>'+runDescription(x.textRun)+(Number.isFinite(x.postStopElapsedMs)?'<br>结束录音到交付：'+(x.postStopElapsedMs/1000).toFixed(2)+' 秒':'')+(x.dictionaryCorrections?.length?'<br>词典纠正：'+x.dictionaryCorrections.map(c=>esc(c.original)+' → '+esc(c.replacement)).join('；'):'')+(x.recognitionAudioLabel?'<br>本次识别使用'+esc(x.recognitionAudioLabel):'')+'<br>词典提示：'+(x.dictionaryApplied?'已随本次请求提供（不保证模型采纳）':'未提供')+'<br>原始录音：'+(x.audioPath?'已保留':'未保留 / 已按策略删除')+'</div>'}
 function releaseDetails(info){
@@ -623,7 +623,110 @@ function bindTranslationSettings(){
  }
  update()
 }
-function renderSettings(){if(!state)return;$('#settingsNav').innerHTML=sections.map(([t,i])=>'<button data-settings-tab="'+t+'" class="'+(settingsTab===t?'active':'')+'">'+icon(i)+esc(t)+'</button>').join('');const openConfigs=$$('.model-config:not([hidden])').map(x=>x.id),scrollTop=$('#settingsScroll')?.scrollTop||0;let h='<h2>'+settingsTab+'</h2>';const p=state.preferences;
+// All credentials are passed once to the native bridge. Never store them in
+// settings drafts, report snapshots, DOM attributes, or browser storage.
+let accountForm='login',accountEmail='',accountConfirm='',accountSending=false
+function accountPage(a){
+ const btn=(op,label,primary=false,id='')=>`<button class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending?'disabled':''}>${esc(label)}</button>`
+ const note='<p class="zv-note">账户同步不传录音、转录正文、模型文件、快捷键或音频设置。B3 仍直接输出模型原稿。</p>'
+ const local='<div class="row"><label><b>本地数据</b><p>历史和设备设置保存在这台 Mac。</p></label><button id="openData" class="pill">打开目录</button></div>'
+ if(!a?.available)return '<div class="local-account">'+icon('user')+'<div><b>本机用户</b><p>此构建尚未配置同步服务。仍可离线口述。</p></div></div>'+local
+ let html='<section class="zv-account" data-annotation-id="zv-account-sync"><div role="status" aria-live="polite" id="zvStatus" class="'+(a.error?'zv-warning':'')+'">'+esc(a.error||a.notice||'')+'</div>'
+ if(!a.email){
+   const mode=a.stage==='reset'?'reset':accountForm
+   const heading={login:'邮箱登录',signup:'注册账户',verify:'检查邮箱',recover:'找回密码',reset:'设置新密码'}[mode]
+   html+=`<div class="zv-hero"><b>两台 Mac，共用一份表达习惯</b><p>无需登录也能使用。登录后先预览合并结果，再决定是否同步。</p></div>`
+   if(mode==='verify')html+='<h3>检查邮箱</h3><p>请保持 ZiVoice 运行，在这台 Mac 打开最新的验证邮件。返回登录会取消本次验证。</p>'
+   if(mode!=='verify')html+=`<form id="zvAuth" autocomplete="off"><h3>${heading}</h3>
+   ${mode==='reset'?'':'<label>邮箱<input id="zvMail" type="email" required maxlength="254" value="'+esc(accountEmail)+'" placeholder="name@example.com"></label>'}
+   ${mode==='recover'?'':'<label>'+(mode==='reset'?'新密码':'密码')+'<input id="zvPass" type="password" maxlength="256" required minlength="'+(mode==='login'?1:8)+'" autocomplete="'+(mode==='login'?'current-password':'new-password')+'"></label>'}
+   ${['signup','recover'].includes(mode)?'<p>当前仅支持 Supabase 项目团队成员邮箱。请在本机点击邮件链接完成验证。</p>':''}
+   <button class="pill zv-primary" type="submit" ${accountSending?'disabled':''}>${mode==='recover'?'发送重置链接':heading}</button></form>`
+   html+='<div class="zv-actions">'+(mode==='login'?btn('goSignup','注册账户')+btn('goRecover','忘记密码'):btn('cancel','返回登录'))+'</div>'
+   return html+local+note+'</section>'
+ }
+ const r=a.review
+ const peers=a.devices||[]
+ const other=peers.filter(x=>!x.current)
+ const status=a.busy?'同步中':a.error?'需要处理':r?.conflicts?'有冲突':a.active?(a.pending?'待同步':a.style&&a.words?'已同步':'所选数据已同步'):a.bound?'已暂停':'未开启'
+ const mac=(name,desc)=>`<div><svg viewBox="0 0 100 68" aria-hidden="true"><rect x="10" y="5" width="80" height="53" rx="5" fill="#28354d"/><rect x="13" y="8" width="74" height="47" rx="3" fill="currentColor" opacity=".98"/><path stroke="#345587" stroke-width="3" stroke-linecap="round" d="M30 29v6m6-12v18m6-14v10m6-20v30m6-24v18m6-14v10m6-8v6"/><path d="M2 57h96l-5 5H7Z" fill="#8997ac"/></svg><b>${esc(name)}</b><small>${esc(desc)}</small></div>`
+ html+=`<div class="row"><label><b>${esc(a.email)}</b><p>${status} ${a.last?' · 上次同步 '+esc(new Date(a.last*1000).toLocaleString()):''}</p></label>${btn('askLogout','退出登录')}</div>`
+ if(accountConfirm){
+   const out=accountConfirm==='logout'
+   return html+`<div class="zv-hero"><b>${out?'退出当前账户？':'移除这台设备？'}</b><p>${out?'本机暂停同步，原账户词典与学习资料单独保留。退出后仍可离线口述，重新登录原账户即可恢复。':'移除后此会话无法继续同步。已下载的数据和云端副本保留，重新登录可重新关联。'}</p>
+   <div class="zv-actions">${btn('back','取消')}${btn(out?'logout':'remove',out?'确认退出':'确认移除',true,accountConfirm)}</div></div></section>`
+ }
+ html+=`<div class="zv-hero"><div class="zv-macs">${mac(a.device,'本机 · '+a.editsCount+' 次修改')}<span>⇄</span>${mac(other[0]?.name||'云端',r?.style?'已记录 '+r.remoteEdits+' 次':other.length?other.length+' 台其他设备':'ZiVoice 账户')}</div>`
+ if(r){
+   const word=t=>t.deleted?'已删除 · '+t.text:t.text+(t.aliases?.length?'（'+t.aliases.join('、')+'）':'')
+   if(r.local){
+     html+=`<b>${r.conflicts} 个词条需要确认</b><p>选择保留的写法。取消时继续使用本机词条。</p>
+     <div class="zv-actions">${btn('pickLocal','本机 · '+word(r.local),false,r.remote.id)}${btn('pickRemote','云端 · '+word(r.remote),false,r.remote.id)}${btn('cancel','取消')}</div>`
+   }else{
+     html+='<b>确认合并范围</b>'+(r.style?`<p>学习偏好与进度 · 本机 ${a.editsCount} 次，云端 ${r.remoteEdits} 次，去重后 ${r.editsTotal} 次。</p>`:'')+(r.words?`<p>个人词典与纠正写法 · 本机 ${a.wordsCount} 个，云端 ${r.remoteWords} 个，合并后 ${r.wordsTotal} 个。</p>`:'')+
+      '<p>仅交换所选数据，首次合并前会保留本机副本。已经删除的词条可能一并更新。</p><div class="zv-actions">'+btn('cancel','取消')+btn('apply','确认并同步',true)+'</div>'
+   }
+ }else{
+   html+='<b>'+(a.active?'同步范围':'选择要同步的数据')+'</b><p>两台设备登录同一账户后，可分别选择以下内容。</p>'
+   for(const [k,name,desc] of [['style','表达习惯与学习进度','偏好、场景和去重统计'],['words','个人词典与纠正写法','包含你填写的常见误识别']]){
+      html+=`<label class="zv-scope"><span>${name}<small>${desc}</small></span><input type="checkbox" id="zv-${k}" ${a.active?`role="switch" data-scope="${k}"`:''} ${a[k]?'checked':''}></label>`
+   }
+   html+='<div class="zv-actions">'+(a.active?btn('pause','暂停全部')+btn('sync','立即同步',true):btn('preview','查看合并详情',true))+'</div>'
+ }
+ html+='</div>'+note
+ if(!r){
+   html+='<div class="row"><b>设备管理</b>'+btn('devices','刷新设备')+'</div>'
+   for(const peer of peers)html+='<div class="row"><label><b>'+esc(peer.name)+'</b><p>'+esc(new Date(peer.seen*1000).toLocaleString())+'</p></label>'+(peer.current?'本机':btn('askRemove','移除设备',false,peer.id))+'</div>'
+   html+='<div class="zv-actions"><button class="pill" data-settings-tab="个性化">查看学习报告</button><button class="pill" data-page="dictionary">个人词典</button></div>'
+ }
+ return html+local+'</section>'
+}
+async function accountAction(op,id=''){
+ if(accountSending)return
+ const args={op,id}
+ accountEmail=$('#zvMail')?.value.trim()||accountEmail
+ if(['goLogin','goSignup','goRecover','askLogout','askRemove','back'].includes(op)){
+    accountConfirm=op==='askLogout'?'logout':op==='askRemove'?id:''
+    if(op.startsWith('go'))accountForm=op.slice(2).toLowerCase()
+    state.account.error='';state.account.notice='';renderSettings();return
+ }
+ if(op==='preview'){
+    args.style=$('#zv-style').checked;args.words=$('#zv-words').checked
+    if(!args.words&&!args.style){$('#zvStatus').textContent='请至少选择一类数据，或暂停全部同步。';return}
+ }
+ if(op==='pickLocal'||op==='pickRemote'){args.op='choose';args.remote=op==='pickRemote'}
+ if(!state.account.email&&['login','signup','recover','reset'].includes(op)){
+    args.email=accountEmail;args.password=$('#zvPass')?.value||''
+    if($('#zvPass'))$('#zvPass').value=''
+ }
+ accountSending=true;accountConfirm=''
+ for(const field of $$('.zv-account input,.zv-account button'))field.disabled=true
+ const status=$('#zvStatus')
+ if(status)status.textContent='正在处理…'
+ try{
+    const next=await call('account',args)
+    if(!next.account.error)accountForm=next.account.stage||'login'
+    if(next.account.email||op==='logout')accountEmail=''
+    state=next
+ }catch{state.account.error='操作未完成，请稍后重试。'}
+ finally{accountSending=false;$('#zvAuth')?.querySelector(':focus')?.blur();render()}
+}
+document.addEventListener('change',e=>{
+ const key=e.target.dataset.scope
+ if(!key)return
+ if(e.target.checked){
+    void accountAction('preview')
+    e.target.checked=false
+ }else void accountAction('disable',key)
+})
+document.addEventListener('submit',e=>{if(e.target.id==='zvAuth'){e.preventDefault();void accountAction(state.account?.stage==='reset'?'reset':accountForm)}})
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-sync]')
+ if(b&&!b.disabled)void accountAction(b.dataset.sync,b.dataset.id)
+})
+
+
+function renderSettings(){if(!state)return;$('#settingsNav').innerHTML=sections.map(([t,i])=>'<button data-settings-tab="'+t+'" class="'+(settingsTab===t?'active':'')+'">'+icon(i)+esc(t)+'</button>').join('');const openConfigs=$$('.model-config:not([hidden])').map(x=>x.id),scrollTop=$('#settingsScroll')?.scrollTop||0;let h='<h2>'+(settingsTab==='账户'?'账户与同步':settingsTab)+'</h2>';const p=state.preferences;
 if(!state.audioTrial&&settingsTab==='模型与服务'&&state.setup?.phase)h+='<button data-setup-open>检查本机资源</button>';
 if(state.audioTrial&&settingsTab==='设置')h+='<h3 class="settingtitle">本机口述</h3><p class="hint">使用窗口按钮开始或结束。试用版不注册全局快捷键，也不向其他应用输入。</p><button data-permission="microphone">'+(state.permissions.microphone===3?'麦克风已授权':'检查麦克风权限')+'</button>'
 else if(state.audioTrial&&settingsTab==='模型与服务')h+='<h3 class="settingtitle">本机模型</h3><p class="hint">Qwen3-ASR 0.6B 识别，Qwen3 4B B3 本地整理。</p><p class="hint">'+esc(state.setup?.message||'正在准备模型')+'</p><button data-setup-open>重新检查</button>'
@@ -631,7 +734,7 @@ else if(settingsTab==='模型与服务')h+='<p class="hint model-page-intro">各
 else if(settingsTab==='音频')h+=audioSettings();
 else if(settingsTab==='设置')h+='<h3 class="settingtitle"><span data-icon="keyboard"></span>快捷键</h3>'+shortcutRows(p)+'<h3 class="settingtitle"><span data-icon="globe"></span>语言</h3>'+translationSettings(p)+'<h3 class="settingtitle"><span data-icon="settings"></span>常规</h3><div class="row"><label><b>外观</b></label><select id="theme" class="control">'+selectOptions([['light','明亮'],['dark','黑暗']],p.theme)+'</select></div>'+checkbox('showDock','主窗口关闭后仍在 Dock 中显示','主窗口打开或最小化时，可用 ⌘Tab 切回。',p.showDock)+loginSettings()+permissions();
 else if(settingsTab==='个性化')h+='<h3 class="settingtitle">词典提示</h3>'+checkbox('useDictionary','使用词典提示','仅向支持的识别/文本服务提供词条作为拼写提示，不代表已训练模型。',p.useDictionary)+'<p class="hint">'+esc(dictionaryCapability())+'</p><button class="pill" data-page="dictionary" data-close-settings>管理词典</button>'+styleSettingsSection(p)+'<h3 class="settingtitle">音频与数据</h3><div class="row"><label><b>录音保留</b><p>每次录音遵守开始时的保留策略，文字历史独立保存。</p></label><select id="audioRetention">'+selectOptions([['discard','成功后删除；失败保留到退出'],['keep','保留音频，直到手动清理']],p.audioRetention)+'</select></div>';
-else if(settingsTab==='账户')h+='<div class="local-account">'+icon('user')+'<div><b>本机用户</b><p>当前使用无需登录。</p></div></div><div class="row"><label><b>本地数据</b><p>历史与词典保存在此设备，不设字数额度。</p></label><button id="openData" class="pill">打开目录</button></div><div class="row" data-annotation-id="zv-settings-unavailable"><label><b>账号与云同步</b><p>尚未接入，当前不会同步到其他设备。</p></label><span class="real-status">未接入</span></div>';
+else if(settingsTab==='账户')h+=accountPage(state.account);
 else if(settingsTab==='关于')h+=updateSection()+'<button class="settings-entry" data-info="privacy"><b>数据与隐私说明</b>'+icon('chevron')+'</button><div class="row"><label><b>服务条款</b><p>当前本地开发构建尚未发布服务条款。</p></label><span class="real-status">未发布</span></div><p class="hint path-note">数据位置：'+esc(state.dataDirectory)+'</p>';
 else if(state.audioTrial)h+='<h3 class="settingtitle">音乐保护试用版</h3><p class="hint">只需麦克风权限。选内置麦克风或独立 USB 输入，点击开始口述，结束后手动复制。蓝牙耳机可以听音乐，请勿选作录音输入。降噪和强音保护只处理识别副本。</p><button data-settings="音频">音频设置</button>';
 else h+='<div class="row"><label><b>探索功能</b><p>了解口述、翻译、问答和语音改写。</p></label><button class="pill" data-info="features">开始</button></div><details class="help-faq"><summary>帮助中心 '+icon('chevron')+'</summary><div><h3>为什么不能录入？</h3><p>先选择可用的语音模型，并在系统设置允许麦克风。未配置文本模型时，口述可只转写，翻译、问答和改写不可用。</p><button data-settings="模型与服务">模型与服务</button><h3>为什么快捷键或自动输入没生效？</h3><p>全局快捷键需要输入监控，向其他应用输入需要辅助功能。授权后可在设置重新启用快捷键。</p><button data-settings="设置">打开设置</button><h3>如何恢复记录或词条？</h3><p>进入历史或词典，勾选“显示已删除”，在对应条目中选择恢复。音频是否仍可用取决于录制时的保留策略。</p></div></details><button class="settings-entry" data-info="releases"><b>更新说明</b>'+icon('chevron')+'</button>'+permissions();
@@ -650,6 +753,7 @@ function syncEditing(){
  refreshRefinementLock()
 }
 function leaveSettings(){
+ accountConfirm='';accountEmail='';accountForm=state?.account?.stage||'login'
  if(shortcutCaptureActive)void stopShortcutCapture()
  shortcutEdit=null;styleResetConfirm=false;forgetPending=''
  if([...serviceDrafts.values()].some(d=>d.error))toast('未完成的模型配置未生效，已保留原设置。')
@@ -888,7 +992,7 @@ window.ZiVoiceNativeEvent=e=>{if(e.type==='release'){
  }
 }else if(e.type==='styleFeedback'){
  if(state?.preferences?.learnStyle){state.styleFeedback=e.message;$$('[data-style-note]').forEach(el=>el.textContent=styleFeedbackText())}
-}else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string')applyCapturedShortcut(e.value);else{shortcutEdit=null;syncEditing();renderSettings()}}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};
+}else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;if(accountForm==='verify')accountForm=state.account?.stage||'login';render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string')applyCapturedShortcut(e.value);else{shortcutEdit=null;syncEditing();renderSettings()}}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};
 
 function refreshSettingsReadOnly(){if(!state||$('#settingsModal').hidden)return;if(settingsTab==='设置')refreshLoginState();
 if($('#musicOutputName'))$('#musicOutputName').textContent=state.devices.find(d=>d.isDefaultOutput)?.name||'未知设备';

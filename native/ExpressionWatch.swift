@@ -21,6 +21,7 @@ import ApplicationServices
     private var confirmed=false
     private var returnAt=0.0
     private var check: Task<Void,Never>?
+    var observing:Bool {completion != nil}
     func plainReturn(){
         guard anchor != nil else{return}
         returnAt=ProcessInfo.processInfo.systemUptime

@@ -29,6 +29,8 @@ import ServiceManagement
 
 @MainActor final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     let store: StateStore
+    private var sync:AccountSync?
+    var accountReadyForUpdate:Bool { sync?.canSwitchVersion != false }
     let recorder = Recorder()
     let services: ModelServices
     let localText = LocalTextRuntime()
@@ -134,12 +136,12 @@ import ServiceManagement
     }
     var canSwitchVersion: Bool { safeToExitForUpdate && switchInputReady }
     private var safeToExitForUpdate: Bool {
-        phase == "idle" && !askingForMic && !shortcutCapture.isActive &&
+        phase == "idle" && !askingForMic && !shortcutCapture.isActive && accountReadyForUpdate &&
         !TemporaryPasteboard.hasPendingRestores && !updates.restarting &&
         firstRun?.preparing == false && ![compactResult?.window, resultCard?.window,
             visibleTranslation?.window, failureRecovery?.window, deliveryRecovery?.window].contains { $0?.isVisible == true }
     }
-    var phase = "idle" { didSet { if oldValue != phase { updates.activityChanged() } } }
+    var phase = "idle" { didSet { if oldValue != phase { updates.activityChanged(); if phase=="idle" {sync?.wake()} } } }
     var generation = 0
     var sessionPreferences: Preferences?
     var connectionStates: [String: String] = [:]
@@ -183,6 +185,10 @@ import ServiceManagement
         ZiVoiceBrand.installApplicationIcon()
         updateActivationPolicy()
         NSApp.appearance = NSAppearance(named: store.state.preferences.theme == "dark" ? .darkAqua : .aqua)
+        sync=AccountSync.configured(store)
+        sync?.idle={ [weak self] in self?.phase=="idle" && self?.styleObserver.observing==false }
+        sync?.changed={ [weak self] in self?.broadcast() }
+        sync?.activate()
         buildMainMenu(); buildWindow(); buildStatusMenu(); buildFloating()
         localText.onChange = { [weak self] in self?.broadcast() }
         services.onASRStateChange = { [weak self] in self?.broadcast() }
@@ -279,7 +285,12 @@ import ServiceManagement
             }
         }
     }
+    func application(_ application: NSApplication,open urls:[URL]) {
+        guard urls.count==1,let url=urls.first,url.scheme=="com.zivoice.desktop" else{return}
+        Task { @MainActor [weak self] in await self?.sync?.acceptLink(url) }
+    }
     func applicationDidBecomeActive(_ notification: Notification) {
+        sync?.wake()
         if mainWindowOpen, window?.isMiniaturized == true {
             window.deminiaturize(nil)
             window.makeKeyAndOrderFront(nil)
@@ -477,7 +488,7 @@ import ServiceManagement
         }
     }
     func snapshot() -> [String: Any] {
-        ["release":updates.snapshot, "setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "expression":store.memory.report(),"styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        ["account":sync?.snapshot ?? ["available":false], "release":updates.snapshot, "setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "expression":store.memory.report(),"styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": shortcutsEnabled, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() {
@@ -1113,6 +1124,10 @@ import ServiceManagement
     }
     func handle(_ action: String, args: [String: Any]) async throws -> Any {
         switch action {
+        case "account":
+            guard let sync,let op=args["op"] as? String,op != "auto" else{throw ZiError("本版本未配置同步服务。")}
+            await sync.perform(op,args)
+            return snapshot()
         case "state": loginItemState = loginItem.snapshot; return snapshot()
         case "refreshSettings": loginItemState = loginItem.snapshot; broadcast(); return snapshot()
         case "loginItem":
@@ -1295,6 +1310,7 @@ import ServiceManagement
         case "resetStyleProfile":
             guard phase == "idle" else { throw ZiError("请在当前任务结束后清空写作风格数据。") }
             stopStyleLearning()
+            try sync?.pauseLearningForLocalReset()
             try store.resetStyleProfile()
             lastMessage = "已清空本机写作风格学习数据。"
             broadcast()
@@ -1345,6 +1361,7 @@ extension ApplicationController {
         do {
             guard let outcome=try store.finishObservation(id:id,app:app,raw:raw,before:before,after:after,reason:reason) else{return}
             styleFeedback=outcome.row.reason
+            if outcome.row.changed {sync?.localChange()} else {sync?.wake()}
             if outcome.notify {
                 styleFeedback="已累计 30 次真实修改，请到个性化的效果报告查看首次审查。"
                 if !ZiVoicePaths.isPreviewBuild && ZiVoicePaths.validationRoot==nil {

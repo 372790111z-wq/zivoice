@@ -138,13 +138,13 @@ enum ExpressionPattern: Codable, Equatable {
     }
 }
 
-struct ExpressionEvidence:Codable {
+struct ExpressionEvidence:Codable,Equatable {
     var app:String
     var scene:StyleScenario
     var fingerprint:Data
     var date:Date
 }
-struct ExpressionHabit:Codable {
+struct ExpressionHabit:Codable,Equatable {
     var id=UUID().uuidString
     var rule:ExpressionPattern
     var evidence=[ExpressionEvidence]()
@@ -196,6 +196,11 @@ struct ExpressionMemory:Codable {
     var audit:LearningAudit { accumulated ?? LearningAudit(legacy:events) }
     mutating func migrateAudit() {
         if accumulated==nil { accumulated=LearningAudit(legacy:events) }
+        accumulated?.seed(events)
+    }
+    mutating func acceptReceipts(_ incoming:[EditReceipt]){
+        migrateAudit()
+        accumulated?.accept(incoming)
     }
     var habits=[ExpressionHabit]()
     var events=[ExpressionEvent]()
