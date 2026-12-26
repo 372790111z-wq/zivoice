@@ -102,7 +102,15 @@ final class TestCloud:AccountTransport {
     await a.perform("preview",both);await a.perform("apply",[:])
     require(cloud.profile.edits.count==18 && cloud.profile.habits.count==1,"first merge")
     require(!cloud.lastData.contains("禁止上传") && !cloud.lastData.contains("com.openai") && !cloud.lastData.contains("salt") && !cloud.lastData.contains("records"),"data minimization")
-    await b.perform("login",args);await b.perform("preview",both);await b.perform("apply",[:])
+    var shared=b.store.memory
+    shared.acceptReceipts(Array(cloud.profile.edits.prefix(4)))
+    try b.store.commitMemory(shared)
+    require(b.store.memory.audit.lifetime.changed==16,"four shared edits")
+    await b.perform("login",args);await b.perform("preview",both)
+    let counts=b.snapshot["review"] as? [String:Any]
+    require(counts?["duplicateEdits"] as? Int==4 && counts?["duplicateWords"] as? Int==1,"matching receipts and terms")
+    require(counts?["editsTotal"] as? Int==30,"18 and 16 with four shared")
+    await b.perform("apply",[:])
     require(cloud.profile.edits.count==30 && cloud.profile.words.count==3,"overlap")
     await a.perform("sync",[:])
     let writes=cloud.writes

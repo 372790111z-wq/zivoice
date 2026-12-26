@@ -625,15 +625,90 @@ function bindTranslationSettings(){
 }
 // All credentials are passed once to the native bridge. Never store them in
 // settings drafts, report snapshots, DOM attributes, or browser storage.
-let accountForm='login',accountEmail='',accountConfirm='',accountSending=false
+let accountForm='chooser',accountEmail='',accountConfirm='',accountSending=false
+const providerLogos={
+ apple:'<path fill="currentColor" d="M17.1 1c.15 1.3-.46 2.73-1.3 3.73-.82.98-2.2 1.7-3.53 1.59-.16-1.28.47-2.69 1.24-3.55C14.36 1.79 15.87 1.06 17.1 1ZM21 16.61c-.52 1.3-.78 1.87-1.45 2.99-.93 1.52-2.21 3.46-3.83 3.46-1.44.02-1.84-.94-3.78-.92-1.94.01-2.4.95-3.82.93-1.62-.02-2.83-1.76-3.76-3.29C1.77 15.56 1.5 10.6 4 7.97c1.02-1.09 2.38-1.69 3.68-1.69 1.7 0 2.76.94 4.16.94 1.35 0 2.2-.94 4.12-.94 1.48 0 3.05.79 4.07 2.08-3.57 2.08-3 7.16.97 8.25Z"/>',
+ google:'<path fill="#4285F4" d="M22.6 12.25q0-1.18-.2-2.25H12v4.26h5.94a5.08 5.08 0 0 1-2.21 3.34v2.76h3.56c2.09-1.93 3.31-4.77 3.31-8.11Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.99 7.29-2.64l-3.56-2.76c-.99.66-2.25 1.04-3.73 1.04a6.6 6.6 0 0 1-6.19-4.57H2.13v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.81 14.07a6.59 6.59 0 0 1 0-4.14V7.09H2.13a11 11 0 0 0 0 9.82Z"/><path fill="#EA4335" d="M12 5.36c1.61 0 3.05.56 4.19 1.64l3.15-3.15A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.87 6.09l3.68 2.84A6.6 6.6 0 0 1 12 5.36Z"/>',
+ github:'<path fill="#171b22" d="M12 .8a11.45 11.45 0 0 0-3.62 22.31c.57.11.78-.25.78-.55v-2.13c-3.19.69-3.86-1.35-3.86-1.35-.52-1.32-1.27-1.68-1.27-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.67 1.25 3.32.96.1-.74.4-1.25.73-1.54-2.54-.29-5.22-1.27-5.22-5.66 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.45.11-3.03 0 0 .96-.31 3.15 1.17a10.8 10.8 0 0 1 5.73 0c2.19-1.48 3.15-1.17 3.15-1.17.62 1.58.23 2.74.11 3.03.74.8 1.18 1.83 1.18 3.08 0 4.4-2.68 5.37-5.23 5.65.41.36.78 1.06.78 2.13v3.14c0 .3.21.67.79.55A11.45 11.45 0 0 0 12 .8Z"/>'
+}
+const loginLogo=k=>'<span class="zv-logo">'+(k==='email'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M3 7l9 6 9-6"/></svg>' :'<svg viewBox="0 0 24 24" aria-hidden="true">'+providerLogos[k]+'</svg>')+'</span>'
+function loginArt(){
+ const bars=[6,11,8,19,28,14,10,16,39,51,26,15,32,19,10,15,6].map((h,i)=>`<rect x="${i*6+18}" y="${42-h/2}" width="3.4" height="${h}" rx="1.7" opacity="${.65+.35*Math.sin(i*Math.PI/16)}"/>`).join('')
+ const laptop=(x,flip)=>`<g transform="translate(${x},30) scale(${flip},1)"><ellipse cx="69" cy="88" rx="78" ry="5" fill="#b9c7e6" opacity=".45" filter="url(#shadow)"/>
+ <g transform="matrix(1,.047,0,1,0,-5)"><rect x="-.6" y="-.6" width="135.2" height="87" rx="7.5" fill="#a3b2c6"/><rect width="134" height="86" rx="7" fill="#243049"/><rect x="3.6" y="3.6" width="126.8" height="78" rx="4" fill="url(#sky${flip})"/><path d="M55 3h24v3q0 2-2 2H57q-2 0-2-2Z" fill="#243049"/><circle cx="67" cy="5" r="1" fill="#61778d"/><path fill="#fff" opacity=".28" d="M5 4h88L44 81H4V7Q4 4 5 4"/><g fill="url(#bars${flip})">${bars}</g><path d="M0 84h134l-8 4H-13Z" fill="#dce5ef"/><path d="M-13 88h139q-1 5-9 5H-6q-6 0-7-5" fill="url(#base)"/><path d="M44 88h27q0 2-3 2H47q-3 0-3-2" fill="#92a4bd"/></g></g>`
+ return `<svg class="zv-art" viewBox="0 0 480 142" aria-hidden="true"><defs>
+ <radialGradient id="glow"><stop stop-color="#dce9ff"/><stop offset="1" stop-color="#f2f6ff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="base" x2="0" y2="1"><stop stop-color="#c4d2e4"/><stop offset="1" stop-color="#8194aa"/></linearGradient>
+ <linearGradient id="sky1" x2=".8" y2="1"><stop stop-color="#b6ccff"/><stop offset="1" stop-color="#ebf4ff"/></linearGradient>
+ <linearGradient id="sky-1" x2=".5" y2="1"><stop stop-color="#a0e1ff"/><stop offset="1" stop-color="#e1f8ff"/></linearGradient>
+ <linearGradient id="bars1" x2="0" y2="1"><stop stop-color="#668fff"/><stop offset="1" stop-color="#164adf"/></linearGradient>
+ <linearGradient id="bars-1" x2="0" y2="1"><stop stop-color="#24bbd8"/><stop offset="1" stop-color="#0774c7"/></linearGradient>
+ <filter id="shadow" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+ <ellipse fill="url(#glow)" cx="240" cy="73" rx="235" ry="76"/>
+ <g stroke="#95b9ff" stroke-width="2" fill="none" stroke-linecap="round" stroke-dasharray="1 6"><path d="M167 67C194 67 184 43 216 43M264 43C295 43 285 67 312 67M167 82C194 82 184 104 216 104H265C295 104 285 82 312 82"/></g>
+ ${laptop(36,1)}${laptop(444,-1)}<g fill="#87aafa"><path d="m186 19 2 6 6 2-6 2-2 6-2-6-6-2 6-2zM289 102l1.8 5 5 1.8-5 1.8-1.8 5-1.8-5-5-1.8 5-1.8z"/><circle cx="295" cy="26" r="2.3"/><circle cx="185" cy="110" r="2"/></g>
+ <rect x="213" y="37" width="54" height="55" rx="16" fill="#184ce2" opacity=".26" filter="url(#shadow)"/><rect x="211" y="29" width="58" height="58" rx="16" fill="url(#bars1)" stroke="#fff" stroke-width="1.8"/>
+ <path d="M224 55v6m8-12v18m8-25v32m8-24v16m8-11v6" fill="none" stroke="white" stroke-width="4.5" stroke-linecap="round"/></svg>`
+}
+const loginNames={apple:'Apple',google:'Google',github:'GitHub',email:'邮箱'}
+let methodView='',methodTarget='',methodOwner='',methodKeep=''
+function exitMethods(){methodView=methodTarget=methodOwner=methodKeep=''}
+function methodNav(){if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings()}
+function loginChooser(btn){
+ const identity=k=>`<button type="button" data-sync="startSocial" data-id="${k}" class="zv-choice zv-${k}" ${accountSending?'disabled':''}>${loginLogo(k)}使用 ${loginNames[k]} 登录</button>`
+ return `<div class="zv-login">${loginArt()}<h3>登录 ZiVoice</h3><p>在不同的 Mac 上同步表达习惯和个人词典</p>
+ <div class="zv-choices">${['apple','google','github'].map(identity).join('')}<div class="zv-or">或</div>
+ <button type="button" class="zv-choice" data-sync="showEmail">${loginLogo('email')}使用邮箱登录</button></div>
+ <button class="zv-local" type="button" data-sync="stayLocal">继续在本机使用 ›</button></div>`
+}
+function identityView(a,btn){
+ const methods=a.methods||[],target=methodTarget,methodName=loginNames[target],name=esc(a.email)
+ const id=esc(a.owner.slice(0,8).toUpperCase())
+ const entry=k=>methods.find(m=>m.method===k)
+ const back=btn('closeMethods','返回账户')
+ const cancel=btn('methodBack','取消')
+ const input=(label,mode)=>`<label>${label}<input id="zvPass" type="password" required minlength="${mode==='new'?8:1}" maxlength="256" autocomplete="${mode}-password"></label>`
+ if(methodView==='list'){
+   let html=`<div class="row"><b>管理登录方式</b>${back}</div><p>以下方式共用同一个 ZiVoice 账户 · ${id}。绑定和解绑不会改变词典和学习记录。</p>`
+   if(!a.methods)return html+btn('methods','重新获取')
+   for(const [k,title] of Object.entries(loginNames)){
+     const linked=entry(k)
+     const action=k==='email'&&!linked&&!a.verifiedEmail?'<small>需先验证邮箱</small>':linked?(methods.length===1?'<small>唯一登录方式</small>':btn('askUnlink','解绑',false,k)):btn('askBind','绑定',false,k)
+     html+=`<div class="row zv-method">${loginLogo(k)}<div><b>${title}${linked&&a.currentMethod===k?' · 本次登录':''}</b><small>${linked?esc(linked.label||'已绑定'):'尚未绑定'}</small></div>${action}</div>`
+   }
+   return html+`<p class="zv-note">解绑前需验证保留的登录方式。授权已被其他账户占用时，不会合并两个账户的资料。</p><div class="zv-actions">${btn('methods','刷新登录方式')}</div>`
+ }
+ if(!methodName)return back
+ if(methodView==='bind'){
+    let detail=target==='email'?'使用已验证的当前邮箱设置登录密码，至少 8 位。':'请核对当前账户。授权成功即绑定，不会自动开启同步。'
+    return `<div class="zv-hero"><b>将 ${methodName} 绑定到此账户？</b><p>${name} · ${id}</p><p>${detail}</p>
+    <form id="zvAuth">${target==='email'?input('设置邮箱登录密码','new'):''}<div class="zv-actions">${cancel}<button type="submit" class="pill zv-primary">${target==='email'?'确认设置':'确认并前往授权'}</button></div></form></div>`
+ }
+ const others=methods.filter(m=>m.method!==target)
+ if(!entry(target)||!others.length)return back
+ const keep=others.find(m=>m.method===methodKeep)
+ return `<div class="zv-hero"><b>解除 ${methodName} 绑定？</b><p>${esc(entry(target).label)} · 账户 ${id}</p>
+  <p>原有资料会保留。请先验证一种仍可使用的登录方式。</p>
+  <div class="zv-actions">${others.map(m=>btn('keep',loginNames[m.method],m.method===methodKeep,m.method)).join('')}</div>
+  <form id="zvAuth">${keep?.method==='email'?input('验证 '+name+' 的密码','current'):''}<div class="zv-actions">${cancel}${keep?'<button type="submit" class="pill zv-primary">验证 '+loginNames[keep.method]+' 并解绑</button>':''}</div></form></div>`
+}
+function mergeCounts(a,r){
+ const tr=(title,...values)=>'<tr><td>'+title+'</td>'+values.map(v=>'<td>'+(Number.isSafeInteger(v)?v:'—')+'</td>').join('')+'</tr>'
+ return `<b>核对合并结果</b><table class="zv-counts"><thead><tr><th>同步内容</th><th>本机</th><th>云端</th><th>重复</th><th>合并后</th></tr></thead><tbody>${r.style?tr('学习记录',a.editsCount,r.remoteEdits,r.duplicateEdits,r.editsTotal):''}${r.words?tr('词典词条',a.wordsCount,r.remoteWords,r.duplicateWords,r.wordsTotal):''}</tbody></table><p>同一次修改只计一次。词典合并还会处理已删除的条目。</p>`
+}
+
 function accountPage(a){
- const btn=(op,label,primary=false,id='')=>`<button class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending?'disabled':''}>${esc(label)}</button>`
+ const btn=(op,label,primary=false,id='')=>`<button type="button" class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending?'disabled':''}>${esc(label)}</button>`
  const note='<p class="zv-note">账户同步不传录音、转录正文、模型文件、快捷键或音频设置。B3 仍直接输出模型原稿。</p>'
  const local='<div class="row"><label><b>本地数据</b><p>历史和设备设置保存在这台 Mac。</p></label><button id="openData" class="pill">打开目录</button></div>'
  if(!a?.available)return '<div class="local-account">'+icon('user')+'<div><b>本机用户</b><p>此构建尚未配置同步服务。仍可离线口述。</p></div></div>'+local
  let html='<section class="zv-account" data-annotation-id="zv-account-sync"><div role="status" aria-live="polite" id="zvStatus" class="'+(a.error?'zv-warning':'')+'">'+esc(a.error||a.notice||'')+'</div>'
  if(!a.email){
-   const mode=a.stage==='reset'?'reset':accountForm
+   const mode=['verify','reset'].includes(a.stage)?a.stage:accountForm
+   if(mode==='chooser'){
+     if(methodView==='social'&&loginNames[methodTarget])return html+`<div class="zv-hero"><b>使用 ${loginNames[methodTarget]} 继续？</b><p>${a.bound?'这台 Mac 保留着原账户资料，请使用已绑定的登录方式。':''}首次授权可能创建新账户，已验证的相同邮箱可能自动关联。已有其他登录方式时，建议先登录原账户，再到「管理登录方式」绑定。</p><p>登录后不会自动合并资料。</p><div class="zv-actions">${btn('methodBack','取消')}${btn('social','继续授权',true,methodTarget)}</div></div></section>`
+     return html+loginChooser(btn)+'</section>'
+   }
    const heading={login:'邮箱登录',signup:'注册账户',verify:'检查邮箱',recover:'找回密码',reset:'设置新密码'}[mode]
    html+=`<div class="zv-hero"><b>两台 Mac，共用一份表达习惯</b><p>无需登录也能使用。登录后先预览合并结果，再决定是否同步。</p></div>`
    if(mode==='verify')html+='<h3>检查邮箱</h3><p>请保持 ZiVoice 运行，在这台 Mac 打开最新的验证邮件。返回登录会取消本次验证。</p>'
@@ -642,7 +717,7 @@ function accountPage(a){
    ${mode==='recover'?'':'<label>'+(mode==='reset'?'新密码':'密码')+'<input id="zvPass" type="password" maxlength="256" required minlength="'+(mode==='login'?1:8)+'" autocomplete="'+(mode==='login'?'current-password':'new-password')+'"></label>'}
    ${['signup','recover'].includes(mode)?'<p>当前仅支持 Supabase 项目团队成员邮箱。请在本机点击邮件链接完成验证。</p>':''}
    <button class="pill zv-primary" type="submit" ${accountSending?'disabled':''}>${mode==='recover'?'发送重置链接':heading}</button></form>`
-   html+='<div class="zv-actions">'+(mode==='login'?btn('goSignup','注册账户')+btn('goRecover','忘记密码'):btn('cancel','返回登录'))+'</div>'
+   html+='<div class="zv-actions">'+(mode==='login'?btn('goSignup','注册账户')+btn('goRecover','忘记密码')+btn('showChooser','其他登录方式'):btn('cancel','返回登录'))+'</div>'
    return html+local+note+'</section>'
  }
  const r=a.review
@@ -651,6 +726,8 @@ function accountPage(a){
  const status=a.busy?'同步中':a.error?'需要处理':r?.conflicts?'有冲突':a.active?(a.pending?'待同步':a.style&&a.words?'已同步':'所选数据已同步'):a.bound?'已暂停':'未开启'
  const mac=(name,desc)=>`<div><svg viewBox="0 0 100 68" aria-hidden="true"><rect x="10" y="5" width="80" height="53" rx="5" fill="#28354d"/><rect x="13" y="8" width="74" height="47" rx="3" fill="currentColor" opacity=".98"/><path stroke="#345587" stroke-width="3" stroke-linecap="round" d="M30 29v6m6-12v18m6-14v10m6-20v30m6-24v18m6-14v10m6-8v6"/><path d="M2 57h96l-5 5H7Z" fill="#8997ac"/></svg><b>${esc(name)}</b><small>${esc(desc)}</small></div>`
  html+=`<div class="row"><label><b>${esc(a.email)}</b><p>${status} ${a.last?' · 上次同步 '+esc(new Date(a.last*1000).toLocaleString()):''}</p></label>${btn('askLogout','退出登录')}</div>`
+ if(!accountConfirm && methodView && methodOwner===a.owner && methodOwner && !r)return html+identityView(a,btn)+'</section>'
+ if(!r&&a.owner)html+='<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+' · 多种方式共用一份资料</p></label>'+btn('methods','管理登录方式')+'</div>'
  if(accountConfirm){
    const out=accountConfirm==='logout'
    return html+`<div class="zv-hero"><b>${out?'退出当前账户？':'移除这台设备？'}</b><p>${out?'本机暂停同步，原账户词典与学习资料单独保留。退出后仍可离线口述，重新登录原账户即可恢复。':'移除后此会话无法继续同步。已下载的数据和云端副本保留，重新登录可重新关联。'}</p>
@@ -663,7 +740,7 @@ function accountPage(a){
      html+=`<b>${r.conflicts} 个词条需要确认</b><p>选择保留的写法。取消时继续使用本机词条。</p>
      <div class="zv-actions">${btn('pickLocal','本机 · '+word(r.local),false,r.remote.id)}${btn('pickRemote','云端 · '+word(r.remote),false,r.remote.id)}${btn('cancel','取消')}</div>`
    }else{
-     html+='<b>确认合并范围</b>'+(r.style?`<p>学习偏好与进度 · 本机 ${a.editsCount} 次，云端 ${r.remoteEdits} 次，去重后 ${r.editsTotal} 次。</p>`:'')+(r.words?`<p>个人词典与纠正写法 · 本机 ${a.wordsCount} 个，云端 ${r.remoteWords} 个，合并后 ${r.wordsTotal} 个。</p>`:'')+
+     html+=mergeCounts(a,r)+
       '<p>仅交换所选数据，首次合并前会保留本机副本。已经删除的词条可能一并更新。</p><div class="zv-actions">'+btn('cancel','取消')+btn('apply','确认并同步',true)+'</div>'
    }
  }else{
@@ -684,6 +761,36 @@ function accountPage(a){
 async function accountAction(op,id=''){
  if(accountSending)return
  const args={op,id}
+ const account=state.account
+ if(op==='stayLocal'){close('#settingsModal');return}
+ if(op==='showChooser'||op==='showEmail'){
+   exitMethods();accountForm=op==='showChooser'?'chooser':'login';account.error='';account.notice='';methodNav();return
+ }
+ if(op==='startSocial'){
+   if(!Object.hasOwn(loginNames,id)||id==='email')return
+   methodView='social';methodTarget=id;account.error='';methodNav();return
+ }
+ if(op==='closeMethods'||op==='methodBack'){
+   const keepList=op==='methodBack'&&account.email&&account.owner===methodOwner
+   exitMethods()
+   if(keepList){methodView='list';methodOwner=account.owner}
+   account.error='';account.notice='';methodNav();return
+ }
+ if(op==='askBind'||op==='askUnlink'||op==='keep'){
+   if(!Object.hasOwn(loginNames,id)||methodOwner!==account.owner)return
+   if(op==='keep')methodKeep=id
+   else{methodView=op==='askBind'?'bind':'unlink';methodTarget=id;methodKeep=''}
+   account.error='';account.notice='';methodNav();return
+ }
+ if(op==='methods'){
+   methodView='list';methodOwner=account.owner;args.owner=methodOwner;accountConfirm=''
+ }
+ if(op==='bind'||op==='unlink'){
+   if(methodView!==op||methodOwner!==account.owner||account.busy)return
+   args.owner=methodOwner;args.confirmed=true;args.keep=methodKeep;args.id=methodTarget
+   if($('#zvPass')){args.password=$('#zvPass').value;$('#zvPass').value=''}
+ }
+ if(op==='social'&&(methodView!=='social'||id!==methodTarget))return
  accountEmail=$('#zvMail')?.value.trim()||accountEmail
  if(['goLogin','goSignup','goRecover','askLogout','askRemove','back'].includes(op)){
     accountConfirm=op==='askLogout'?'logout':op==='askRemove'?id:''
@@ -705,7 +812,12 @@ async function accountAction(op,id=''){
  if(status)status.textContent='正在处理…'
  try{
     const next=await call('account',args)
-    if(!next.account.error)accountForm=next.account.stage||'login'
+    if(op==='bind'||op==='unlink'){
+      methodView='list';methodTarget=methodKeep=''
+    }else if(op!=='methods')exitMethods()
+    if(op==='social'||op==='logout')accountForm='chooser'
+    else if(!next.account.error)accountForm=next.account.stage||'login'
+    if(['bind','unlink','methods','social','login','logout','preview'].includes(op))$('#settingsScroll').scrollTop=0
     if(next.account.email||op==='logout')accountEmail=''
     state=next
  }catch{state.account.error='操作未完成，请稍后重试。'}
@@ -719,7 +831,7 @@ document.addEventListener('change',e=>{
     e.target.checked=false
  }else void accountAction('disable',key)
 })
-document.addEventListener('submit',e=>{if(e.target.id==='zvAuth'){e.preventDefault();void accountAction(state.account?.stage==='reset'?'reset':accountForm)}})
+document.addEventListener('submit',e=>{if(e.target.id==='zvAuth'){e.preventDefault();void accountAction(['bind','unlink'].includes(methodView)?methodView:state.account?.stage==='reset'?'reset':accountForm)}})
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-sync]')
  if(b&&!b.disabled)void accountAction(b.dataset.sync,b.dataset.id)
@@ -753,7 +865,7 @@ function syncEditing(){
  refreshRefinementLock()
 }
 function leaveSettings(){
- accountConfirm='';accountEmail='';accountForm=state?.account?.stage||'login'
+ accountConfirm='';accountEmail='';exitMethods();accountForm=state?.account?.stage==='login'?'chooser':state?.account?.stage||'chooser'
  if(shortcutCaptureActive)void stopShortcutCapture()
  shortcutEdit=null;styleResetConfirm=false;forgetPending=''
  if([...serviceDrafts.values()].some(d=>d.error))toast('未完成的模型配置未生效，已保留原设置。')
@@ -992,7 +1104,7 @@ window.ZiVoiceNativeEvent=e=>{if(e.type==='release'){
  }
 }else if(e.type==='styleFeedback'){
  if(state?.preferences?.learnStyle){state.styleFeedback=e.message;$$('[data-style-note]').forEach(el=>el.textContent=styleFeedbackText())}
-}else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;if(accountForm==='verify')accountForm=state.account?.stage||'login';render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string')applyCapturedShortcut(e.value);else{shortcutEdit=null;syncEditing();renderSettings()}}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};
+}else if(e.type==='progress'){recordingProgress(e)}else if(e.type==='state'){state=e.state;if(accountForm==='verify'||accountForm==='reset')accountForm=state.account?.stage||'login';render();window.ZiVoiceSetupEvent?.(state.setup)}else if(e.type==='level')$('#meter i').style.width=(e.value*100)+'%';else if(e.type==='navigate')navigate(e.page);else if(e.type==='settings')settingsOpen(e.tab);else if(e.type==='shortcutCaptured'){if(e.requestID!==String(captureRequest))return;captureRequest++;shortcutCaptureActive=false;if(shortcutEdit){if(typeof e.value==='string')applyCapturedShortcut(e.value);else{shortcutEdit=null;syncEditing();renderSettings()}}}else if(e.type==='addTerm'){openTerm()}else if(e.type==='result'){renderResult(e.id);show('#resultModal')}};
 
 function refreshSettingsReadOnly(){if(!state||$('#settingsModal').hidden)return;if(settingsTab==='设置')refreshLoginState();
 if($('#musicOutputName'))$('#musicOutputName').textContent=state.devices.find(d=>d.isDefaultOutput)?.name||'未知设备';

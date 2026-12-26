@@ -196,3 +196,24 @@ button.em-line:hover{color:var(--blue)}
 .zv-account label.zv-scope{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;border-bottom:1px solid var(--line);padding:12px 0 8px}.zv-scope input[type=checkbox]{width:18px;height:18px;accent-color:var(--blue)}
 #zvAuth{display:grid;gap:13px;max-width:395px;margin-top:16px}#zvAuth h3{margin:0}#zvAuth input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:9px;color:var(--ink);background:var(--control)}
 #zvStatus:not(:empty){background:var(--panel);padding:10px 13px;border-radius:10px}#zvStatus.zv-warning{color:#ba4328}body.dark #zvStatus.zv-warning{color:#ffa590}
+
+.zv-login{padding:2px 0 16px;text-align:center}
+.zv-login h3{font-size:25px;font-weight:650;margin:9px 0 4px}
+.zv-login p{font-size:14px;margin-bottom:22px}
+.zv-account .zv-art{width:min(100%,420px);height:auto;margin:auto;display:block}
+.zv-choices{max-width:360px;margin:auto;display:grid;gap:10px}
+.zv-choices button.zv-choice{display:flex;align-items:center;justify-content:center;width:100%;height:46px;position:relative;border-radius:12px;background:var(--surface);color:inherit;border:1px solid var(--line);font:inherit;font-weight:550;cursor:pointer;box-shadow:0 2px 4px #18203206}
+.zv-choices button.zv-apple{background:#15161a;color:white;border-color:#15161a}
+.zv-choices button.zv-choice:hover{border-color:var(--blue)}
+.zv-login button.zv-local{border:none;background:none;color:var(--blue);font:inherit;cursor:pointer;margin-top:18px;padding:5px 9px}
+.zv-account .zv-logo{display:inline-flex;width:21px;height:21px;flex-shrink:0}
+.zv-account .zv-logo svg{width:100%;height:100%}
+.zv-choice .zv-logo{position:absolute;left:18px}
+.zv-or{font-size:12px;color:var(--muted);display:flex;gap:13px;align-items:center;margin:2px 0}
+.zv-or:after,.zv-or:before{content:"";background:var(--line);height:1px;flex:1}
+.zv-account .row.zv-method{display:flex;gap:14px;align-items:center}
+.zv-method div{flex:1;min-width:0}
+.zv-counts{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;margin:12px 0}
+.zv-counts td,.zv-counts th{padding:9px 3px;text-align:right;border-bottom:1px solid var(--line)}
+.zv-counts tr>:first-child{text-align:left}.zv-counts td:last-child{color:var(--blue);font-weight:650}
+@media(prefers-color-scheme:dark){.zv-logo svg path[fill="#171b22"]{fill:currentColor}}

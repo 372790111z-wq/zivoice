@@ -29,6 +29,7 @@ import ServiceManagement
 
 @MainActor final class ApplicationController: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, NSMenuItemValidation, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     let store: StateStore
+    private let identityBrowser=IdentityBrowser()
     private var sync:AccountSync?
     var accountReadyForUpdate:Bool { sync?.canSwitchVersion != false }
     let recorder = Recorder()
@@ -188,6 +189,11 @@ import ServiceManagement
         sync=AccountSync.configured(store)
         sync?.idle={ [weak self] in self?.phase=="idle" && self?.styleObserver.observing==false }
         sync?.changed={ [weak self] in self?.broadcast() }
+        sync?.authorize={ [weak self] url in
+            guard let self else{throw SyncFailure.offline}
+            self.identityBrowser.window=self.window
+            return try await self.identityBrowser.authorize(url)
+        }
         sync?.activate()
         buildMainMenu(); buildWindow(); buildStatusMenu(); buildFloating()
         localText.onChange = { [weak self] in self?.broadcast() }

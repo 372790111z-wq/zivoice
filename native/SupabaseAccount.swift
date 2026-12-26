@@ -77,14 +77,33 @@ struct SupabaseTransport:AccountTransport {
     func request(_ route:String,_ body:[String:Any],_ bearer:String?)async throws->Data {
         guard let url=URL(string:"https://\(project.ref).supabase.co/"+route) else{throw ProfileMerge.invalid}
         var req=URLRequest(url:url)
-        req.httpMethod=route=="auth/v1/user" ? "PUT":"POST"
+        if route=="auth/v1/settings" || route.hasPrefix("auth/v1/user/identities/authorize?") {
+            req.httpMethod="GET"
+        } else if route.hasPrefix("auth/v1/user/identities/") {
+            req.httpMethod="DELETE"
+        } else if route=="auth/v1/user" {
+            req.httpMethod=body.isEmpty ? "GET":"PUT"
+        } else {req.httpMethod="POST"}
         req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         req.setValue(project.key,forHTTPHeaderField:"apikey")
         if let bearer {req.setValue("Bearer "+bearer,forHTTPHeaderField:"Authorization")}
-        req.httpBody=try JSONSerialization.data(withJSONObject:body)
+        if req.httpMethod=="POST" || req.httpMethod=="PUT" {
+            req.httpBody=try JSONSerialization.data(withJSONObject:body)
+        }
         guard (req.httpBody?.count ?? 0)<6_000_000 else{throw ZiError("同步数据超过单次上限，已保留在本机。")}
         let (data,response)=try await Self.session.data(for:req)
         guard let http=response as? HTTPURLResponse, data.count<8_000_000 else{throw ProfileMerge.invalid}
+        if http.statusCode>=400,route.hasPrefix("auth/"),
+           let result=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+           let kind=result["error_code"] as? String ?? result["code"] as? String {
+            switch kind {
+            case "identity_already_exists","email_exists":throw ZiError("该身份已属于其他账户，无法绑定。两个账户的资料保持独立。")
+            case "manual_linking_disabled":throw ZiError("尚未启用账户绑定。")
+            case "single_identity_not_deletable":throw ZiError("请至少保留一种登录方式。")
+            case "provider_disabled":throw ZiError("该登录方式暂未开放。")
+            default:break
+            }
+        }
         switch http.statusCode {
         case 200..<300:return data
         case 409:throw SyncFailure.stale
