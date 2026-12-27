@@ -55,6 +55,9 @@ const pick=async (op,id)=>{
  test($('#settingsScroll').scrollWidth<=$('#settingsScroll').clientWidth+1,'layout '+op)
 }
 const submit=async()=>{$('#zvAuth').requestSubmit();await wait()}
+fake.account.restoring=true;renderSettings()
+test(!$('.zv-choice')&&!$('[data-sync="stayLocal"]')&&$('#settingsBody').innerText.includes('正在恢复登录'),'no stale local-mode action')
+fake.account.restoring=false;renderSettings()
 test(document.querySelectorAll('.zv-choice').length===3,'login choices')
 test([...document.querySelectorAll('.zv-choice')].map(b=>b.dataset.id||b.dataset.sync).join()==='google,github,showEmail','exact methods')
 test(!$('#settingsBody').innerText.includes('Apple'),'no Apple entry')

@@ -4,8 +4,9 @@ func require(_ yes:Bool,_ msg:String) {
 }
 final class TestVault:SyncVault {
     var value:Login?
+    var delay=false
     func save(_ session:Login?) throws {value=session}
-    func load()throws->Login?{value}
+    func load()throws->Login?{if delay {Thread.sleep(forTimeInterval:0.4)};return value}
 }
 final class TestCloud:AccountTransport {
     var user=UUID(),profile=SyncProfile(),rev=0,writes=0
@@ -98,7 +99,7 @@ final class TestCloud:AccountTransport {
         try store.addTerm("GitHub")
         try store.addTerm(name)
         let c=AccountSync(store:store,project:String(repeating:"z",count:20),api:SyncAPI(transport:hub ?? cloud,device:name,installation:hub==nil ? nil:UUID()),vault:TestVault())
-        c.activate();return c
+        c.activate(background:false);return c
     }
     let a=try client("Mac M5",18),b=try client("Mac M6",12)
     let args:[String:Any]=["email":"test@example.com","password":"test-only"]
@@ -173,6 +174,21 @@ final class TestCloud:AccountTransport {
         await n.perform("resume",auth)
         require(hub.profile.words.contains{$0.text=="LocalAfter"} && hub.profile.edits.count==30,"resume without duplicates")
         for c in [m,o] {await c.perform("sync",auth)}
+        let delayed=TestVault()
+        delayed.value=(n.vault as! TestVault).value;delayed.delay=true
+        let blocked=AccountSync(store:n.store,project:n.project,api:n.api,vault:delayed)
+        let start=Date()
+        blocked.activate()
+        require(-start.timeIntervalSinceNow<0.2 && blocked.snapshot["restoring"] as? Bool==true && blocked.snapshot["owner"]==nil,"keychain off startup path")
+        await blocked.perform("cancel",[:])
+        try await Task.sleep(nanoseconds:550_000_000)
+        require(blocked.snapshot["restoring"]==nil && blocked.snapshot["owner"]==nil,"late keychain result discarded")
+        blocked.activate()
+        try await Task.sleep(nanoseconds:550_000_000)
+        require(blocked.snapshot["owner"] as? String==hub.user.uuidString,"background restore")
+        blocked.idle={false}
+        n.activate(background:false)
+        print("PASS nonblocking launch, delayed sign-in cancellation and background resume")
         let deleted=n.store.state.terms.first{$0.text=="SQLite"}!
         try n.store.setTermDeleted(id:deleted.id,deleted:true)
         try n.store.addTerm("SQLite")
@@ -208,7 +224,7 @@ final class TestCloud:AccountTransport {
         func start()throws->AccountSync {
             let store=try StateStore(directory:folder,database:LocalDatabase(folder))
             let c=AccountSync(store:store,project:String(repeating:"z",count:20),api:SyncAPI(transport:lost,device:"test"),vault:vault)
-            c.activate()
+            c.activate(background:false)
             return c
         }
         let first=try start()

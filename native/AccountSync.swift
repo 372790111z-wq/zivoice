@@ -14,6 +14,12 @@ struct AccountKeychain:SyncVault {
         else {try Credentials.removeNewTransactionItem(name)}
     }
     func load()throws->Login?{
+        // The file-backed macOS login keychain can ask SecurityAgent even
+        // when the LAContext disallows prompts. Never request UI on launch.
+        var allowed=DarwinBoolean(false)
+        guard SecKeychainGetUserInteractionAllowed(&allowed)==errSecSuccess,
+              SecKeychainSetUserInteractionAllowed(false)==errSecSuccess else{return nil}
+        defer { _=SecKeychainSetUserInteractionAllowed(allowed.boolValue) }
         let context=LAContext();context.interactionNotAllowed=true
         let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
             kSecAttrService as String:Credentials.service,kSecAttrAccount as String:name,
@@ -116,12 +122,38 @@ struct SyncRetry {
         if !saved.scope.words {saved.paused=true;saved.manualPause=true}
         try persist(saved)
     }
-    func activate(){
+    private var pendingRestore:UUID?
+    func activate(background:Bool=true){
         store.onSyncChange={ [weak self] in self?.localChange() }
         guard let owned=try? owner(),!owned.signedOut else{return}
-        if let restored=try? vault.load(),restored.user.id==owned.user{
-            session=restored;dirty=true;wake()
+        // The account must never be on the shortcut or model startup path.
+        let token=UUID()
+        pendingRestore=token
+        let uid=owned.user
+        if !background {finishRestore(try? vault.load(),uid,token);return}
+        let source=vault
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds:8_000_000_000)
+            guard let self,self.pendingRestore==token else{return}
+            self.finishRestore(nil,uid,token)
+            self.changed()
         }
+        Task { [weak self] in
+            let restored=await Task.detached(priority:.utility){try? source.load()}.value
+            guard let self,self.pendingRestore==token else{return}
+            self.finishRestore(restored,uid,token)
+            self.changed()
+        }
+    }
+    private func finishRestore(_ restored:Login?,_ uid:UUID,_ token:UUID){
+        guard pendingRestore==token else{return}
+        pendingRestore=nil
+        guard session==nil,let current=try? owner(),current.user==uid,!current.signedOut else{return}
+        guard let restored,restored.user.id==uid else{
+            notice="未能自动恢复登录。资料仍在本机，请用原账户登录以继续同步。"
+            return
+        }
+        session=restored;dirty=true;wake()
     }
     deinit {scheduled?.cancel();online?.cancel()}
     private func stop(){
@@ -163,6 +195,7 @@ struct SyncRetry {
             "style":saved?.scope.style ?? true,"pending":dirty,"last":saved?.last?.timeIntervalSince1970 ?? 0,
             "bound":saved != nil,"wordsCount":store.state.terms.filter{!$0.deleted}.count,
             "editsCount":store.memory.audit.lifetime.changed]
+        if pendingRestore != nil {info["restoring"]=true}
         if let current=session {
             info["owner"]=current.user.id.uuidString
             if let own=saved,!own.signedOut,own.user==current.user.id {
@@ -425,6 +458,10 @@ struct SyncRetry {
     func perform(_ action:String,_ args:[String:Any])async {
         guard !busy else{return}
         guard idle() else{problem="请在口述与修改观察结束后再操作。";return}
+        if pendingRestore != nil {
+            guard ["social","login","signup","recover","logout","cancel"].contains(action) else{return}
+            pendingRestore=nil
+        }
         stop();if action != "auto"{retryPolicy=SyncRetry()};busy=true;notice="";problem=""
         defer{
             busy=false

@@ -804,6 +804,7 @@ function accountPage(a){
  const local='<div class="row"><label><b>本地数据</b><p>历史和设备设置保存在这台 Mac。</p></label><button id="openData" class="pill">打开目录</button></div>'
  if(!a?.available)return '<div class="local-account">'+icon('user')+'<div><b>本机用户</b><p>此构建尚未配置同步服务。仍可离线口述。</p></div></div>'+local
  let html='<section class="zv-account" data-annotation-id="zv-account-sync"><div role="status" aria-live="polite" id="zvStatus" class="'+(a.error?'zv-warning':'')+'">'+esc(a.error||a.notice||'')+'</div>'
+ if(a.restoring)return html+'<div class="zv-hero" role="status"><b>正在恢复登录状态…</b><p>本机口述可以正常使用。</p></div></section>'
  if(!a.email){
    const mode=['verify','reset'].includes(a.stage)?a.stage:accountForm
    if(mode==='chooser'){
