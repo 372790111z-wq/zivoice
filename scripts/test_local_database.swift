@@ -59,7 +59,29 @@ func measure(_ store:StateStore)throws{
  for i in 0..<24 {row.finalText="样本 \(i)";try store.upsert(row)}
  print(store.database==nil ? "JSON":"SQLite","24 saves ms",Int(-start.timeIntervalSinceNow*1000),"cpu ms",Int(1000*(clock()-cpu)/CLOCKS_PER_SEC))
 }
-try measure(next)
+do {
+    let holder=try open()
+    let before=holder.state.records
+    try holder.addTerm("DatabaseRoundtripSample")
+    let term=holder.state.terms.last!.id
+    try holder.updateTerm(id:term,text:"DatabaseRoundtripEdited")
+    try holder.setTermsDeleted(ids:[term],deleted:true)
+    try holder.setTermDeleted(id:term,deleted:false)
+    let loaded=try open()
+    check(loaded.state.terms.last?.text=="DatabaseRoundtripEdited" && loaded.state.terms.last?.deleted==false,"profile persists")
+    check(try json.encode(before)==json.encode(loaded.state.records),"profile saves preserve history")
+    if var older=before.last {
+        older.finalText="Changed older entry"
+        try holder.upsert(older)
+        check(try open().state.records.last?.finalText==older.finalText,"update non-head row")
+        holder.state.records.insert(older,at:0)
+        do {try holder.saveProfile();exit(8)} catch {}
+        check(try open().state.records.count==before.count,"duplicate rejected")
+    }
+    print("PASS profile-only saves, history order, older row and duplicate rejection")
+}
+let current=try open()
+try measure(current)
 check(try Data(contentsOf:legacy)==data,"benchmark legacy preserved")
 try measure(old)
 do{_=try open();exit(4)}catch{}

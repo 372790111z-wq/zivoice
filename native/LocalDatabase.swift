@@ -92,18 +92,28 @@ final class LocalDatabase: StatePersistence {
         }
         records.append(93)
         let decoded=try decode.decode([VoiceRecord].self,from:records)
-        guard decoded.lazy.map(\.id).elementsEqual(ids) else{throw failure}
+        guard decoded.count==ids.count,cache.count==ids.count else{throw failure}
+        for i in ids.indices where decoded[i].id != ids[i] {throw failure}
         state?.records=decoded
         return state
     }
     func write(_ state:DiskState,changed:String?)throws{
         let encoder=JSONEncoder()
         var header=state; header.records=[]
-        let newIDs=state.records.map(\.id)
-        guard Set(newIDs).count==newIDs.count else {throw failure}
-        let incremental = changed != nil && (newIDs==ids || (newIDs.first==changed && newIDs.dropFirst().elementsEqual(ids)))
+        // A profile-only save does not touch history. For checkpoints,
+        // the prior ID list has already passed uniqueness and ordering checks.
+        let newIDs=state.records.map{$0.id}
+        let same=newIDs==ids
+        let prepend=changed != nil && newIDs.count==ids.count+1 && newIDs.first==changed &&
+            !ids.contains(newIDs[0]) && newIDs.dropFirst().elementsEqual(ids)
+        let rebuild = !same && !prepend
+        if rebuild && Set(newIDs).count != newIDs.count {throw failure}
+        let positions:Range<Int>
+        if let changed,!rebuild {
+            if let i=newIDs.firstIndex(of:changed) {positions=i..<(i+1)}
+            else {positions=0..<0}
+        } else {positions=state.records.indices}
         var delta=[String:Data]()
-        let rebuild = !incremental && newIDs != ids
         try exec("BEGIN IMMEDIATE")
         do {
             if version==0 {
@@ -113,7 +123,8 @@ final class LocalDatabase: StatePersistence {
                 guard sqlite3_changes(db)==1 else {throw failure}
             }
             if rebuild {try exec("DELETE FROM history")}
-            for (i,record) in state.records.enumerated() where !incremental || record.id==changed {
+            for i in positions {
+                let record=state.records[i]
                 let data=try encoder.encode(record)
                 if !rebuild && cache[record.id]==data {continue}
                 try query("INSERT INTO history VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body",
