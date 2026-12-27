@@ -710,24 +710,131 @@ function zvHardware(m){
 }
 
 let zvView={}
+
+const zsTabs={home:'账户同步',devices:'设备管理',issues:'冲突处理',backups:'备份恢复'}
+let zsReading=null
+const zsRemote=tab=>tab==='devices'||tab==='backups'
+function zsNavigate(tab,peer){
+ const v=zvView
+ if(!state.account?.owner||!Object.hasOwn(zsTabs,tab)||accountSending)return
+ if(v.tab===tab&&!peer){if(v.readError&&zsRemote(tab)&&!zsReading)void zsRefresh(v,tab);return}
+ if($('#zsBody'))v.offsets[v.tab]=$('#zsBody').scrollTop
+ v.readError=''
+ v.tab=tab
+ v.peer=peer
+ v.copy=v.pick=v.issue=v.query=v.filter=v.solved=undefined
+ accountConfirm=''
+ if(zsRemote(tab)&&!zsReading)void zsRefresh(v,tab)
+ else renderSettings()
+}
+async function zsRefresh(v,tab){
+ // The native bridge serializes account operations. Only fetch the latest
+ // visible destination when the current read finishes, never queue every click.
+ const owner=v.owner
+ zsReading={v,tab}
+ v.readError=''
+ renderSettings()
+ try{
+   const next=await call('account',{op:tab,owner,id:''})
+   if(state.account?.owner!==owner||zvView!==v)return
+   const a=next.account
+   if(!a?.email&&!a?.owner&&a?.available){state.account=a;return}
+   if(a?.owner!==owner)throw Error('Account changed')
+   if(v.tab!==tab)return
+   if(a.busy)v.readError='正在同步，暂时无法刷新。请稍后重试。'
+   else if(a.error)v.readError=a.error
+   else state.account[tab]=a[tab]||[]
+ }catch{
+   if(v.tab===tab)v.readError='刷新失败，已保留原有内容。'
+ }finally{
+   zsReading=null
+   if(settingsTab==='账户'&&!$('#settingsModal').hidden){
+     if(v===zvView&&owner===state.account?.owner&&v.tab!==tab&&zsRemote(v.tab)){
+       void zsRefresh(v,v.tab)
+     }else renderSettings()
+   }else if(v===zvView&&v.tab!==tab&&zsRemote(v.tab)){
+     // A hidden destination was never loaded. Reopen at the overview.
+     v.tab='home';v.peer=v.copy=null;v.readError=''
+   }
+ }
+}
+// Keep the account heading, tab buttons and scroll container mounted, including
+// during a native broadcast or a late read. Only the active pane can scroll.
+function zsPatch(){
+ const old=$('#zsPanel')
+ if(!old||settingsTab!=='账户'||old.dataset.owner!==state.account?.owner||methodView||accountConfirm)return false
+ const template=document.createElement('template')
+ template.innerHTML=accountPage(state.account)
+ const next=template.content.querySelector('#zsPanel')
+ if(!next)return false
+ const from=old.querySelector('#zsBody'),to=next.querySelector('#zsBody')
+ const changed=from.getAttribute('aria-labelledby')!==to.getAttribute('aria-labelledby')
+ if(!changed)zvView.offsets[zvView.tab]=from.scrollTop
+ for(const button of old.querySelectorAll('[role="tab"]')){
+   const selected=button.dataset.id===zvView.tab
+   button.setAttribute('aria-selected',String(selected))
+   button.tabIndex=selected?0:-1
+   button.disabled=accountSending
+ }
+ const head=$('.zs-head'),incoming=template.content.querySelector('.zs-head')
+ if(head.innerHTML!==incoming.innerHTML)head.replaceChildren(...incoming.childNodes)
+ from.setAttribute('aria-labelledby',to.getAttribute('aria-labelledby'))
+ if(changed||from.innerHTML!==to.innerHTML){
+   const field=from.querySelector('#zsName[data-peer]')
+   const search=from.querySelector('#zsSearch:focus')
+   const replacement=field&&to.querySelector('#'+field.id)
+   const keep=field&&replacement&&field.dataset.peer===replacement.dataset.peer
+   const focused=keep&&document.activeElement===field
+   const range=focused?[field.selectionStart,field.selectionEnd]:null
+   if(keep&&field.value!==field.defaultValue)replacement.value=field.value
+   from.replaceChildren(...to.childNodes)
+   renderIcons(from)
+   if(search&&from.querySelector('#zsSearch')){
+     const input=from.querySelector('#zsSearch')
+     input.focus({preventScroll:true})
+     input.setSelectionRange(search.selectionStart,search.selectionEnd)
+   }else if(focused){
+     replacement.focus({preventScroll:true})
+     replacement.setSelectionRange(...range)
+   }
+ }
+ zvFilter()
+ from.scrollTop=zvView.offsets[zvView.tab]||0
+ return true
+}
+document.addEventListener('keydown',e=>{
+ const button=e.target.closest?.('.zs-tabs [role="tab"]')
+ if(!button||e.altKey||e.ctrlKey||e.metaKey)return
+ const all=$$('.zs-tabs [role="tab"]'),i=all.indexOf(button)
+ const index={ArrowLeft:(i+all.length-1)%all.length,ArrowRight:(i+1)%all.length,Home:0,End:all.length-1}[e.key]
+ if(!Number.isInteger(index))return
+ e.preventDefault()
+ all[index].click()
+ all[index].focus({preventScroll:true})
+})
+
+
 const zvDate=value=>value?new Date(typeof value==='number'?value*1000:value).toLocaleString('zh-CN',{hour12:false}):'未记录'
-function zvSyncPanel(a,btn){
+function zvSyncPanel(a,btn,status,home,footer){
  const v=zvView,peers=(a.devices||[]).slice().sort((x,y)=>Number(y.current)-Number(x.current)||y.seen-x.seen)
  const issues=a.issues||[],history=a.resolved||[],copies=a.backups||[]
  const device=id=>peers.find(p=>p.id===id)
  const group=(text,actions='')=>`<div class="zs-line"><div>${text}</div><div class="zv-actions">${actions}</div></div>`
  const info=(label,text)=>`<b>${esc(label)}</b><p>${esc(text)}</p>`
  const hero=content=>'<div class="zv-hero">'+content+'</div>'
- const tabs={home:'账户同步',devices:'设备管理',issues:'冲突处理'+(issues.length?' · '+issues.length:''),backups:'备份恢复'}
- let html='<div class="zs-tabs">'+Object.entries(tabs).map(([key,label])=>btn('syncTab',label,key===v.tab,key)).join('')+'</div>'
+ const nav='<div class="zs-tabs" role="tablist" aria-label="账户功能">'+Object.entries(zsTabs).map(([key,label])=>
+   `<button type="button" role="tab" id="zsTab-${key}" aria-selected="${key===v.tab}" aria-controls="zsBody" tabindex="${key===v.tab?0:-1}" data-sync="syncTab" data-id="${key}" ${accountSending?'disabled':''}>${label}</button>`).join('')+'</div>'
+ let html=status
+ if(v.readError&&zsRemote(v.tab)&&!zsReading)html+='<div class="zv-actions">'+btn('retryRead','重新加载')+'</div>'
  if(v.tab==='home'){
+   html+=home
    if(issues.length)html+=hero(group(info(issues.length+' 个词条需要确认','其他资料继续合并，待处理的词条保留各自写法。'),btn('syncTab','查看冲突详情',true,'issues')))
    if(a.restored)html+=hero(info('已恢复本机备份','同步已暂停。恢复同步后，本机会重新与云端合并。'))
    const t=a.totals||[]
    html+=`<div class="zs-stats"><div>本机学习记录<b>${a.editsCount} 次</b></div><div>本机词典词条<b>${a.wordsCount} 条</b></div></div>`
    if(t.length===8)html+='<details><summary>首次合并详情</summary>'+mergeCounts({...a,editsCount:t[0],wordsCount:t[4]},{style:true,words:true,remoteEdits:t[1],duplicateEdits:t[2],editsTotal:t[3],remoteWords:t[5],duplicateWords:t[6],wordsTotal:t[7]})+'</details>'
    for(const [key,label,text] of [['style','表达习惯与学习进度','同一次修改只计一次，偏好有分歧时继续观察。'],['words','个人词典与纠正写法','合并相同词条，写法冲突时单独处理。']]){
-     html+=`<label class="zv-scope"><span>${label}<small>${text}</small></span><input type="checkbox" id="zv-${key}" role="switch" data-scope="${key}" ${a[key]?'checked':''} ${a.busy||accountSending||!a.bound?'disabled':''}></label>`
+     html+=`<label class="zv-scope"><span>${label}<small>${text}</small></span><input type="checkbox" id="zv-${key}" role="switch" data-scope="${key}" ${a[key]?'checked':''} ${a.busy||accountSending||zsReading||!a.bound?'disabled':''}></label>`
    }
    html+=group('上次同步 · '+zvDate(a.last),a.active?btn('pause','暂停全部')+btn('sync','立即同步',true):!a.bound?btn('begin','重试自动合并',true):a.words||a.style?btn('resume','恢复同步',true):'请先选择同步范围')
    html+=group('<b>已连接设备</b>',btn('syncTab','管理设备',false,'devices'))
@@ -735,14 +842,14 @@ function zvSyncPanel(a,btn){
    if(peers.length>3)html+=btn('morePeers',v.more?'收起设备':'查看全部 '+peers.length+' 台设备')
    html+='<div class="zv-actions"><button class="pill" data-settings-tab="个性化">查看学习报告</button><button class="pill" data-page="dictionary">个人词典</button></div>'
  }else if(v.tab==='devices'){
-   html+=group(info('已连接设备 · '+peers.length,'显示最近一次连接时上报的状态。移除设备不会删除已下载的资料。'),btn('devices','刷新设备'))
+   html+=group(info('已连接设备 · '+peers.length,'显示最近一次连接时上报的状态。移除设备不会删除已下载的资料。'),btn('devices',zsReading?'刷新中…':'刷新设备'))
    html+=`<div class="zs-filter"><input type="search" id="zsSearch" placeholder="搜索设备名称或机型" aria-label="搜索设备" value="${esc(v.query||'')}"><select id="zsFilter" aria-label="筛选设备">${['全部','本机','其他设备','已暂停','待处理'].map(k=>'<option '+(v.filter===k?'selected':'')+'>'+k+'</option>').join('')}</select></div>`
    for(const p of peers){
      const r=p.report,open=v.peer===p.id
      html+=`<div class="zs-peer" data-key="${esc(p.name+' '+(p.model||''))}" data-tags="${p.current?'本机':'其他设备'} ${r?.paused?'已暂停':''} ${r?.issues?'待处理':''}">`
      html+=group(info(p.name+(p.current?' · 本机':''),(r?(r.paused?'已暂停':r.issues?r.issues+' 个冲突':'同步已开启'):'未上报')+' · 最近连接 '+zvDate(p.seen)),btn('peer',open?'收起':'详情',false,p.id))
      if(open)html+=hero(info(p.model||'机型未记录','设备编号 '+p.id.slice(0,8)+' · '+(r?'词典 '+(r.words?r.items+' 条':'已关闭')+' · 学习 '+(r.style?r.changes+' 次':'已关闭'):'未记录同步范围'))+
-       `<label>设备名称<input id="zsName" maxlength="30" value="${esc(p.name)}"></label>`+group('',btn('rename','保存名称',true,p.id)+(p.current?'':btn('askRemove','移除设备',false,p.id))))
+       `<label>设备名称<input id="zsName" data-peer="${esc(p.id)}" maxlength="30" value="${esc(p.name)}"></label>`+group('',btn('rename','保存名称',true,p.id)+(p.current?'':btn('askRemove','移除设备',false,p.id))))
      html+='</div>'
    }
    html+='<p id="zsEmpty" hidden>没有匹配的设备。</p>'
@@ -765,16 +872,16 @@ function zvSyncPanel(a,btn){
      html+=group(choice?(choice.deleted?'将同步删除 · ':'将保留 · ')+esc(choice.text):'',btn('defer','稍后处理',false,id)+(v.pick?btn('resolve','确认并同步',true,id):''))
    }
  }else{
-   html+=group(info('本机备份','仅保存在这台 Mac，包含词典和学习资料。恢复前会再保存一份当前资料。'),btn('backup','立即备份',true))
+   html+=group(info('本机备份','仅保存在这台 Mac，包含词典和学习资料。恢复前会再保存一份当前资料。'),btn('backup',zsReading?'读取中…':'立即备份',true))
    const labels={first:'首次合并前',legacy:'旧版合并前',manual:'手动备份',restore:'恢复前',conflict:'处理冲突前',scope:'重新同步前'}
    for(const c of copies){
      const s=a.selectedCopy?.id===c.id&&v.copy===c.id?a.selectedCopy:null
      html+=group(info(labels[c.kind]||'本机备份',zvDate(c.date)+(c.words!=null?' · '+c.words+' 个词条 · '+c.changes+' 次修改':'')),s?btn('closeCopy','收起'):btn('inspectBackup','查看备份',false,c.id))
      if(s)html+=hero(info('仅恢复到这台 Mac','词条 '+a.wordsCount+' → '+s.words+'，学习记录 '+a.editsCount+' → '+s.changes+'，不同词条名 '+s.difference+' 个，备份中有 '+s.issues+' 个冲突。')+'<p>本机词典和学习资料将回到该版本，自动同步将暂停。云端和其他设备不变。</p>'+group('',btn('closeCopy','取消')+btn('restore','确认恢复到本机',true,c.id)))
    }
-   if(!copies.length)html+='<p>暂无本机备份。</p>'
+   if(!copies.length&&!zsReading&&!v.readError&&!a.error)html+='<p>暂无本机备份。</p>'
  }
- return '<div id="zsPanel" data-owner="'+esc(a.owner||'')+'">'+html+'</div>'
+ return `<div id="zsPanel" data-owner="${esc(a.owner||'')}">${nav}<div id="zsBody" role="tabpanel" tabindex="0" aria-labelledby="zsTab-${v.tab}">${html}${v.tab==='home'?footer:''}</div></div>`
 }
 function zvFilter(){
  const input=$('#zsSearch')
@@ -795,15 +902,17 @@ function zvEditing(){
 }
 
 function accountPage(a){
- if(zvView.owner!==a?.owner||!a?.email){zvView={owner:a?.owner,tab:'home'};accountConfirm=''}
+ if(zvView.owner!==a?.owner||!a?.email){zvView={owner:a?.owner,tab:'home',offsets:{}};accountConfirm=''}
  if(zvView.generation!==a?.generation){zvView.issue=zvView.pick=undefined;zvView.generation=a?.generation}
 
  resetExpiredMethods(a)
- const btn=(op,label,primary=false,id='')=>`<button type="button" class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending?'disabled':''}>${esc(label)}</button>`
+ const btn=(op,label,primary=false,id='')=>`<button type="button" class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending||zsReading?'disabled':''}>${esc(label)}</button>`
  const note='<p class="zv-note">账户同步不传录音、转录正文、模型文件、快捷键或音频设置。B3 仍直接输出模型原稿。</p>'
  const local='<div class="row"><label><b>本地数据</b><p>历史和设备设置保存在这台 Mac。</p></label><button id="openData" class="pill">打开目录</button></div>'
  if(!a?.available)return '<div class="local-account">'+icon('user')+'<div><b>本机用户</b><p>此构建尚未配置同步服务。仍可离线口述。</p></div></div>'+local
- let html='<section class="zv-account" data-annotation-id="zv-account-sync"><div role="status" aria-live="polite" id="zvStatus" class="'+(a.error?'zv-warning':'')+'">'+esc(a.error||a.notice||'')+'</div>'
+ const section='<section class="zv-account" data-annotation-id="zv-account-sync">'
+ const feedback='<div role="status" aria-live="polite" id="zvStatus" class="'+(a.error||zvView.readError?'zv-warning':'')+'">'+esc(zvView.readError||a.error||a.notice||'')+'</div>'
+ let html=section+feedback
  if(a.restoring)return html+'<div class="zv-hero" role="status"><b>正在恢复登录状态…</b><p>本机口述可以正常使用。</p></div></section>'
  if(!a.email){
    const mode=['verify','reset'].includes(a.stage)?a.stage:accountForm
@@ -824,34 +933,33 @@ function accountPage(a){
  }
  const peers=a.devices||[]
  const status=a.busy?'同步中':a.error?'需要处理':!a.active?(a.bound?'已暂停':'未开启'):a.pending?'待同步':a.issues?.length?'有冲突':'已同步'
- html+=`<div class="row"><label><b>${esc(a.email)}</b><p>${status} ${a.last?' · 上次同步 '+esc(new Date(a.last*1000).toLocaleString()):''}</p></label>${btn('askLogout','退出登录')}</div>`
+ const heading=`<div class="row zs-head"><label><b>${esc(a.email)}</b><p>${status} ${a.last?' · 上次同步 '+esc(new Date(a.last*1000).toLocaleString()):''}</p></label>${btn('askLogout','退出登录')}</div>`
+ html+=heading
  if(!accountConfirm && methodView && methodOwner===a.owner && methodOwner)return html+identityView(a,btn)+'</section>'
- if(zvView.tab==='home'&&a.owner)html+='<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+' · 多种方式共用一份资料</p></label>'+btn('methods','管理登录方式')+'</div>'
+ const home=!a.owner?'':'<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+' · 多种方式共用一份资料</p></label>'+btn('methods','管理登录方式')+'</div>'
  if(accountConfirm){
    const out=accountConfirm==='logout'
    return html+`<div class="zv-hero"><b>${out?'退出当前账户？':'移除 '+esc(peers.find(p=>p.id===accountConfirm)?.name||'这台设备')+'？'}</b><p>${out?'本机暂停同步，原账户词典与学习资料单独保留。退出后仍可离线口述，重新登录原账户即可恢复。':'移除后此会话无法继续同步。已下载的数据和云端副本保留，重新登录可重新关联。'}</p>
    <div class="zv-actions">${btn('back','取消')}${btn(out?'logout':'remove',out?'确认退出':'确认移除',true,accountConfirm)}</div></div></section>`
  }
- return html+zvSyncPanel(a,btn)+(zvView.tab==='home'?note+local:'')+'</section>'
+ return section+heading+zvSyncPanel(a,btn,feedback,home,note+local)+'</section>'
 }
 async function accountAction(op,id=''){
- if(accountSending)return
+ if(op==='syncTab'||op==='openPeer'){
+   zsNavigate(op==='openPeer'?'devices':id,op==='openPeer'?id:null)
+   return
+ }
+ if(accountSending||zsReading)return
+ if(op==='retryRead'&&zsRemote(zvView.tab)&&state.account?.owner)return zsRefresh(zvView,zvView.tab)
+ if(op==='devices'&&state.account?.owner)return zsRefresh(zvView,'devices')
  const args={op,id}
  const account=state.account
 
  const v=zvView
+ v.readError=''
  if(['social','login','signup'].includes(op))args.automatic=true
  if(account.owner){
    args.owner=account.owner
-   if(op==='syncTab'||op==='openPeer'){
-     v.tab=op==='openPeer'?'devices':id
-     v.peer=op==='openPeer'?id:null
-     v.copy=v.pick=v.issue=v.query=v.filter=v.solved=undefined
-     accountConfirm=''
-     methodNav()
-     if(!['devices','backups'].includes(v.tab))return
-     args.op=v.tab
-   }
    if(['peer','detail','pick','morePeers','showSolved','closeCopy'].includes(op)){
      if(op==='peer')v.peer=v.peer===id?null:id
      if(op==='detail'){v.issue=(v.issue??'0')===id?null:id;v.pick=null}
@@ -953,7 +1061,7 @@ document.addEventListener('click',e=>{
 })
 
 
-function renderSettings(){if(!state)return;$('#settingsNav').innerHTML=sections.map(([t,i])=>'<button data-settings-tab="'+t+'" class="'+(settingsTab===t?'active':'')+'">'+icon(i)+esc(t)+'</button>').join('');const openConfigs=$$('.model-config:not([hidden])').map(x=>x.id),scrollTop=$('#settingsScroll')?.scrollTop||0;let h='<h2>'+(settingsTab==='账户'?'账户与同步':settingsTab)+'</h2>';const p=state.preferences;
+function renderSettings(){if(!state||zsPatch())return;$('#settingsNav').innerHTML=sections.map(([t,i])=>'<button data-settings-tab="'+t+'" class="'+(settingsTab===t?'active':'')+'">'+icon(i)+esc(t)+'</button>').join('');const openConfigs=$$('.model-config:not([hidden])').map(x=>x.id),scrollTop=$('#settingsScroll')?.scrollTop||0;let h='<h2>'+(settingsTab==='账户'?'账户与同步':settingsTab)+'</h2>';const p=state.preferences;
 if(!state.audioTrial&&settingsTab==='模型与服务'&&state.setup?.phase)h+='<button data-setup-open>检查本机资源</button>';
 if(state.audioTrial&&settingsTab==='设置')h+='<h3 class="settingtitle">本机口述</h3><p class="hint">使用窗口按钮开始或结束。试用版不注册全局快捷键，也不向其他应用输入。</p><button data-permission="microphone">'+(state.permissions.microphone===3?'麦克风已授权':'检查麦克风权限')+'</button>'
 else if(state.audioTrial&&settingsTab==='模型与服务')h+='<h3 class="settingtitle">本机模型</h3><p class="hint">Qwen3-ASR 0.6B 识别，Qwen3 4B B3 本地整理。</p><p class="hint">'+esc(state.setup?.message||'正在准备模型')+'</p><button data-setup-open>重新检查</button>'

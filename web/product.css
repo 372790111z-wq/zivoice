@@ -219,9 +219,20 @@ button.em-line:hover{color:var(--blue)}
 
 /* Account sync */
 #zsPanel{font-size:14px;line-height:1.5;container-type:inline-size}
-.zs-tabs,.zs-filter,.zs-line{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
-.zs-tabs{background:var(--panel);border-radius:14px;padding:4px;margin:14px 0}
-.zs-tabs .pill{flex:1 1 auto;background:transparent;box-shadow:none;border-color:transparent;white-space:nowrap}
+.zs-filter,.zs-line{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+#settingsScroll:has(#zsPanel){display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto;padding-bottom:0}
+.zv-account:has(#zsPanel),#zsPanel{display:flex;flex-direction:column;flex:1;min-height:0}
+#zsBody{overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;min-height:0;flex:1;padding:0 4px 22px;margin:0 -4px}
+.zv-account .zs-head{flex:none;padding:10px 0 14px}
+.zs-head label{min-width:0}
+.zs-head label b,.zs-head label p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zs-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));flex:none;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:4px;margin:14px 0 8px}
+.zs-tabs [role=tab]{font:inherit;line-height:20px;color:var(--muted);padding:7px 0;background:transparent;white-space:nowrap;border:0;border-radius:9px;box-shadow:none;cursor:pointer}
+.zs-tabs [role=tab]:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.zs-tabs [role=tab][aria-selected=true]{background:#2454dd;color:white;font-weight:600}
+body.dark .zs-tabs [role=tab][aria-selected=true]{background:#3462df;color:#fff}
+.zs-tabs [role=tab]:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-height:540px){#settingsScroll:has(#zsPanel)>h2{display:none}.zs-tabs{margin:6px 0}.zv-account .zs-head{padding:4px 0}}
 .zs-line{border-bottom:1px solid var(--line);padding:13px 0}
 .zv-hero .zs-line{border:0;padding:0}
 .zs-line>div:first-child{flex:1;min-width:115px}
@@ -238,4 +249,4 @@ button.em-line:hover{color:var(--blue)}
 #zsPanel label input:not([type=checkbox]),#zsPanel textarea{width:100%}
 #zsSearch{flex:1}
 #zsPanel summary{cursor:pointer;color:var(--blue)}
-@container (max-width:440px){.zs-diff{grid-template-columns:1fr}.zs-tabs .pill{flex-basis:42%}.zs-line .zv-actions{gap:6px}}
+@container (max-width:440px){.zs-diff{grid-template-columns:1fr}.zs-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.zs-line .zv-actions{gap:6px}}
