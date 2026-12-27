@@ -1,11 +1,21 @@
 // Run as main.swift with the app module. RPC traffic is JSON over a pipe to an ephemeral PGlite instance.
 import Foundation
+import Security
 func check(_ condition:Bool,_ name:String)throws{if !condition {throw ZiError("failed "+name)}}
 final class FakeVault:SyncVault{
+ var needsPermission=false
  var misses=0
  var value:Login?
- func save(_ v:Login?)throws{value=v}
- func load()throws->Login?{if misses>0{misses-=1;return nil};return value}
+ var expectQuiet=false,failSave=false
+ func save(_ v:Login?)throws{
+  if expectQuiet {
+   var allowed=DarwinBoolean(true)
+   try check(SecKeychainGetUserInteractionAllowed(&allowed)==errSecSuccess && !allowed.boolValue,"silent write guard")
+  }
+  if failSave {throw VaultReadFailure.userPermission}
+  value=v
+ }
+ func load()throws->Login?{if needsPermission {throw VaultReadFailure.userPermission};if misses>0{misses-=1;return nil};return value}
 }
 final class PipeRPC:AccountTransport {
  var invalidateNext=false
@@ -155,6 +165,26 @@ final class PipeRPC:AccountTransport {
  cold.activate(background:false)
  let recovered=try cold.vault.load()
  try check(cold.restoredForUpgrade && recovered?.access_token==original?.access_token && cold.snapshot["owner"] as? String==original?.user.id.uuidString,"restore primary")
+ let locked=FakeVault();locked.needsPermission=true
+ var keychainPrompts=0
+ let silent=await UpgradeLogin.restore(other.vault){keychainPrompts+=1;return nil}
+ try check(silent?.user.id==original?.user.id && keychainPrompts==0,"silent success avoids UI")
+ async let unattendedRead=UpgradeLogin.restore(locked,confirm:nil)
+ let cancelled=await UpgradeLogin.restore(locked){keychainPrompts+=1;throw VaultReadFailure.userPermission}
+ let unattendedResult=await unattendedRead
+ try check(cancelled==nil && unattendedResult==nil && keychainPrompts==1,"unattended or cancelled")
+ let confirmedRead=await UpgradeLogin.restore(locked){keychainPrompts+=1;return original}
+ try check(confirmedRead?.user.id==original?.user.id && keychainPrompts==2 && !ZiVoicePaths.confirmUpgradeLogin,"one approved attempt")
+ print("PASS no prompt on success, silent refusal, one confirmation, cancellation without retry")
+ let refreshed=FakeVault()
+ refreshed.expectQuiet=true
+ var before=DarwinBoolean(false),afterQuiet=DarwinBoolean(false)
+ try check(SecKeychainGetUserInteractionAllowed(&before)==errSecSuccess,"initial UI flag")
+ try UpgradeLogin.persist(original,in:refreshed,quiet:true)
+ refreshed.failSave=true
+ do {try UpgradeLogin.persist(nil,in:refreshed,quiet:true);throw ZiError("expected refusal")}catch VaultReadFailure.userPermission {}
+ try check(SecKeychainGetUserInteractionAllowed(&afterQuiet)==errSecSuccess && before.boolValue==afterQuiet.boolValue && refreshed.value?.user.id==original?.user.id,"restore UI flag, preserve original")
+ print("PASS refresh and invalidation suppress extra UI, restore on error")
  let delayed=FakeVault();delayed.value=original;delayed.misses=1
  let pending=AccountSync(store:other.store,project:other.project,api:other.api,vault:delayed)
  pending.idle={false}

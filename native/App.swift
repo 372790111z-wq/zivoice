@@ -273,7 +273,7 @@ import ServiceManagement
         if ZiVoicePaths.quietUpgrade {
             // A single readiness receipt without transcript, keystrokes, device IDs or window titles.
             Task { @MainActor [weak self] in
-                for _ in 0..<90 {
+                for _ in 0..<(ZiVoicePaths.confirmUpgradeLogin ? 330 : 90) {
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     guard let self else { return }
                     if (self.sync?.restoredForUpgrade ?? (self.store.state.syncLedger == nil)) &&

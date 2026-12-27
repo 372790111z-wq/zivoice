@@ -7,6 +7,7 @@ protocol SyncVault {
     func save(_ session:Login?)throws
     func load()throws->Login?
 }
+enum VaultReadFailure:Error {case userPermission}
 struct AccountKeychain:SyncVault {
     let name:String
     func save(_ session:Login?)throws{
@@ -26,9 +27,42 @@ struct AccountKeychain:SyncVault {
             kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne,
             kSecUseAuthenticationContext as String:context]
         var item:CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary,&item)==errSecSuccess,
+        let status=SecItemCopyMatching(query as CFDictionary,&item)
+        if status==errSecAuthFailed || status==errSecInteractionNotAllowed {throw VaultReadFailure.userPermission}
+        guard status==errSecSuccess,
               let encoded=item as? Data,let data=Data(base64Encoded:encoded) else{return nil}
         return try JSONDecoder().decode(Login.self,from:data)
+    }
+}
+
+extension AccountKeychain {
+    // Only invoked for the explicitly authorised foreground system prompt during this handoff.
+    func confirmSavedLogin()throws->Login? {
+        guard let value=try Credentials.readForUpdate(name),let data=Data(base64Encoded:value) else{return nil}
+        return try JSONDecoder().decode(Login.self,from:data)
+    }
+}
+
+struct UpgradeLogin {
+    static func persist(_ login:Login?,in vault:SyncVault,quiet:Bool=ZiVoicePaths.confirmUpgradeLogin)throws {
+        guard quiet else{return try vault.save(login)}
+        var allowed=DarwinBoolean(false)
+        guard SecKeychainGetUserInteractionAllowed(&allowed)==errSecSuccess,
+              SecKeychainSetUserInteractionAllowed(false)==errSecSuccess else{throw VaultReadFailure.userPermission}
+        defer{_=SecKeychainSetUserInteractionAllowed(allowed.boolValue)}
+        try vault.save(login)
+    }
+    static func restore(_ source:SyncVault,confirm:(()throws->Login?)?) async ->Login? {
+        for delay:UInt64 in [0,250,750,1500,2500] {
+            if delay>0{try? await Task.sleep(nanoseconds:delay*1_000_000)}
+            guard !Task.isCancelled else{return nil}
+            do {if let value=try source.load(){return value}}
+            catch VaultReadFailure.userPermission {
+                // Never retry an interactive read, even if the user cancels or access fails.
+                if let confirm,delay==2500 {return try? confirm()}
+            } catch {return nil}
+        }
+        return nil
     }
 }
 
@@ -362,20 +396,16 @@ struct SyncRetry {
         let uid=owned.user
         if !background {finishRestore(try? vault.load(),uid,token);return}
         let source=vault
+        let confirmation:(()throws->Login?)? = ZiVoicePaths.confirmUpgradeLogin ? (source as? AccountKeychain)?.confirmSavedLogin : nil
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds:8_000_000_000)
+            try? await Task.sleep(nanoseconds:confirmation == nil ? 8_000_000_000 : 155_000_000_000)
             guard let self,self.pendingRestore==token else{return}
             self.finishRestore(nil,uid,token)
             self.changed()
         }
         Task { [weak self] in
             let restored=await Task.detached(priority:.utility){()->Login? in
-                // The login keychain can briefly be unavailable during application replacement.
-                for delay:UInt64 in [0,250,750,1500,2500] {
-                    if delay>0{try? await Task.sleep(nanoseconds:delay*1_000_000)}
-                    if let v=try? source.load(){return v}
-                }
-                return nil
+                await UpgradeLogin.restore(source,confirm:confirmation)
             }.value
             guard let self,self.pendingRestore==token else{return}
             self.finishRestore(restored,uid,token)
@@ -391,6 +421,7 @@ struct SyncRetry {
             return
         }
         session=restored;dirty=true;wake()
+        if ZiVoicePaths.confirmUpgradeLogin {fputs("ZiVoiceLogin restoredSameOwner\n",stderr)}
     }
     deinit {scheduled?.cancel();online?.cancel()}
     private func stop(){
@@ -646,7 +677,8 @@ struct SyncRetry {
         guard var current=session else{throw SyncFailure.retryLogin}
         if current.expires_at<Date().timeIntervalSince1970+90 {
             current=try await api.refresh(current)
-            try vault.save(current);session=current
+            // A grant to read the saved login does not grant a second prompt on token rotation.
+            try UpgradeLogin.persist(current,in:vault);session=current
         }
         return current
     }
@@ -885,7 +917,7 @@ struct SyncRetry {
         } catch SyncFailure.retryLogin {
             clearCopies();finishPair();partnerMethods=[];pairResult=nil;session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;problem="登录已过期或设备已移除，请重新登录。"
             if var saved=try? owner(){saved.manualPause=saved.manualPause ?? saved.paused;saved.paused=true;saved.loginInvalidated=true;try? persist(saved)}
-            try? vault.save(nil)
+            try? UpgradeLogin.persist(nil,in:vault)
         } catch SyncFailure.stale {
             review=nil;problem="资料或录入状态已变化，请刷新后重新核对。"
             if action=="resolve"{dirty=true;syncGeneration=UUID();reconnect()}
