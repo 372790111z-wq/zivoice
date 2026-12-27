@@ -22,6 +22,7 @@ struct SyncOwner:Codable {
     var termIDs=[String:String]()
     var paused=true
     var signedOut=false
+    var loginInvalidated:Bool?
     var manualPause:Bool?
     var needsInitialMerge:Bool?
     var issues:[WordConflict]?

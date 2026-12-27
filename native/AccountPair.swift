@@ -15,6 +15,13 @@ struct PairPreview: Codable {
     let revision:Int
 }
 extension SyncAPI {
+    func binding<T:Decodable>(_ login:Login,_ op:String,_ args:[String:Any]=[:])async throws->T {
+        guard let installation else{throw SyncFailure.stale}
+        var body=args
+        body["op"]=op;body["installation_id"]=installation.uuidString
+        let raw=try await transport.request("rest/v1/rpc/zv_bind",body,login.access_token)
+        return try JSONDecoder().decode(T.self,from:raw)
+    }
     func pairRPC<T:Decodable>(_ login:Login,_ op:String,_ args:[String:Any]=[:])async throws->T {
         var body=args;body["op"]=op
         let raw=try await transport.request("rest/v1/rpc/zv_pair",body,login.access_token)
@@ -125,12 +132,14 @@ struct PairDraft {
     let first:LoginMethod
     let second:LoginMethod
     var primary:Login?,secondary:Login?
+    var binding:UUID?
+    var newIdentity=false
     var preview:PairPreview?,selection:PairSelection?,proof:UUID?,local:Data?
     var choices=[String:Bool]()
     var expired:Bool {Date().timeIntervalSince(started)>420}
     var snapshot:[String:Any] {
         var data:[String:Any]=["id":id.uuidString,"split":split,"first":first.rawValue,"second":second.rawValue,
-            "verified":[primary != nil,secondary != nil],"emails":[primary?.user.email ?? "",secondary?.user.email ?? ""],
+            "reuse":binding != nil,"verified":[primary != nil,secondary != nil],"emails":[primary?.user.email ?? "",secondary?.user.email ?? ""],
             "choices":choices,"expired":expired]
         if let p=preview {
             data["peer"]=p.peer.uuidString

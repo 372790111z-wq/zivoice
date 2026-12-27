@@ -194,6 +194,9 @@ import ServiceManagement
             self.identityBrowser.window=self.window
             return try await self.identityBrowser.authorize(url)
         }
+        sync?.confirmOwner = {
+            try await BindOwnerConfirmation.verify()
+        }
         sync?.activate()
         buildMainMenu(); buildWindow(); buildStatusMenu(); buildFloating()
         localText.onChange = { [weak self] in self?.broadcast() }
@@ -273,7 +276,8 @@ import ServiceManagement
                 for _ in 0..<90 {
                     try? await Task.sleep(nanoseconds: 500_000_000)
                     guard let self else { return }
-                    if self.shortcuts.listenersReady && self.fnGateBlockage == nil &&
+                    if (self.sync?.restoredForUpgrade ?? (self.store.state.syncLedger == nil)) &&
+                        self.shortcuts.listenersReady && self.fnGateBlockage == nil &&
                         (self.firstRun?.modelsReady == true || self.firstRun?.automaticallyRequired == false) {
                         let ready = self.switchInputReady
                         guard Self.upgradeReady(input:ready, music:ZiVoicePaths.protectsMusic,

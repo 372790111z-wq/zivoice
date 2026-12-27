@@ -673,12 +673,12 @@ function pairEntry(a,btn){
  const linked=(a.methods||[]).map(x=>x.method).filter(k=>Object.hasOwn(loginNames,k))
  if(!linked.length)return ''
  const first=linked.includes(a.currentMethod)?a.currentMethod:linked.find(k=>k!=='email')||linked[0]
- const other=a.partner?[...['google','github'].filter(k=>!linked.includes(k)),...['google','github'].filter(k=>linked.includes(k)),'email']:['google','github'].filter(k=>!linked.includes(k))
- if(!other.length)return ''
- return `<div class="zv-hero zv-pair-entry"><b>${a.partner?'恢复合并前的两个账户':'已有另一个 ZiVoice 账户？'}</b>
- <p>${a.partner?'重新验证两边，核对备份后可以拆分。':'如果另一种登录方式已经有自己的词典和学习资料，请合并已有账户。单独绑定不会迁移资料。'}</p>
- <div class="zv-actions">用 <select aria-label="验证当前账户" id="pairFirst">${linked.map(k=>'<option value="'+k+'" '+(k===first?'selected':'')+'>'+loginNames[k]+'</option>').join('')}</select> 验证本账户
- ${other.map(k=>btn('pairStart',(a.partner?'与 ':'合并 ')+loginNames[k]+(a.partner?' 拆分':' 账户'),true,k)).join('')}</div></div>`
+ if(!a.partner)return '<div class="zv-hero"><b>绑定后会怎样？</b><p>新身份会直接关联。若已有另一个 ZiVoice 账户，先查看合并预览，确认前资料不变。登录较久时优先用 Touch ID 确认。</p></div>'
+ const other=(a.partnerMethods||[]).filter(k=>Object.hasOwn(loginNames,k))
+ return `<div class="zv-hero zv-pair-entry"><b>恢复两个独立账户</b>
+ <p>沿用当前登录。请验证另一个账户，核对原始备份后再决定是否拆分。</p>
+ <input type="hidden" id="pairFirst" value="${first}">
+ <div class="zv-actions">${other.map(k=>btn('pairStart','使用 '+loginNames[k]+' 验证另一账户',false,k)).join('')||'请刷新登录方式后再试。'}</div></div>`
 }
 function pairPage(a,btn){
  const d=a.pairFlow
@@ -691,13 +691,13 @@ function pairPage(a,btn){
  }
  if(pairUI.id!==d.id)pairUI={id:d.id,step:d.counts?1:0,index:0,leave:false}
  const v=pairUI, names=[d.first,d.second].map(k=>loginNames[k]),split=d.split
- const steps=split?['验证身份','核对备份','确认恢复']:['验证身份','合并预览','处理冲突','确认合并']
+ const steps=split?['验证身份','核对备份','确认恢复']:['识别账户','合并预览','处理冲突','确认合并']
  const issues=d.issues||[],chosen=k=>Object.hasOwn(d.choices,k),pending=issues.filter(i=>!chosen(i.key))
  const back=btn('pairPrev','上一步'),cancel=btn('pairLeave','退出'),next=(text,ok=true)=>ok?btn('pairNext',text,true):'<button disabled class="pill zv-primary">'+esc(text)+'</button>'
  let body='',actions=''
  if(v.leave||d.expired)return `<div class="zv-hero"><b>${d.expired?'验证已过期':'退出本次操作？'}</b><p>已验证的身份与未提交的选择会清空，账户资料不变。</p><div class="zv-actions">${d.expired?'':btn('pairStay','继续操作')}${btn('pairCancel','确认退出',true)}</div></div>`
  if(!v.step){
-   body=`<h3>${split?'恢复合并前的账户':'合并两个 ZiVoice 账户'}</h3><p>请分别验证两个账户。验证后核对邮箱和编号，确认前不会${split?'拆分':'合并'}。若验证了错误账户，请退出重试。</p>
+   body=`<h3>${split?'恢复合并前的账户':'合并两个 ZiVoice 账户'}</h3><p>已沿用当前登录。请验证另一个账户，确认前不会${split?'拆分':'合并'}。若验证了错误账户，请退出重试。</p>
    <div class="pairSides">${names.map((name,i)=>`<div><div class="pairLabel">${loginLogo(i?d.second:d.first)}<b>${name}</b></div>
    <p>${i?'另一个账户':'当前账户'} · ${esc(d.emails[i]||(!i?a.email:'待验证'))}</p>
    ${d.verified[i]?'<b class="pairOK">✓ 已验证</b>':((i?d.second:d.first)==='email'?(i?'<input id="pairMail" type="email" placeholder="另一账户邮箱" autocomplete="off">':'')+'<input id="pairPassword'+i+'" placeholder="账户密码" type="password" autocomplete="off">':'')+btn('pairVerify','验证 '+name,!i||d.verified[0],String(i))}</div>`).join('')}</div>
@@ -705,13 +705,13 @@ function pairPage(a,btn){
    actions=next(split?'查看恢复预览':'查看合并预览',d.verified.every(Boolean))
  }else if(v.step===1){
    const totals=d.counts.map((a,i)=>[...a,d.devices[i]])
-   body=`<h3>${split?'恢复预览':'合并预览'}</h3>
+   body=`<h3>${split?'恢复预览':'发现另一个 ZiVoice 账户 · 合并预览'}</h3>
    <p>${names[0]} · ${esc(d.emails[0])} · ${esc(a.owner.slice(0,8))}　 /　${names[1]} · ${esc(d.emails[1])} · ${esc(d.peer.slice(0,8))}</p>
    <p>${split?'前两列是合并前的原始备份，恢复后各自登录。备份时间 '+zvDate(d.created):'保留当前主账户。相同修改按编号只计一次，冲突选择后重新计算。'}</p>
    <table><thead><tr><th>资料类型</th><th>${names[0]}</th><th>${names[1]}</th>${split?'':'<th>合并减少</th>'}<th>${split?'当前':'预计合并后'}</th></tr></thead><tbody>
    ${['个人词典','纠正写法','表达习惯','修改记录','在线会话设备'].map((label,i)=>`<tr><th>${label}</th><td>${totals[0][i]}</td><td>${totals[1][i]}</td>${split?'':'<td>'+Math.max(0,totals[0][i]+totals[1][i]-totals[2][i])+'</td>'}<td>${totals[2][i]}</td></tr>`).join('')}</tbody></table>
    <p>${split?'合并后的修改会另存快照，不自动分配给任一账户。':issues.length?'含 '+issues.length+' 项冲突，待选择 '+pending.length+' 项。预估以当前选择为准，未选项暂按第一列计算。':'没有需要手动处理的冲突。'}</p>`
-   actions=back+next(issues.length?'处理冲突':split?'核对恢复范围':'核对合并内容')
+   actions=(d.reuse&&!split?btn('pairLeave','暂不合并'):back)+next(issues.length?'处理冲突':split?'核对恢复范围':'核对合并内容')
  }else if(v.step===2&&!split){
    const i=issues[v.index]
    body=`<div class="zs-line"><b>第 ${v.index+1} / ${issues.length} 项 · ${esc(i.title)}</b><span>待选 ${pending.length} 项</span></div>
@@ -769,14 +769,15 @@ function identityView(a,btn){
  const cancel=btn('methodBack','取消')
  const input=(label,mode)=>`<label>${label}<input id="zvPass" type="password" required minlength="${mode==='new'?8:1}" maxlength="256" autocomplete="${mode}-password"></label>`
  if(methodView==='list'){
-   let html=`<div class="row"><b>管理登录方式</b>${back}</div><p>以下方式共用同一个 ZiVoice 账户 · ${id}。绑定和解绑不会改变词典和学习记录。</p>`
+   let html=`<div class="row"><b>管理登录方式</b>${back}</div><p>当前账户 · ${id}　${name}</p>`
    if(!a.methods)return html+btn('methods','重新获取')
    for(const [k,title] of Object.entries(loginNames)){
      const linked=entry(k)
-     const action=a.partner?'<small>'+(linked?'已关联':'')+'</small>':k==='email'&&!linked&&!a.verifiedEmail?'<small>需先验证邮箱</small>':linked?(methods.length===1?'<small>唯一登录方式</small>':btn('askUnlink','解绑',false,k)):btn('askBind','绑定',false,k)
-     html+=`<div class="row zv-method">${loginLogo(k)}<div><b>${title}${linked&&a.currentMethod===k?' · 本次登录':''}</b><small>${linked?esc(linked.label||'已绑定'):'尚未绑定'}</small></div>${action}</div>`
+     const shared=a.partner&&a.partnerMethods?.includes(k)
+     const action=a.partner?'<small>'+(linked?'当前账户':shared?'已绑定':'')+'</small>':k==='email'&&!linked&&!a.verifiedEmail?'<small>需先验证邮箱</small>':linked?(methods.length===1?'<small>唯一登录方式</small>':btn('askUnlink','解绑',false,k)):k==='email'?btn('askBind','绑定',false,k):btn('bindProvider','绑定 '+title,true,k)
+     html+=`<div class="row zv-method">${loginLogo(k)}<div><b>${title}${linked&&a.currentMethod===k?' · 本次登录':''}</b><small>${linked?esc(linked.label||'已绑定'):shared?'另一登录方式 · 共用资料':'尚未绑定'}</small></div>${action}</div>`
    }
-   return html+pairEntry(a,btn)+`<p class="zv-note">解绑前需验证保留的登录方式。授权已被其他账户占用时，不会合并两个账户的资料。</p><div class="zv-actions">${btn('methods','刷新登录方式')}</div>`
+   return html+pairEntry(a,btn)+`<p class="zv-note">更新后沿用有效登录。暂时离线时保留本机资料，联网后重试。</p><div class="zv-actions">${btn('methods','刷新登录方式')}</div>`
  }
  if(!methodName)return back
  if(methodView==='bind'){
@@ -965,7 +966,7 @@ function zvSyncPanel(a,btn,status,home,footer){
      html+=group(choice?(choice.deleted?'将同步删除 · ':'将保留 · ')+esc(choice.text):'',btn('defer','稍后处理',false,id)+(v.pick?btn('resolve','确认并同步',true,id):''))
    }
  }else{
-   if(a.partner)html+=hero(group(info('账户合并前备份','重新验证两个账户后，查看原始备份并恢复。'),btn('methods','验证并恢复',true)))
+   if(a.partner)html+=hero(group(info('账户合并前备份','沿用当前登录，验证另一账户后可核对原始备份。'),btn('methods','验证并恢复',true)))
    html+=group(info('本机备份','仅保存在这台 Mac，包含词典和学习资料。恢复前会再保存一份当前资料。'),btn('backup',zsReading?'读取中…':'立即备份',true))
    const labels={beforePair:'账户合并前',beforeSplit:'账户拆分前',transition:'账户变化前',first:'首次合并前',legacy:'旧版合并前',manual:'手动备份',restore:'恢复前',conflict:'处理冲突前',scope:'重新同步前'}
    for(const c of copies){
@@ -1099,6 +1100,10 @@ async function accountAction(op,id=''){
  if(op==='methods'){
    methodView='list';methodOwner=account.owner;args.owner=methodOwner;accountConfirm=''
  }
+ if(op==='bindProvider'){
+   if(methodView!=='list'||methodOwner!==account.owner||!['google','github'].includes(id)||account.busy||account.partner||account.methods?.some(m=>m.method===id))return
+   args.op='bind';args.confirmed=true
+ }
  if(op==='bind'||op==='unlink'){
    if(methodView!==op||methodOwner!==account.owner||account.busy)return
    args.owner=methodOwner;args.confirmed=true;args.keep=methodKeep;args.id=methodTarget
@@ -1123,7 +1128,7 @@ async function accountAction(op,id=''){
  accountSending=true;accountConfirm=''
  for(const field of $$('.zv-account input,.zv-account button'))field.disabled=true
  const status=$('#zvStatus')
- if(status)status.textContent=op==='pairCommit'?'正在备份并提交，请稍候…':op==='pairVerify'?'等待身份验证…':'正在处理…'
+ if(status)status.textContent=op==='pairCommit'?'正在备份并提交，请稍候…':op==='bindProvider'?'正在核对登录方式…':op==='pairVerify'?'等待身份验证…':'正在处理…'
  try{
     const next=await call('account',args)
     if(!next.account.error){
@@ -1131,12 +1136,12 @@ async function accountAction(op,id=''){
       if(op==='resolve'||op==='defer')v.issue=v.pick=undefined
       if(op==='remove'||op==='rename')v.peer=null
     }
-    if(op==='bind'||op==='unlink'){
-      methodView='list';methodTarget=methodKeep=''
+    if(args.op==='bind'||op==='unlink'||op==='pairCancel'){
+      methodView='list';methodOwner=account.owner;methodTarget=methodKeep=''
     }else if(op!=='methods')exitMethods()
     if(op==='social'||op==='logout')accountForm='chooser'
     else if(!next.account.error)accountForm=next.account.stage||'login'
-    if(['bind','unlink','methods','social','login','logout','preview'].includes(op))$('#settingsScroll').scrollTop=0
+    if(['bindProvider','bind','unlink','methods','social','login','logout','preview'].includes(op))$('#settingsScroll').scrollTop=0
     if(next.account.email||op==='logout')accountEmail=''
     if(args.op==='pairPreview'&&next.account.pairFlow?.counts)pairUI.step=1
     if(op.startsWith('pair')&&op!=='pairChoose'&&$('#settingsScroll'))$('#settingsScroll').scrollTop=0

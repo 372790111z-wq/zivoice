@@ -2,11 +2,13 @@
 import Foundation
 func check(_ condition:Bool,_ name:String)throws{if !condition {throw ZiError("failed "+name)}}
 final class FakeVault:SyncVault{
+ var misses=0
  var value:Login?
  func save(_ v:Login?)throws{value=v}
- func load()throws->Login?{value}
+ func load()throws->Login?{if misses>0{misses-=1;return nil};return value}
 }
 final class PipeRPC:AccountTransport {
+ var invalidateNext=false
  let lock=NSLock()
  let process=Process(),send=Pipe(),receive=Pipe()
  init() throws{
@@ -14,7 +16,8 @@ final class PipeRPC:AccountTransport {
   process.standardOutput=receive;process.standardInput=send;try process.run()
  }
  func request(_ route:String,_ args:[String:Any],_ token:String?)async throws->Data{
-  try transact(route,args,token)
+  if invalidateNext {invalidateNext=false;throw SyncFailure.retryLogin}
+  return try transact(route,args,token)
  }
  private func transact(_ route:String,_ args:[String:Any],_ token:String?)throws->Data{
   lock.lock();defer{lock.unlock()}
@@ -69,12 +72,10 @@ final class PipeRPC:AccountTransport {
  try await act(a,"social","github",["automatic":true])
  try await act(b,"social","google",["automatic":true])
  try await act(a,"pairStart","google",["first":"github"])
- try await act(a,"pairVerify","0")
  try await act(a,"pairPreview",fail:true)
  try check(a.snapshot["partner"]==nil,"dual required")
  func verify(_ split:Bool)async throws{
   try await act(a,"pairStart","google",["first":"github","split":split])
-  try await act(a,"pairVerify","0")
   try await act(a,"pairVerify","1")
   try await act(a,"pairPreview")
   let serial=String(data:try JSONSerialization.data(withJSONObject:a.snapshot),encoding:.utf8)!
@@ -83,7 +84,30 @@ final class PipeRPC:AccountTransport {
  try await act(a,"pairStart","google",["first":"github"])
  try await act(a,"pairCancel")
  try check(a.snapshot["pairFlow"]==nil,"local cancel")
- try await verify(false)
+ let initial=try a.vault.load()!
+ var prompts=0,visits=0
+ a.confirmOwner={prompts+=1;throw ZiError("cancel")}
+ a.authorize={url in
+   visits+=1
+   try check(url.absoluteString.contains("provider=google"),"only Google")
+   return URL(string:PendingMail.redirect+"?code=google")!
+ }
+ try await act(a,"methods")
+ let confirmed:[String:Any]=["confirmed":true]
+ try await act(a,"bind","google",confirmed)
+ try check(a.snapshot["pairFlow"] != nil && prompts==0 && visits==1,"one Google login, no prompt")
+ try await act(a,"pairCancel")
+ _=try await net.request("fixture/age",[:],initial.access_token)
+ try await act(a,"bind","google",confirmed,fail:true)
+ try check(prompts==1 && visits==1 && a.snapshot["pairFlow"]==nil,"cancel before browser")
+ a.confirmOwner={prompts+=1}
+ try await act(a,"bind","google",confirmed)
+ try check(prompts==2 && visits==2,"one local confirmation, one additional provider")
+ let kept=try a.vault.load()
+ try check(kept?.access_token==initial.access_token && !a.canSwitchVersion,"primary still retained")
+ a.authorize={url in URL(string:PendingMail.redirect+"?code="+(url.absoluteString.contains("github") ? "github":"google"))!}
+ print("PASS fresh and aged sign-in, one OAuth, cancel before third party, no primary logout")
+
  guard let flow=a.snapshot["pairFlow"] as? [String:Any],let issues=flow["issues"] as? [[String:String]] else{throw ZiError("preview")}
  try check(issues.count==2,"dictionary and habit conflicts \(issues.count)")
  try await act(a,"pairCommit","",["confirmed":true],fail:true)
@@ -118,6 +142,56 @@ final class PipeRPC:AccountTransport {
  try await act(guest,"pairStart","google",["first":"github"])
  try guest.pauseLearningForLocalReset()
  try check(guest.snapshot["pairFlow"]==nil,"reset cancels draft")
+ let other=try client("fresh",true)
+ try await act(other,"social","github",["automatic":true])
+ let original=try other.vault.load()
+ try await act(other,"methods")
+ other.authorize={_ in URL(string:PendingMail.redirect+"?code=fresh")!}
+ try await act(other,"bind","google",confirmed)
+ try check(other.snapshot["pairFlow"]==nil && other.snapshot["partner"] != nil && other.snapshot["pairResult"]==nil,"new identity, no merge prompt")
+ try await act(other,"methods")
+ try check(other.snapshot["partnerMethods"] as? [String]==["google"],"registered provider")
+ let cold=AccountSync(store:other.store,project:other.project,api:other.api,vault:other.vault)
+ cold.activate(background:false)
+ let recovered=try cold.vault.load()
+ try check(cold.restoredForUpgrade && recovered?.access_token==original?.access_token && cold.snapshot["owner"] as? String==original?.user.id.uuidString,"restore primary")
+ let delayed=FakeVault();delayed.value=original;delayed.misses=1
+ let pending=AccountSync(store:other.store,project:other.project,api:other.api,vault:delayed)
+ pending.idle={false}
+ pending.activate()
+ try check(!pending.restoredForUpgrade,"no premature readiness")
+ try await Task.sleep(nanoseconds:600_000_000)
+ try check(pending.restoredForUpgrade && pending.snapshot["owner"] as? String==original?.user.id.uuidString,"retry after temporary lock")
+ let wrong=FakeVault();wrong.value=try b.vault.load()
+ let denied=AccountSync(store:other.store,project:other.project,api:other.api,vault:wrong)
+ denied.activate(background:false)
+ try check(!denied.restoredForUpgrade && denied.snapshot["owner"]==nil,"wrong login rejected")
+ print("PASS new and blank provider, linked method readback, keychain delayed retry, mismatched login refused")
+ let expired=try client("revoked",true)
+ try await act(expired,"social","github",["automatic":true])
+ net.invalidateNext=true
+ try await act(expired,"sync",fail:true)
+ let erased=try expired.vault.load()
+ try check(erased==nil && expired.canSwitchVersion && expired.snapshot["owner"]==nil,"invalidated before update")
+ let unattended=AccountSync(store:expired.store,project:expired.project,api:expired.api,vault:expired.vault)
+ unattended.activate(background:false)
+ try check(unattended.restoredForUpgrade && unattended.snapshot["owner"]==nil,"revoked upgrade must not hang")
+ unattended.authorize=expired.authorize
+ try await act(unattended,"social","github",["automatic":true])
+ let missing=AccountSync(store:expired.store,project:expired.project,api:expired.api,vault:FakeVault())
+ missing.activate(background:false)
+ try check(!missing.restoredForUpgrade,"re-login again requires actual restoration")
+ print("PASS revoked before update, no stale session, missing credential after new login refused")
+ let same=try client("same",false)
+ try await act(same,"social","google",["automatic":true])
+ // The provider is added to the same UID by the server during OAuth.
+ try await act(same,"methods")
+ let prior=try same.vault.load()
+ same.authorize={_ in URL(string:PendingMail.redirect+"?code=same")!}
+ try await act(same,"bind","github",confirmed)
+ let after=try same.vault.load()
+ try check(after?.access_token==prior?.access_token && same.snapshot["pairFlow"]==nil && same.snapshot["partner"]==nil,"same UID keeps login")
+ print("PASS automatic same UID readback without duplicate merge")
  print("PASS Swift SQLite + SQL two-device dual proof, conflicts, repeated sync, alternating login, split, retained backup")
 }
 Task{@MainActor in do{try await run();exit(0)}catch{print("FAIL",error);exit(1)}}
