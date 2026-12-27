@@ -359,9 +359,19 @@ struct AccountKeychain:SyncVault {
             let changed=SyncScope(words:proposed.scope.words && patch.words != old.words,
                                   style:proposed.scope.style && (!patch.edits.isEmpty || patch.habits != old.habits))
             if changed.any {
-            let ack=try await api.exchange(login,scope:changed,expected:revision,patch:patch)
-            guard ack.revision==revision+1 else{throw SyncFailure.stale}
-            revision=ack.revision
+                // A timeout does not prove a server write failed. Reserve the local
+                // owner before sending the first confirmed write, without adopting
+                // any remote data or advancing the revision until acknowledgment.
+                if try owner()==nil {
+                    var reservation=SyncOwner(user:login.user.id,project:project)
+                    reservation.scope=proposed.scope
+                    reservation.paused=true
+                    try persist(reservation)
+                    review=nil
+                }
+                let ack=try await api.exchange(login,scope:changed,expected:revision,patch:patch)
+                guard ack.revision==revision+1 else{throw SyncFailure.stale}
+                revision=ack.revision
             }
         }
         guard idle(),try proposed.source==source() else{dirty=true;review=nil;throw SyncFailure.stale}

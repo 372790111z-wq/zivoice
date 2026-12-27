@@ -12,6 +12,7 @@ final class FakeAuth:AccountTransport {
     let uid=UUID()
     var other=false,enabled=true,spoof=false,ignore=false
     var ids:[String:UUID]=[:]
+    var failAfterDelete=false
     var exchanges=0,deletes=0,links=0
     var destination="https://github.com/login/oauth/authorize?state=demo"
     var onExchange:(()->Void)?
@@ -20,6 +21,7 @@ final class FakeAuth:AccountTransport {
         let address="example@example.com"
         if path=="auth/v1/settings" {return try json(["external":["apple":enabled,"google":enabled,"github":enabled]])}
         if path=="auth/v1/user" {
+            if failAfterDelete && deletes==2 {throw SyncFailure.offline}
             check(bearer != nil,"missing session")
             if data["password"] != nil && !ignore{ids["email"]=UUID()}
             let list=ids.map{["user_id":uid.uuidString,"provider":$0.key,"identity_id":$0.value.uuidString,"identity_data":["email":address]] as [String:Any]}
@@ -75,22 +77,41 @@ final class FakeAuth:AccountTransport {
     func doOp(_ op:String,_ key:String="",_ keep:String="",_ owner:String?=nil)async {
         await app.perform(op,["id":key,"owner":owner ?? uid,"confirmed":true,"keep":keep,"password":"simulated"])
     }
-    f.enabled=false;await doOp("social","apple")
+    await doOp("social","apple")
+    check(error() && starts==0 && f.exchanges==0 && LoginMethod(rawValue:"apple")==nil,"unsupported even if enabled upstream")
+    f.enabled=false;await doOp("social","google")
     check(starts==0 && error(),"disabled before UI")
     f.enabled=true
+    var attempt=AuthorizationAttempt()
+    let timedOut=attempt.start()
+    check(attempt.consume(timedOut),"timeout wins")
+    let next=attempt.start()
+    check(!attempt.consume(timedOut) && attempt.consume(next) && !attempt.consume(next),"late callback rejected")
+    let proof=PendingMail(email:"",recovery:false)
+    do {
+        _=try await app.api.completeAuthorization(URL(string:callback)!,proof:proof,now:proof.created.addingTimeInterval(300))
+        check(false,"expired proof accepted")
+    }catch is ZiError{}
+    let original=app.authorize
+    app.authorize={_ in throw CancellationError()}
+    await doOp("social","google")
+    check(error() && vault.current==nil && app.canSwitchVersion && f.exchanges==0,"cancelled browser")
+    app.authorize=original
+    print("PASS timeout, late or duplicate callback, browser cancellation")
     for url in [callback+"&code=b",callback+"#fragment","https://example.org/complete?code=sample",callback+"&error=cancel",PendingMail.redirect+"?error_code=identity_already_exists",PendingMail.redirect+"?code="]{
         redirect=url;await doOp("social","github");check(error() && vault.current==nil && f.exchanges==0,"reject invalid callback")
     }
     redirect=callback
-    f.ids=["apple":UUID()];f.spoof=true;await doOp("social","apple");check(error() && vault.current==nil,"UID mismatch")
+    f.ids=["google":UUID()];f.spoof=true;await doOp("social","google");check(error() && vault.current==nil,"UID mismatch")
     f.ids=["google":UUID()];f.spoof=false;await doOp("social","github");check(error() && vault.current==nil,"missing provider")
-    for key in ["apple","github","google"] {
+    for key in ["github","google"] {
         f.ids=[key:UUID()]
         await doOp("social",key);check(!error() && app.snapshot["currentMethod"] as? String==key && vault.current?.user.id==f.uid,"social "+key)
         if key != "google"{await doOp("logout")}
     }
-    print("PASS disabled, callbacks, UID mismatch, missing provider and three simulated logins")
+    print("PASS disabled, callbacks, UID mismatch, missing provider and two simulated logins")
     let token=vault.current?.access_token
+    await doOp("bind","apple");check(error() && f.links==0,"unsupported bind")
     await doOp("unlink","google","apple");check(error() && f.deletes==0,"last method")
     await doOp("bind","github","",UUID().uuidString);check(error() && f.links==0,"stale owner")
     await doOp("bind","google");check(error() && f.links==0,"duplicate bind")
@@ -109,7 +130,14 @@ final class FakeAuth:AccountTransport {
     f.other=false;f.onExchange={f.ids["google"]=UUID()}
     await doOp("unlink","github","google");check(error() && f.deletes==0,"method changed during verification")
     await doOp("methods");await doOp("unlink","github","email");check(!error() && f.deletes==1,"email verification")
-    await doOp("unlink","email","google");check(!error() && f.deletes==2,"OAuth verification")
+    f.failAfterDelete=true
+    await doOp("unlink","email","google")
+    check(error() && f.deletes==2 && app.snapshot["methods"]==nil,"unknown delete result stays unknown")
+    f.failAfterDelete=false
+    await doOp("methods")
+    check(!error() && (app.snapshot["methods"] as? [[String:String]])?.count==1 && f.deletes==2,"reconcile without repeating deletion")
+    print("PASS unlink, missing readback and reconciliation")
+
     await doOp("unlink","google","email");check(error() && f.deletes==2,"retain last method")
     check(store.memory.audit.receipts==receipts && store.state.terms.map(\.text)==["ZiVoice"],"preserve local profile")
     check(vault.current?.access_token==token && store.state.syncLedger==nil,"no automatic sync")

@@ -9,9 +9,12 @@ final class TestVault:SyncVault {
 }
 final class TestCloud:AccountTransport {
     var user=UUID(),profile=SyncProfile(),rev=0,writes=0
-    var offline=false, stale=false
+    var offline=false, stale=false, loseReceipt=false
     var lastPatch=Set<String>()
     var lastData=""
+    var identities=["email":UUID()]
+    var linking:String?
+    var authRequests=0
     func request(_ route:String,_ body:[String:Any],_ bearer:String?) async throws->Data{
         if offline {throw SyncFailure.offline}
         let encode=JSONEncoder()
@@ -20,7 +23,22 @@ final class TestCloud:AccountTransport {
             require(route.contains("redirect_to=") && (body["code_challenge"] as? String)?.count==43,"PKCE")
             return Data("{}".utf8)
         }
+        if route=="auth/v1/settings" {
+            return try JSONSerialization.data(withJSONObject:["external":["google":true,"github":true,"email":true]])
+        }
+        if route=="auth/v1/user",body.isEmpty {
+            let rows=identities.map{["identity_id":$0.value.uuidString,"user_id":user.uuidString,"provider":$0.key]}
+            return try JSONSerialization.data(withJSONObject:["id":user.uuidString,"email":"test@example.com","email_confirmed_at":"yes","identities":rows])
+        }
+        if route.hasPrefix("auth/v1/user/identities/authorize?") {
+            require(bearer=="unit","link with current session")
+            let kind=route.contains("provider=github") ? "github":"google"
+            linking=kind;authRequests+=1
+            let url=kind=="github" ? "https://github.com/login/oauth/authorize":"https://accounts.google.com/o/oauth2/v2/auth"
+            return try JSONSerialization.data(withJSONObject:["url":url])
+        }
         if route.contains("grant_type=pkce"){
+            if let kind=linking {identities[kind]=UUID();linking=nil}
             require((body["code_verifier"] as? String)?.count==72,"verifier")
         }
         if route.contains("auth/"){
@@ -46,6 +64,7 @@ final class TestCloud:AccountTransport {
             if fields.contains("style"){profile.habits=parsed.habits;profile.edits+=parsed.edits}
             if fields.contains("words"){profile.words=parsed.words}
             writes+=1;rev+=1
+            if loseReceipt {loseReceipt=false;throw SyncFailure.offline}
         }
         var out=profile
         if !fields.contains("style"){out.edits=[];out.habits=[]}
@@ -67,12 +86,45 @@ final class TestCloud:AccountTransport {
         store.state.m5ShadowV1=memory
         try store.addTerm("GitHub")
         try store.addTerm(name)
-        let c=AccountSync(store:store,project:"test",api:SyncAPI(transport:cloud,device:name),vault:TestVault())
+        let c=AccountSync(store:store,project:String(repeating:"z",count:20),api:SyncAPI(transport:cloud,device:name),vault:TestVault())
         c.activate();return c
     }
     let a=try client("Mac M5",18),b=try client("Mac M6",12)
     let args:[String:Any]=["email":"test@example.com","password":"test-only"]
     let both:[String:Any]=["style":true,"words":true]
+    // First upload reached the server, but the response was lost. Reopen the
+    // database and try the same address with a different user identifier.
+    do {
+        let lost=TestCloud(), vault=TestVault()
+        let folder=root.appendingPathComponent("interrupted")
+        func start()throws->AccountSync {
+            let store=try StateStore(directory:folder,database:LocalDatabase(folder))
+            let c=AccountSync(store:store,project:String(repeating:"z",count:20),api:SyncAPI(transport:lost,device:"test"),vault:vault)
+            c.activate()
+            return c
+        }
+        let first=try start()
+        try first.store.addTerm("KeepThisTerm")
+        var memory=ExpressionMemory()
+        memory.acceptReceipts(Array(a.store.memory.audit.receipts!.prefix(1)))
+        try first.store.commitMemory(memory)
+        await first.perform("login",args)
+        await first.perform("preview",both)
+        require(first.store.state.syncLedger==nil && lost.writes==0,"preview must not reserve a profile")
+        lost.loseReceipt=true
+        await first.perform("apply",[:])
+        require(lost.writes==1 && lost.profile.edits.count==1 && first.snapshot["active"] as? Bool==false,"lost acknowledgment")
+        let resumed=try start()
+        require(resumed.snapshot["bound"] as? Bool==true && resumed.snapshot["active"] as? Bool==false,"first write reserved before response")
+        await resumed.perform("logout",[:])
+        let uid=lost.user;lost.user=UUID()
+        await resumed.perform("login",args)
+        require(resumed.snapshot["owner"]==nil && resumed.store.state.terms.isEmpty && resumed.store.memory.audit.lifetime.changed==0,"unknown write never changes owner")
+        lost.user=uid
+        await resumed.perform("login",args);await resumed.perform("preview",both);await resumed.perform("apply",[:])
+        require(resumed.snapshot["active"] as? Bool==true && lost.writes==1 && resumed.store.memory.audit.lifetime.changed==1 && resumed.store.state.terms.count==1,"safe retry after lost acknowledgment")
+        print("PASS interrupted first upload, restart, different UID, original owner retry")
+    }
     let mail=try client("Mail",1)
     let callback=URL(string:PendingMail.redirect+"?code=test")!
     await mail.perform("signup",args)
@@ -117,6 +169,43 @@ final class TestCloud:AccountTransport {
     for _ in 0..<3{await b.perform("sync",[:]);await a.perform("sync",[:])}
     require(a.store.memory.audit.lifetime.changed==30 && b.store.memory.audit.first?.changed==30,"audit exactly once")
     require(a.store.memory.habits.first?.evidence.count==2 && cloud.writes==writes,"idempotent")
+    let key=cloud.user.uuidString
+    let savedReceipts=a.store.memory.audit.receipts
+    let savedTerms=a.store.state.terms
+    let savedLedger=a.store.state.syncLedger
+    let syncedProfile=cloud.profile
+    a.authorize={_ in callback}
+    await a.perform("methods",["owner":key])
+    for method in ["google","github"] {
+        let bind:[String:Any]=["id":method,"owner":key,"confirmed":true]
+        await a.perform("bind",bind)
+        require(a.snapshot["error"] as? String=="" && cloud.identities[method] != nil,"add method to same UID")
+        await a.perform("bind",bind)
+        require(a.snapshot["error"] as? String != "","second bind refused")
+        require(a.store.state.syncLedger==savedLedger && a.store.memory.audit.receipts==savedReceipts,"bind preserved receipts and sync state")
+    }
+    require(cloud.authRequests==2 && cloud.writes==writes,"no extra authorization or upload")
+    for method in ["github","google","email","google"] {
+        await a.perform("logout",[:])
+        if method=="github" {try a.store.addTerm("GuestOnly")}
+        require(a.store.state.terms.map(\.text)==["GuestOnly"],"guest data isolated")
+        let uid=cloud.user
+        cloud.user=UUID()
+        await a.perform("social",["id":"github"])
+        require(a.snapshot["owner"]==nil && a.store.state.terms.map(\.text)==["GuestOnly"],"same email different UID rejected")
+        cloud.user=uid
+        if method=="email" {await a.perform("login",args)}
+        else {await a.perform("social",["id":method])}
+        require(a.snapshot["owner"] as? String==key && a.snapshot["active"] as? Bool==false,"restored original UID, no upload")
+        require(a.store.memory.audit.receipts==savedReceipts && a.store.state.terms==savedTerms,"restored same receipts and terms")
+        await a.perform("preview",both)
+        let check=a.snapshot["review"] as? [String:Any]
+        require(check?["duplicateEdits"] as? Int==30 && check?["editsTotal"] as? Int==30,"account replay preview")
+        await a.perform("apply",[:])
+        require(a.snapshot["active"] as? Bool==true && a.store.memory.audit.lifetime.changed==30,"account replay active")
+        require(cloud.profile==syncedProfile && cloud.writes==writes,"stable remote data")
+    }
+    print("PASS email + Google + GitHub alternating, same-email foreign UID, 30 stable receipts, guest isolation")
     try a.store.updateTerm(id:a.store.state.terms[0].id,text:"Git Hub")
     try b.store.updateTerm(id:b.store.state.terms[0].id,text:"Github Inc")
     await a.perform("sync",[:]);await b.perform("sync",[:])

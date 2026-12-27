@@ -415,7 +415,7 @@ function recordingProgress(e){
  if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();
  if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}
 }
-function render(){if(!state)return;document.body.classList.toggle('dark',state.preferences.theme==='dark');$('#boot').hidden=true;stats();renderHomeStyle();const p=state.preferences;
+function render(){if(!state)return;resetExpiredMethods(state.account);document.body.classList.toggle('dark',state.preferences.theme==='dark');$('#boot').hidden=true;stats();renderHomeStyle();const p=state.preferences;
 $('#homeModels').innerHTML='<b>语音识别</b><br>'+esc(serviceName(p.asr))+(p.localDictation?'<br><b>口述整理（本机）</b><br>'+esc(state.localText?.model||'Qwen3-4B-Instruct-2507 Q4_K_M · B3')+'<br><b>翻译、问答和改写</b>':'<br><b>文本处理</b>')+'<br>'+esc(serviceName(p.text));
 $('#setupNotice').innerHTML=state.audioTrial?'<div class="notice-line">音乐保护试用版。点击下方「开始口述」，结果只在本窗口预览。 <button class="textbutton" data-settings="音频">音频设置</button></div>':p.asr.provider==='none'?'<div class="notice-line">先在“模型与服务”选择 Apple 设备端识别或填写可用服务，再开始真实录入。 <button class="textbutton" data-settings="模型与服务">设置模型</button></div>':!state.shortcutsEnabled?'<div class="notice-line">全局快捷键尚未启用。可以使用此窗口的录入按钮，或在设置中授权输入监控。</div>':'';
 renderRecordingControls();
@@ -627,7 +627,6 @@ function bindTranslationSettings(){
 // settings drafts, report snapshots, DOM attributes, or browser storage.
 let accountForm='chooser',accountEmail='',accountConfirm='',accountSending=false
 const providerLogos={
- apple:'<path fill="currentColor" d="M17.1 1c.15 1.3-.46 2.73-1.3 3.73-.82.98-2.2 1.7-3.53 1.59-.16-1.28.47-2.69 1.24-3.55C14.36 1.79 15.87 1.06 17.1 1ZM21 16.61c-.52 1.3-.78 1.87-1.45 2.99-.93 1.52-2.21 3.46-3.83 3.46-1.44.02-1.84-.94-3.78-.92-1.94.01-2.4.95-3.82.93-1.62-.02-2.83-1.76-3.76-3.29C1.77 15.56 1.5 10.6 4 7.97c1.02-1.09 2.38-1.69 3.68-1.69 1.7 0 2.76.94 4.16.94 1.35 0 2.2-.94 4.12-.94 1.48 0 3.05.79 4.07 2.08-3.57 2.08-3 7.16.97 8.25Z"/>',
  google:'<path fill="#4285F4" d="M22.6 12.25q0-1.18-.2-2.25H12v4.26h5.94a5.08 5.08 0 0 1-2.21 3.34v2.76h3.56c2.09-1.93 3.31-4.77 3.31-8.11Z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.99 7.29-2.64l-3.56-2.76c-.99.66-2.25 1.04-3.73 1.04a6.6 6.6 0 0 1-6.19-4.57H2.13v2.84A11 11 0 0 0 12 23Z"/><path fill="#FBBC05" d="M5.81 14.07a6.59 6.59 0 0 1 0-4.14V7.09H2.13a11 11 0 0 0 0 9.82Z"/><path fill="#EA4335" d="M12 5.36c1.61 0 3.05.56 4.19 1.64l3.15-3.15A10.54 10.54 0 0 0 12 1a11 11 0 0 0-9.87 6.09l3.68 2.84A6.6 6.6 0 0 1 12 5.36Z"/>',
  github:'<path fill="#171b22" d="M12 .8a11.45 11.45 0 0 0-3.62 22.31c.57.11.78-.25.78-.55v-2.13c-3.19.69-3.86-1.35-3.86-1.35-.52-1.32-1.27-1.68-1.27-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.75 2.67 1.25 3.32.96.1-.74.4-1.25.73-1.54-2.54-.29-5.22-1.27-5.22-5.66 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.45.11-3.03 0 0 .96-.31 3.15 1.17a10.8 10.8 0 0 1 5.73 0c2.19-1.48 3.15-1.17 3.15-1.17.62 1.58.23 2.74.11 3.03.74.8 1.18 1.83 1.18 3.08 0 4.4-2.68 5.37-5.23 5.65.41.36.78 1.06.78 2.13v3.14c0 .3.21.67.79.55A11.45 11.45 0 0 0 12 .8Z"/>'
 }
@@ -650,19 +649,27 @@ function loginArt(){
  <rect x="213" y="37" width="54" height="55" rx="16" fill="#184ce2" opacity=".26" filter="url(#shadow)"/><rect x="211" y="29" width="58" height="58" rx="16" fill="url(#bars1)" stroke="#fff" stroke-width="1.8"/>
  <path d="M224 55v6m8-12v18m8-25v32m8-24v16m8-11v6" fill="none" stroke="white" stroke-width="4.5" stroke-linecap="round"/></svg>`
 }
-const loginNames={apple:'Apple',google:'Google',github:'GitHub',email:'邮箱'}
+const loginNames=Object.freeze({google:'Google',github:'GitHub',email:'邮箱'})
 let methodView='',methodTarget='',methodOwner='',methodKeep=''
 function exitMethods(){methodView=methodTarget=methodOwner=methodKeep=''}
+function resetExpiredMethods(a){
+ if(!methodOwner || (a?.email && methodOwner===a.owner))return
+ exitMethods()
+ accountConfirm=accountEmail=''
+ accountForm='chooser'
+ const field=$('#zvAuth #zvPass')
+ if(field){field.value='';field.blur()}
+}
 function methodNav(){if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings()}
 function loginChooser(btn){
  const identity=k=>`<button type="button" data-sync="startSocial" data-id="${k}" class="zv-choice zv-${k}" ${accountSending?'disabled':''}>${loginLogo(k)}使用 ${loginNames[k]} 登录</button>`
  return `<div class="zv-login">${loginArt()}<h3>登录 ZiVoice</h3><p>在不同的 Mac 上同步表达习惯和个人词典</p>
- <div class="zv-choices">${['apple','google','github'].map(identity).join('')}<div class="zv-or">或</div>
+ <div class="zv-choices">${Object.keys(loginNames).filter(k=>k!=='email').map(identity).join('')}<div class="zv-or">或</div>
  <button type="button" class="zv-choice" data-sync="showEmail">${loginLogo('email')}使用邮箱登录</button></div>
  <button class="zv-local" type="button" data-sync="stayLocal">继续在本机使用 ›</button></div>`
 }
 function identityView(a,btn){
- const methods=a.methods||[],target=methodTarget,methodName=loginNames[target],name=esc(a.email)
+ const methods=(a.methods||[]).filter(m=>Object.hasOwn(loginNames,m.method)),target=methodTarget,methodName=loginNames[target],name=esc(a.email)
  const id=esc(a.owner.slice(0,8).toUpperCase())
  const entry=k=>methods.find(m=>m.method===k)
  const back=btn('closeMethods','返回账户')
@@ -698,6 +705,7 @@ function mergeCounts(a,r){
 }
 
 function accountPage(a){
+ resetExpiredMethods(a)
  const btn=(op,label,primary=false,id='')=>`<button type="button" class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending?'disabled':''}>${esc(label)}</button>`
  const note='<p class="zv-note">账户同步不传录音、转录正文、模型文件、快捷键或音频设置。B3 仍直接输出模型原稿。</p>'
  const local='<div class="row"><label><b>本地数据</b><p>历史和设备设置保存在这台 Mac。</p></label><button id="openData" class="pill">打开目录</button></div>'
@@ -706,7 +714,7 @@ function accountPage(a){
  if(!a.email){
    const mode=['verify','reset'].includes(a.stage)?a.stage:accountForm
    if(mode==='chooser'){
-     if(methodView==='social'&&loginNames[methodTarget])return html+`<div class="zv-hero"><b>使用 ${loginNames[methodTarget]} 继续？</b><p>${a.bound?'这台 Mac 保留着原账户资料，请使用已绑定的登录方式。':''}首次授权可能创建新账户，已验证的相同邮箱可能自动关联。已有其他登录方式时，建议先登录原账户，再到「管理登录方式」绑定。</p><p>登录后不会自动合并资料。</p><div class="zv-actions">${btn('methodBack','取消')}${btn('social','继续授权',true,methodTarget)}</div></div></section>`
+     if(methodView==='social'&&Object.hasOwn(loginNames,methodTarget))return html+`<div class="zv-hero"><b>使用 ${loginNames[methodTarget]} 继续？</b><p>${a.bound?'这台 Mac 保留着原账户资料，请使用已绑定的登录方式。':''}首次授权可能创建新账户，已验证的相同邮箱可能自动关联。已有其他登录方式时，建议先登录原账户，再到「管理登录方式」绑定。</p><p>登录后不会自动合并资料。</p><div class="zv-actions">${btn('methodBack','取消')}${btn('social','继续授权',true,methodTarget)}</div></div></section>`
      return html+loginChooser(btn)+'</section>'
    }
    const heading={login:'邮箱登录',signup:'注册账户',verify:'检查邮箱',recover:'找回密码',reset:'设置新密码'}[mode]
@@ -790,7 +798,7 @@ async function accountAction(op,id=''){
    args.owner=methodOwner;args.confirmed=true;args.keep=methodKeep;args.id=methodTarget
    if($('#zvPass')){args.password=$('#zvPass').value;$('#zvPass').value=''}
  }
- if(op==='social'&&(methodView!=='social'||id!==methodTarget))return
+ if(op==='social'&&(methodView!=='social'||id!==methodTarget||!Object.hasOwn(loginNames,id)||id==='email'))return
  accountEmail=$('#zvMail')?.value.trim()||accountEmail
  if(['goLogin','goSignup','goRecover','askLogout','askRemove','back'].includes(op)){
     accountConfirm=op==='askLogout'?'logout':op==='askRemove'?id:''
@@ -831,7 +839,7 @@ document.addEventListener('change',e=>{
     e.target.checked=false
  }else void accountAction('disable',key)
 })
-document.addEventListener('submit',e=>{if(e.target.id==='zvAuth'){e.preventDefault();void accountAction(['bind','unlink'].includes(methodView)?methodView:state.account?.stage==='reset'?'reset':accountForm)}})
+document.addEventListener('submit',e=>{if(e.target.id==='zvAuth'){e.preventDefault();void accountAction(state.account?.email&&methodOwner===state.account.owner&&['bind','unlink'].includes(methodView)?methodView:state.account?.stage==='reset'?'reset':accountForm)}})
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-sync]')
  if(b&&!b.disabled)void accountAction(b.dataset.sync,b.dataset.id)

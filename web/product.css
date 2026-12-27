@@ -203,7 +203,6 @@ button.em-line:hover{color:var(--blue)}
 .zv-account .zv-art{width:min(100%,420px);height:auto;margin:auto;display:block}
 .zv-choices{max-width:360px;margin:auto;display:grid;gap:10px}
 .zv-choices button.zv-choice{display:flex;align-items:center;justify-content:center;width:100%;height:46px;position:relative;border-radius:12px;background:var(--surface);color:inherit;border:1px solid var(--line);font:inherit;font-weight:550;cursor:pointer;box-shadow:0 2px 4px #18203206}
-.zv-choices button.zv-apple{background:#15161a;color:white;border-color:#15161a}
 .zv-choices button.zv-choice:hover{border-color:var(--blue)}
 .zv-login button.zv-local{border:none;background:none;color:var(--blue);font:inherit;cursor:pointer;margin-top:18px;padding:5px 9px}
 .zv-account .zv-logo{display:inline-flex;width:21px;height:21px;flex-shrink:0}

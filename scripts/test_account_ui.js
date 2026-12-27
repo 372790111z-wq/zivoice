@@ -48,18 +48,27 @@ const pick=async (op,id)=>{
  test($('#settingsScroll').scrollWidth<=$('#settingsScroll').clientWidth+1,'layout '+op)
 }
 const submit=async()=>{$('#zvAuth').requestSubmit();await wait()}
-test(document.querySelectorAll('.zv-choice').length===4,'login choices')
+test(document.querySelectorAll('.zv-choice').length===3,'login choices')
+test([...document.querySelectorAll('.zv-choice')].map(b=>b.dataset.id||b.dataset.sync).join()==='google,github,showEmail','exact methods')
+test(!$('#settingsBody').innerText.includes('Apple'),'no Apple entry')
+await accountAction('startSocial','apple')
+test(!document.querySelector('[data-sync="social"]')&&!calls.length,'stale action ignored')
 await press('stayLocal')
 test($('#settingsModal').hidden,'stay local')
 settingsOpen('账户')
-for(const id of ['apple','google','github']){
+for(const id of ['google','github']){
  await pick('startSocial',id);await press('methodBack')
 }
 test(!calls.length,'no call on cancel')
 await pick('startSocial','github');await press('social');await wait()
 await press('methods');await wait()
 test($('#settingsBody').innerText.includes('本次登录')&&!$('.zv-method i')&&!$('[data-sync="askUnlink"]'),'escaped and last protected')
-await pick('askBind','apple');await press('methodBack')
+fake.account.methods.push({method:'apple',label:'not visible'})
+renderSettings()
+test($$('.zv-method').length===3&&!$('[data-id="apple"]')&&!$('[data-sync="askUnlink"]'),'no stale identity or false fallback')
+await accountAction('askBind','apple');test(!$('#zvAuth'),'unsupported bind')
+fake.account.methods.pop()
+await pick('askBind','google');await press('methodBack')
 test(!calls.includes('bind'),'cancel link')
 await pick('askBind','email')
 test($('#zvPass').minLength===8,'password limit')
@@ -71,7 +80,13 @@ await pick('keep','email')
 $('#zvPass').value='simulated';await submit()
 test(!$('[data-sync="askUnlink"][data-id="google"]'),'unlink')
 test(calls.join()==='social,methods,bind,bind,unlink','no implicit merge')
-await press('askLogout');await press('logout');await wait()
+await pick('askUnlink','github');await pick('keep','email')
+const previous=$('#zvPass')
+previous.value='simulated';previous.focus()
+fake.account.email='';delete fake.account.owner;delete fake.account.methods
+render()
+test(!previous.value&&!previous.isConnected&&!methodOwner&&!methodView,'expiration clears focused verification field')
+test(!!$('[data-sync="showEmail"]'),'expired session can log in again')
 calls=[]
 await press('showEmail');await press('goSignup');test($('#zvPass').minLength===8,'minimum')
 $('#zvMail').value='test@example.com'

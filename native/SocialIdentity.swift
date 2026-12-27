@@ -2,13 +2,29 @@ import AppKit
 import AuthenticationServices
 import Foundation
 
+// A timeout, cancellation and browser reply can race. Only the first
+// completion of the current attempt may resume its continuation.
+struct AuthorizationAttempt {
+    private var active:UUID?
+    mutating func start()->UUID {
+        let id=UUID()
+        active=id
+        return id
+    }
+    mutating func consume(_ id:UUID)->Bool {
+        guard active==id else{return false}
+        active=nil
+        return true
+    }
+}
+
 // Only the system authentication session sees the provider sign-in page.
 // There is no web-view API for arbitrary destinations, tokens or callbacks.
 @MainActor final class IdentityBrowser: NSObject, ASWebAuthenticationPresentationContextProviding {
     weak var window: NSWindow?
     private var session: ASWebAuthenticationSession?
     private var continuation: CheckedContinuation<URL,Error>?
-    private var attempt: UUID?
+    private var attempt=AuthorizationAttempt()
     private var timeout: Task<Void,Never>?
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -17,9 +33,8 @@ import Foundation
 
     func authorize(_ url:URL) async throws ->URL {
         guard session == nil, window?.isVisible == true else { throw ZiError("请在 ZiVoice 的账户页重新操作。") }
-        let id=UUID()
+        let id=attempt.start()
         return try await withCheckedThrowingContinuation { reply in
-            attempt=id
             continuation=reply
             let browser=ASWebAuthenticationSession(url:url,callbackURLScheme:"com.zivoice.desktop") { [weak self] result,_ in
                 Task { @MainActor in
@@ -41,8 +56,8 @@ import Foundation
         }
     }
     private func finish(_ id:UUID,result:URL?,message:String) {
-        guard id==attempt,let reply=continuation else{return}
-        attempt=nil;continuation=nil;timeout?.cancel();timeout=nil
+        guard let reply=continuation,attempt.consume(id) else{return}
+        continuation=nil;timeout?.cancel();timeout=nil
         let browser=session;session=nil
         if let result {reply.resume(returning:result)}
         else {browser?.cancel();reply.resume(throwing:ZiError(message))}
@@ -50,14 +65,13 @@ import Foundation
 }
 
 enum LoginMethod:String,CaseIterable,Codable {
-    case apple,google,github,email
+    case google,github,email
     var title:String {
-        switch self {case .apple:return "Apple";case .google:return "Google";case .github:return "GitHub";case .email:return "邮箱"}
+        switch self {case .google:return "Google";case .github:return "GitHub";case .email:return "邮箱"}
     }
     func permits(_ url:URL)->Bool {
         guard url.scheme=="https",url.user==nil,url.password==nil,url.port==nil,url.fragment==nil else{return false}
         switch self {
-        case .apple:return url.host=="appleid.apple.com" && url.path=="/auth/authorize"
         case .google:return url.host=="accounts.google.com" && ["/o/oauth2/auth","/o/oauth2/v2/auth"].contains(url.path)
         case .github:return url.host=="github.com" && url.path=="/login/oauth/authorize"
         case .email:return false
@@ -130,8 +144,8 @@ extension SyncAPI {
         let data=try await transport.request("auth/v1/settings",[:],nil)
         return try JSONDecoder().decode(Settings.self,from:data).external[provider.rawValue]==true
     }
-    func completeAuthorization(_ callback:URL,proof:PendingMail)async throws->Login {
-        guard Date().timeIntervalSince(proof.created)<300 else{throw ZiError("授权已过期。")}
+    func completeAuthorization(_ callback:URL,proof:PendingMail,now:Date=Date())async throws->Login {
+        guard (0..<300).contains(now.timeIntervalSince(proof.created)) else{throw ZiError("授权已过期。")}
         guard let parts=URLComponents(url:callback,resolvingAgainstBaseURL:false),
               parts.scheme=="com.zivoice.desktop",parts.host=="auth",parts.percentEncodedPath=="/complete",
               parts.user==nil,parts.password==nil,parts.port==nil,
