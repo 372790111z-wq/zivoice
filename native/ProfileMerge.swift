@@ -11,6 +11,7 @@ struct SyncProfile:Codable,Equatable {
     var edits=[EditReceipt]()
 }
 struct SyncOwner:Codable {
+    var pairEpoch:UUID?,partner:UUID?,principal:UUID?
     var user:UUID
     var project:String
     var scope=SyncScope()

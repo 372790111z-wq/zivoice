@@ -51,7 +51,7 @@ final class TestCloud:AccountTransport {
         let current=(body["installation_id"] as? String).flatMap(UUID.init(uuidString:)) ?? user
         devicesSeen.insert(current)
         var devices=[SyncDevice(id:current,name:"Mac M5",current:true,seen:0)]
-        if route.hasSuffix("_v2") {
+        if route.hasSuffix("_v3") {
             require(body["installation_id"] != nil && body["report"] != nil,"v2 report")
             if body["op"] as? String=="rename" {name=body["new_name"] as! String}
             if body["op"] as? String=="remove" {removed=true}

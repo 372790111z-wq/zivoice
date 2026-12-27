@@ -40,6 +40,7 @@ struct SyncReply:Codable {
     let devices:[SyncDevice]
     let unchanged:Bool
     let profile:SyncProfile?
+    var epoch:UUID?,partner:UUID?,principal:UUID?
 }
 struct Login:Codable {
     struct User:Codable {let id:UUID;let email:String}
@@ -98,7 +99,7 @@ struct SupabaseTransport:AccountTransport {
         }
         guard (req.httpBody?.count ?? 0)<6_000_000 else{throw ZiError("同步数据超过单次上限，已保留在本机。")}
         let (data,response)=try await Self.session.data(for:req)
-        guard let http=response as? HTTPURLResponse, data.count<8_000_000 else{throw ProfileMerge.invalid}
+        guard let http=response as? HTTPURLResponse, data.count<(route=="rest/v1/rpc/zv_pair" ? 22_000_000:8_000_000) else{throw ProfileMerge.invalid}
         if http.statusCode>=400,route.hasPrefix("auth/"),
            let result=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
            let kind=result["error_code"] as? String ?? result["code"] as? String {
@@ -132,6 +133,7 @@ struct SyncAPI {
     let device:String
     var installation:UUID? = nil
     var report:DeviceReport? = nil
+    var pairEpoch:UUID?
     static var mac:String {
         var size=0
         guard sysctlbyname("machdep.cpu.brand_string",nil,&size,nil,0)==0,size>0 else{return "Mac"}
@@ -198,7 +200,8 @@ struct SyncAPI {
             }
             body["patch"]=changes
         }
-        let data=try await transport.request(installation==nil ? "rest/v1/rpc/zv_exchange_v1":"rest/v1/rpc/zv_exchange_v2",body,session.access_token)
+        if let pairEpoch {body["epoch"]=pairEpoch.uuidString}
+        let data=try await transport.request(installation==nil ? "rest/v1/rpc/zv_exchange_v1":"rest/v1/rpc/zv_exchange_v3",body,session.access_token)
         let result=try JSONDecoder().decode(SyncReply.self,from:data)
         guard result.user==session.user.id,result.revision>=0,result.devices.filter(\.current).count==1 else {throw SyncFailure.retryLogin}
         return result

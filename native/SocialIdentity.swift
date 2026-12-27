@@ -153,7 +153,7 @@ extension SyncAPI {
         let items=parts.queryItems ?? []
         if items.contains(where:{$0.name=="error" || $0.name=="error_code"}) {
             if items.contains(where:{$0.name=="error_code" && $0.value=="identity_already_exists"}) {
-                throw ZiError("该登录方式已被其他账户使用。请换一个账号，两个账户的资料不会合并。")
+                throw ZiError("该登录方式已被其他账户使用。如需合并资料，请在管理登录方式中选择合并已有账户。")
             }
             throw ZiError("未取得授权。请核对登录方式或重试。")
         }

@@ -83,6 +83,186 @@ struct SyncRetry {
         var merge:ProfileMerge
         var choices=[String:Term]()
     }
+    private var pair:PairDraft?
+    private var pairExpiry:Task<Void,Never>?
+    private var pairResult:String?
+    private func finishPair(){
+        pairExpiry?.cancel();pairExpiry=nil
+        let logins=[pair?.primary,pair?.secondary].compactMap{$0}
+        pair=nil
+        for login in logins {Task{[weak self] in await self?.releaseTemporary(login)}}
+    }
+    private func pairAction(_ op:String,_ args:[String:Any],_ login:Login)async throws{
+        let uid=login.user.id
+        guard args["owner"] as? String==uid.uuidString,review==nil else{throw SyncFailure.stale}
+        if op=="pairDone"{guard pair==nil else{throw SyncFailure.stale};pairResult=nil;return}
+        if op=="pairStart" {
+            guard pair==nil,let own=try owner(),own.user==uid,!own.signedOut,
+                  let first=LoginMethod(rawValue:args["first"] as? String ?? ""),
+                  let second=LoginMethod(rawValue:args["id"] as? String ?? ""),
+                  own.partner != nil || (second != .email && first != second) else{throw SyncFailure.stale}
+            let who=try await api.identityList(login)
+            guard who.id==uid,who.entry(first) != nil,own.partner != nil || who.entry(second)==nil else{throw ZiError("请在管理登录方式中核对两个账户。")}
+            let split=own.partner != nil
+            guard split == (args["split"] as? Bool ?? false) else{throw SyncFailure.stale}
+            guard own.scope==PairSelection.scope,!own.paused else{throw ZiError("请先开启词典和学习同步，核对两边的最新资料。")}
+            try await synchronize(login,own.scope,incremental:false)
+            guard let saved=try owner(),saved.partner==own.partner,saved.pairEpoch==own.pairEpoch,
+                  saved.issues?.isEmpty != false,!dirty,idle() else{throw ZiError("请先处理本机同步差异，再合并或恢复。")}
+            pairResult=nil
+            let draft=PairDraft(split:split,first:first,second:second)
+            pair=draft;notice=""
+            let token=draft.id
+            pairExpiry=Task{[weak self] in
+                try? await Task.sleep(nanoseconds:420_000_000_000)
+                guard !Task.isCancelled,let self,self.pair?.id==token,!self.busy else{return}
+                self.finishPair();self.problem="验证已过期，未提交任何变动。请重新验证。";self.changed();self.wake()
+            }
+            return
+        }
+        guard var d=pair,d.id.uuidString==args["flow"] as? String else{throw SyncFailure.stale}
+        if op=="pairCancel"{finishPair();return}
+        guard !d.expired,let own=try owner(),own.user==uid,!own.signedOut,own.scope==PairSelection.scope,!own.paused,
+              (own.partner != nil)==d.split else{throw SyncFailure.stale}
+        let id=args["id"] as? String ?? ""
+        if op=="pairVerify" {
+            guard ["0","1"].contains(id),d.preview==nil,(id=="0" ? d.primary:d.secondary)==nil else{throw SyncFailure.stale}
+            let method=id=="0" ? d.first:d.second
+            let auth:Login
+            if method == .email {
+                guard let v=try await api.auth("login",email:id=="0" ? login.user.email:(args["email"] as? String ?? ""),password:args["password"] as? String ?? "",mail:nil) else{throw SyncFailure.retryLogin}
+                auth=v
+            }else{auth=try await checkedBrowserLogin(method)}
+            do {
+                let confirmed=try await api.identityList(auth)
+                guard confirmed.id==auth.user.id,confirmed.entry(method) != nil,
+                      (id=="0" ? confirmed.id==uid : confirmed.id != uid && (own.partner==nil || own.partner==confirmed.id)),
+                      auth.access_token != login.access_token,!d.expired,idle(),pair?.id==d.id else{
+                    throw ZiError("验证返回的账户不匹配。请重新选择对应的登录身份。")
+                }
+                if id=="0"{d.primary=auth}else{d.secondary=auth}
+                pair=d
+            }catch{await releaseTemporary(auth);throw error}
+            return
+        }
+        guard let left=d.primary,let right=d.secondary,left.user.id==uid,uid != right.user.id else{throw SyncFailure.stale}
+        let purpose=d.split ? "split":"merge"
+        var request:[String:Any]=["purpose":purpose,"peer":right.user.id.uuidString]
+        if let epoch=own.pairEpoch {request["expected_pair"]=epoch.uuidString}
+        if op=="pairPreview" {
+            guard d.preview==nil,!dirty else{throw SyncFailure.stale}
+            let local=try source()
+            struct Proof:Decodable{let ticket:UUID}
+            do{
+                let proof:Proof=try await api.pairRPC(right,"prove",["purpose":purpose,"peer":uid.uuidString])
+                request["proof"]=proof.ticket.uuidString
+                let p:PairPreview=try await api.pairRPC(left,"preview",request)
+                guard p.user==uid,p.peer==right.user.id,p.units.count==3,
+                    (p.current != nil)==d.split,p.revision==own.revision,
+                    !d.expired,try source()==local,!dirty,idle() else{throw SyncFailure.stale}
+                if d.split {_=try PairSelection.unpack(p.left);_=try PairSelection.unpack(p.right)}
+                else{d.selection=try PairSelection(p.left,p.right,[:])}
+                d.preview=p;d.proof=proof.ticket;d.local=local;pair=d
+            }catch{finishPair();throw error}
+            return
+        }
+        guard let p=d.preview,let ticket=d.proof,let local=d.local else{throw SyncFailure.stale}
+        if op=="pairChoose" {
+            guard let pick=args["second"] as? Bool,d.selection?.diff.contains(where:{$0.key==id})==true else{throw SyncFailure.stale}
+            d.choices[id]=pick
+            d.selection=try PairSelection(p.left,p.right,d.choices)
+            pair=d;return
+        }
+        guard op=="pairCommit",args["confirmed"] as? Bool==true,try source()==local,!dirty,idle() else{throw SyncFailure.stale}
+        request["proof"]=ticket.uuidString
+        let final:SyncProfile
+        if d.split {final=p.left}
+        else{
+            guard let selection=d.selection,selection.diff.allSatisfy({d.choices[$0.key] != nil}) else{throw ZiError("请先处理全部冲突。")}
+            final=selection.output
+            guard var payload=try JSONSerialization.jsonObject(with:encoder.encode(final)) as? [String:Any] else{throw ProfileMerge.invalid}
+            // Require explicit accounting for IDs folded into other IDs or excluded by a choice.
+            payload["foldedWords"]=Set((p.left.words+p.right.words).map(\.id)).subtracting(final.words.map(\.id)).sorted()
+            payload["foldedHabits"]=Set((p.left.habits+p.right.habits).map(\.id)).subtracting(final.habits.map(\.id)).sorted()
+            request["result_profile"]=payload
+        }
+        _=try PairSelection.unpack(final)
+        try saveCopy(d.split ? "beforeSplit":"beforePair",uid)
+        let ack:PairStatus
+        do{ack=try await api.pairRPC(left,"commit",request)}
+        catch SyncFailure.stale {throw SyncFailure.stale}
+        catch{
+            finishPair();dirty=true
+            throw ZiError("未收到提交确认。已保存本机备份，请先同步核对账户状态，不要重复提交。")
+        }
+        finishPair();dirty=true
+        guard ack.user==uid,let epoch=ack.epoch,let revision=ack.revision,try source()==local,idle() else{
+            throw ZiError("云端已提交，本机有变化。请同步核对，现有资料已备份。")
+        }
+        try installPair(final,own,epoch,d.split ? nil:right.user.id,d.split ? nil:uid,revision,split:d.split)
+        pairResult=d.split ? "split":"merge"
+    }
+
+    private func installPair(_ remote:SyncProfile,_ own:SyncOwner,_ epoch:UUID,_ partner:UUID?,_ principal:UUID?,_ revision:Int,split:Bool)throws{
+        var local=try PairSelection.unpack(remote)
+        if !split {
+            var memory=store.state.m5ShadowV1 ?? emptyMemory
+            memory.habits=local.memory.habits
+            memory.acceptReceipts(remote.edits)
+            local.memory=memory;local.style=store.state.styleProfile
+        }
+        var next=SyncOwner(user:own.user,project:project)
+        next.pairEpoch=epoch;next.partner=partner;next.principal=principal
+        next.scope=own.scope;next.base=remote;next.base.edits=[]
+        next.acknowledgedEdits=remote.edits.count;next.revision=revision
+        next.last=Date();next.paused=split;next.manualPause=split
+        try persist(next,profile:local)
+        retryPolicy=SyncRetry();dirty=false;review=nil;clearCopies();peers=[];syncGeneration=UUID()
+        notice=split ? "已恢复原账户，当前设备暂停同步。合并期间的资料已单独备份。":"账户已合并，两个登录方式共用一份资料。"
+    }
+    private func handleTransition(_ saved:SyncOwner?,_ reply:SyncReply,_ scope:SyncScope)throws->Bool{
+        guard saved?.pairEpoch != reply.epoch else{return false}
+        guard let saved,let epoch=reply.epoch,let remote=reply.profile else{throw SyncFailure.stale}
+        guard scope==PairSelection.scope else{throw ZiError("账户归属发生变化，请同时选择词典和学习资料后核对。")}
+        try saveCopy("transition",saved.user)
+        // An independent account on a new machine may already have a past split.
+        // Keep local guest data and pass through the normal three-way merge.
+        if saved.partner==nil && (reply.partner==nil || saved.last==nil) {
+            var next=saved
+            next.pairEpoch=epoch;next.partner=reply.partner;next.principal=reply.principal
+            try persist(next)
+            return false
+        }
+        if saved.partner != nil {
+            try installPair(remote,saved,epoch,reply.partner,reply.principal,reply.revision,split:true)
+            notice="账户资料已变化。已备份本机旧资料并暂停同步，请核对后恢复同步。"
+        }else{
+            // Reconcile edits made offline against the last acknowledged base. Never push the old base.
+            var next=saved
+            next.pairEpoch=epoch;next.partner=reply.partner;next.principal=reply.principal
+            next.revision=reply.revision;next.needsInitialMerge=true
+            next.base=SyncProfile();next.termIDs=[:];next.acknowledgedEdits=nil
+            let previous=LocalProfile(store.state,seed:emptyMemory)
+            var delta=previous
+            if saved.last != nil {
+                let base=Dictionary(saved.base.words.map{($0.id,$0)},uniquingKeysWith:{a,_ in a})
+                delta.words.removeAll{w in base[saved.termIDs[w.id] ?? w.id].map{ProfileMerge.same($0,w)} ?? false}
+                delta.memory.habits.removeAll{h in saved.base.habits.contains{prior in prior.rule==h.rule && prior.disabled==h.disabled && Set(ProfileMerge.portable(h).evidence.map(\.fingerprint)).isSubset(of:Set(prior.evidence.map(\.fingerprint))) }}
+            }
+            let merged=try ProfileMerge(local:delta,owner:next,remote:remote,scope:scope)
+            next=merged.owner
+            // This is a local reconciliation only. Resume compares against the
+            // actual server snapshot until the server acknowledges our delta.
+            next.base=remote;next.base.edits=[]
+            next.needsInitialMerge=true;next.acknowledgedEdits=nil
+            next.paused=true;next.manualPause=true
+            try persist(next,profile:merged.profile)
+            dirty=false;review=nil;clearCopies();syncGeneration=UUID()
+            notice="已在本机核对合并资料，离线修改已备份。请确认后恢复同步。"
+        }
+        return true
+    }
+
     private var review:Review?
     private let encoder:JSONEncoder = {let e=JSONEncoder();e.outputFormatting = [.sortedKeys];return e}()
     private let decoder=JSONDecoder()
@@ -115,6 +295,7 @@ struct SyncRetry {
     }
     func pauseLearningForLocalReset()throws {
         guard !busy else{throw ZiError("请等待同步完成。")}
+        if pair != nil {finishPair()}
         guard var saved=try owner(),!saved.signedOut else{return}
         review=nil
         saved.scope.style=false
@@ -164,7 +345,7 @@ struct SyncRetry {
         dirty=true;review=nil;wake()
     }
     func wake(){
-        guard scheduled==nil,!busy,idle(),session != nil,review==nil,
+        guard pair==nil,scheduled==nil,!busy,idle(),session != nil,review==nil,
               let own=try? owner(),!own.paused,!own.signedOut,own.scope.any,
               dirty || Date().timeIntervalSince(lastAttempt)>300 else{return}
         scheduled=Task { [weak self] in
@@ -207,6 +388,12 @@ struct SyncRetry {
                 info["restored"]=own.restored==true
                 if let selectedCopy{info["selectedCopy"]=selectedCopy}
             }
+            if let saved, saved.user==current.user.id {
+                if let partner=saved.partner {info["partner"]=partner.uuidString}
+                if let principal=saved.principal {info["principal"]=principal.uuidString}
+            }
+            if let pair {info["pairFlow"]=pair.snapshot}
+            if let pairResult {info["pairResult"]=pairResult}
             if let currentMethod {info["currentMethod"]=currentMethod.rawValue}
             if let linked,linked.id==current.user.id {
                 info["methods"]=linked.rows
@@ -261,7 +448,7 @@ struct SyncRetry {
             let check=try await api.identityList(candidate)
             guard check.entry(kind) != nil else{throw ZiError("登录方式核对失败，请使用原账户登录。")}
             guard idle(),session==nil else{throw SyncFailure.stale}
-            try login(candidate,via:kind)
+            try await login(candidate,via:kind)
             linked=check
         } catch {
             await releaseTemporary(candidate)
@@ -276,6 +463,7 @@ struct SyncRetry {
         let user=try await api.identityList(login)
         linked=user
         if op=="methods" {return}
+        if (try owner())?.partner != nil {throw ZiError("请先在备份恢复中拆分账户，再单独修改登录方式。")}
         guard let displayed,displayed.id==uid,displayed.email==user.email,
               Set(displayed.identities)==Set(user.identities) else {
             throw ZiError("登录方式已变化，请核对最新列表后重试。")
@@ -348,8 +536,14 @@ struct SyncRetry {
     }
 
 
-    private func login(_ result:Login,via method:LoginMethod = .email)throws{
-        let own=try owner()
+    private func login(_ result:Login,via method:LoginMethod = .email)async throws{
+        var own=try owner()
+        if var old=own,old.signedOut,old.partner==result.user.id {
+            let status:PairStatus=try await api.pairRPC(result,"status")
+            guard status.user==result.user.id,status.partner==old.user,status.epoch==old.pairEpoch,
+                  status.epoch != nil,idle() else{throw SyncFailure.stale}
+            old.partner=old.user;old.user=result.user.id;own=old
+        }
         guard own==nil || own?.user==result.user.id else{
             throw ZiError("本机已有其他账户的资料。请登录原账户，未读取或上传其数据。")
         }
@@ -383,7 +577,7 @@ struct SyncRetry {
         }
         clearCopies();syncGeneration=UUID()
         let old=session
-        session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;stage="login";dirty=false
+        finishPair();pairResult=nil;session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;stage="login";dirty=false
         notice="已退出，原账户档案保留在本机。"
         try vault.save(nil)
         if let old {
@@ -393,7 +587,7 @@ struct SyncRetry {
     }
     private func source()throws->Data {try encoder.encode(LocalProfile(store.state,seed:emptyMemory))}
     private func plan(_ reply:SyncReply,scope:SyncScope,choices:[String:Term]=[:])throws->Review {
-        guard let remote=reply.profile,reply.user==session?.user.id else{throw ProfileMerge.invalid}
+        guard let remote=reply.profile,reply.user==session?.user.id,reply.epoch == (try owner())?.pairEpoch else{throw ProfileMerge.invalid}
         let own=try owner() ?? SyncOwner(user:reply.user,project:project)
         guard !own.signedOut,own.user==reply.user,reply.revision>=own.revision else{throw ProfileMerge.invalid}
         let local=LocalProfile(store.state,seed:emptyMemory)
@@ -465,10 +659,30 @@ struct SyncRetry {
         stop();if action != "auto"{retryPolicy=SyncRetry()};busy=true;notice="";problem=""
         defer{
             busy=false
-            if dirty && ["methods","bind","unlink","backup","backups","inspectBackup","rename","devices","defer","disable"].contains(action) {wake()}
+            if pair?.expired==true {
+                finishPair();problem="验证已过期，请重新验证。"
+            }
+            if dirty && (action.hasPrefix("pair") || ["methods","bind","unlink","backup","backups","inspectBackup","rename","devices","defer","disable"].contains(action)) {wake()}
             if action != "auto" || !problem.isEmpty || !notice.isEmpty || review != nil {changed()}
         }
         do {
+            if action.hasPrefix("pair"){
+                do{
+                    if action=="pairCancel" || action=="pairDone" {
+                        guard let session else{throw SyncFailure.stale}
+                        try await pairAction(action,args,session)
+                    }else{try await pairAction(action,args,try await authenticated())}
+                }
+                catch SyncFailure.stale {finishPair();problem="资料或验证状态已变化。请重新验证并查看最新预览。"}
+                catch SyncFailure.retryLogin {finishPair();problem="验证未完成或已过期，请重新验证两个账户。"}
+                catch let e as ZiError {problem=e.message}
+                catch {problem="无法核对账户。请检查网络后重试。"}
+                return
+            }
+            if pair != nil {
+                if action=="logout"{finishPair()}
+                else{if action != "auto"{problem="请先完成或退出账户合并。"};return}
+            }
             if action=="social" || ["methods","bind","unlink"].contains(action) {
                 // A failed browser exchange must not expire the existing session.
                 do {
@@ -557,7 +771,7 @@ struct SyncRetry {
                 let request=action=="login" ? nil : PendingMail(email:email,recovery:action=="recover")
                 let auth=try await api.auth(action,email:email,password:password,mail:request)
                 pending=request;recovery=nil
-                if let auth {guard idle() else{throw SyncFailure.stale};pending=nil;try login(auth);if args["automatic"] as? Bool==true {try await beginLoginSync()}}
+                if let auth {guard idle() else{throw SyncFailure.stale};pending=nil;try await login(auth);if args["automatic"] as? Bool==true {try await beginLoginSync()}}
                 else {stage="verify";notice="请保持 ZiVoice 运行，在这台 Mac 打开邮件中的链接。"}
                 return
             }
@@ -586,7 +800,7 @@ struct SyncRetry {
             guard scope.any else{throw ZiError("请至少选择一类数据。")}
             try await synchronize(current,scope,incremental:action=="auto",preview:action=="preview")
         } catch SyncFailure.retryLogin {
-            clearCopies();session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;problem="登录已过期或设备已移除，请重新登录。"
+            clearCopies();finishPair();pairResult=nil;session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;problem="登录已过期或设备已移除，请重新登录。"
             if var saved=try? owner(){saved.manualPause=saved.manualPause ?? saved.paused;saved.paused=true;try? persist(saved)}
             try? vault.save(nil)
         } catch SyncFailure.stale {
@@ -683,6 +897,7 @@ struct SyncRetry {
     }
     private func client(_ saved:SyncOwner?,profile:LocalProfile?=nil)->SyncAPI {
         var c=api
+        c.pairEpoch=saved?.pairEpoch
         if c.installation != nil,let own=saved {
             let scope=own.scope
             let words=profile?.words ?? store.state.terms
@@ -727,6 +942,7 @@ struct SyncRetry {
             var reply=try await client(saved).exchange(current,scope:scope,expected:incremental && saved?.needsInitialMerge != true && !(dirty && scope.words && saved?.issues?.isEmpty==false) ? saved?.revision:nil)
             guard idle(),try before==source() else{dirty=true;throw SyncFailure.stale}
             peers=reply.devices
+            if try handleTransition(saved,reply,scope){return}
             if reply.unchanged {
                 guard dirty,let saved else{return}
                 // Revision check proves the selected base is still current.
@@ -739,7 +955,7 @@ struct SyncRetry {
                     prior.habits=saved.base.habits
                     prior.edits=Array(all.prefix(n))
                 }
-                reply=SyncReply(user:reply.user,revision:reply.revision,devices:reply.devices,unchanged:false,profile:prior)
+                reply=SyncReply(user:reply.user,revision:reply.revision,devices:reply.devices,unchanged:false,profile:prior,epoch:saved.pairEpoch,partner:saved.partner,principal:saved.principal)
             }
             let proposal=try plan(reply,scope:scope)
             if preview {review=proposal;return}

@@ -668,6 +668,99 @@ function loginChooser(btn){
  <button type="button" class="zv-choice" data-sync="showEmail">${loginLogo('email')}使用邮箱登录</button></div>
  <button class="zv-local" type="button" data-sync="stayLocal">继续在本机使用 ›</button></div>`
 }
+let pairUI={id:null,step:0,index:0,leave:false}
+function pairEntry(a,btn){
+ const linked=(a.methods||[]).map(x=>x.method).filter(k=>Object.hasOwn(loginNames,k))
+ if(!linked.length)return ''
+ const first=linked.includes(a.currentMethod)?a.currentMethod:linked.find(k=>k!=='email')||linked[0]
+ const other=a.partner?[...['google','github'].filter(k=>!linked.includes(k)),...['google','github'].filter(k=>linked.includes(k)),'email']:['google','github'].filter(k=>!linked.includes(k))
+ if(!other.length)return ''
+ return `<div class="zv-hero zv-pair-entry"><b>${a.partner?'恢复合并前的两个账户':'已有另一个 ZiVoice 账户？'}</b>
+ <p>${a.partner?'重新验证两边，核对备份后可以拆分。':'如果另一种登录方式已经有自己的词典和学习资料，请合并已有账户。单独绑定不会迁移资料。'}</p>
+ <div class="zv-actions">用 <select aria-label="验证当前账户" id="pairFirst">${linked.map(k=>'<option value="'+k+'" '+(k===first?'selected':'')+'>'+loginNames[k]+'</option>').join('')}</select> 验证本账户
+ ${other.map(k=>btn('pairStart',(a.partner?'与 ':'合并 ')+loginNames[k]+(a.partner?' 拆分':' 账户'),true,k)).join('')}</div></div>`
+}
+function pairPage(a,btn){
+ const d=a.pairFlow
+ if(!d){
+   const split=a.pairResult==='split'
+   return `<div class="zv-hero"><h3>${split?'已恢复两个独立账户':'账户已合并'}</h3>
+   <p>${split?'两个账户分别登录。本机同步已暂停。恢复前的资料已另行备份。':'两个登录身份共用一份词典和学习资料。离线设备更新后会先核对改动。'}</p>
+   <p>当前词典 ${a.wordsCount} 条 · 累计修改 ${a.editsCount} 次</p>
+   <div class="zv-actions">${btn('pairDone','查看备份',false,'copies')}${btn('pairDone','完成',true)}</div></div>`
+ }
+ if(pairUI.id!==d.id)pairUI={id:d.id,step:d.counts?1:0,index:0,leave:false}
+ const v=pairUI, names=[d.first,d.second].map(k=>loginNames[k]),split=d.split
+ const steps=split?['验证身份','核对备份','确认恢复']:['验证身份','合并预览','处理冲突','确认合并']
+ const issues=d.issues||[],chosen=k=>Object.hasOwn(d.choices,k),pending=issues.filter(i=>!chosen(i.key))
+ const back=btn('pairPrev','上一步'),cancel=btn('pairLeave','退出'),next=(text,ok=true)=>ok?btn('pairNext',text,true):'<button disabled class="pill zv-primary">'+esc(text)+'</button>'
+ let body='',actions=''
+ if(v.leave||d.expired)return `<div class="zv-hero"><b>${d.expired?'验证已过期':'退出本次操作？'}</b><p>已验证的身份与未提交的选择会清空，账户资料不变。</p><div class="zv-actions">${d.expired?'':btn('pairStay','继续操作')}${btn('pairCancel','确认退出',true)}</div></div>`
+ if(!v.step){
+   body=`<h3>${split?'恢复合并前的账户':'合并两个 ZiVoice 账户'}</h3><p>请分别验证两个账户。验证后核对邮箱和编号，确认前不会${split?'拆分':'合并'}。若验证了错误账户，请退出重试。</p>
+   <div class="pairSides">${names.map((name,i)=>`<div><div class="pairLabel">${loginLogo(i?d.second:d.first)}<b>${name}</b></div>
+   <p>${i?'另一个账户':'当前账户'} · ${esc(d.emails[i]||(!i?a.email:'待验证'))}</p>
+   ${d.verified[i]?'<b class="pairOK">✓ 已验证</b>':((i?d.second:d.first)==='email'?(i?'<input id="pairMail" type="email" placeholder="另一账户邮箱" autocomplete="off">':'')+'<input id="pairPassword'+i+'" placeholder="账户密码" type="password" autocomplete="off">':'')+btn('pairVerify','验证 '+name,!i||d.verified[0],String(i))}</div>`).join('')}</div>
+   <p>授权由系统处理，验证限时 7 分钟。仅同步词典和学习资料。录音、转录正文及模型留在原设备。</p>`
+   actions=next(split?'查看恢复预览':'查看合并预览',d.verified.every(Boolean))
+ }else if(v.step===1){
+   const totals=d.counts.map((a,i)=>[...a,d.devices[i]])
+   body=`<h3>${split?'恢复预览':'合并预览'}</h3>
+   <p>${names[0]} · ${esc(d.emails[0])} · ${esc(a.owner.slice(0,8))}　 /　${names[1]} · ${esc(d.emails[1])} · ${esc(d.peer.slice(0,8))}</p>
+   <p>${split?'前两列是合并前的原始备份，恢复后各自登录。备份时间 '+zvDate(d.created):'保留当前主账户。相同修改按编号只计一次，冲突选择后重新计算。'}</p>
+   <table><thead><tr><th>资料类型</th><th>${names[0]}</th><th>${names[1]}</th>${split?'':'<th>合并减少</th>'}<th>${split?'当前':'预计合并后'}</th></tr></thead><tbody>
+   ${['个人词典','纠正写法','表达习惯','修改记录','在线会话设备'].map((label,i)=>`<tr><th>${label}</th><td>${totals[0][i]}</td><td>${totals[1][i]}</td>${split?'':'<td>'+Math.max(0,totals[0][i]+totals[1][i]-totals[2][i])+'</td>'}<td>${totals[2][i]}</td></tr>`).join('')}</tbody></table>
+   <p>${split?'合并后的修改会另存快照，不自动分配给任一账户。':issues.length?'含 '+issues.length+' 项冲突，待选择 '+pending.length+' 项。预估以当前选择为准，未选项暂按第一列计算。':'没有需要手动处理的冲突。'}</p>`
+   actions=back+next(issues.length?'处理冲突':split?'核对恢复范围':'核对合并内容')
+ }else if(v.step===2&&!split){
+   const i=issues[v.index]
+   body=`<div class="zs-line"><b>第 ${v.index+1} / ${issues.length} 项 · ${esc(i.title)}</b><span>待选 ${pending.length} 项</span></div>
+   <p>选择要保留的版本，另一个版本仍会保存在原始备份中。</p><div class="pairSides">${names.map((n,k)=>`<div class="${d.choices[i.key]===!!k?'pairSelected':''}"><b>${n}</b><p>${esc(k?i.second:i.first)}</p>${btn('pairChoose',d.choices[i.key]===!!k?'✓ 已选择':'保留此版本',d.choices[i.key]===!!k,String(k))}</div>`).join('')}</div>`
+   actions=back+btn('pairLater','稍后处理')+next(v.index+1<issues.length?'下一项':'确认选择',chosen(i.key))
+ }else{
+   body=`<h3>${split?'确认恢复两个账户？':'确认合并？'}</h3><p>${esc(d.emails[0])} · ${esc(a.owner.slice(0,8))}　与　${esc(d.emails[1])} · ${esc(d.peer.slice(0,8))}</p>
+   <div class="zv-hero">${split?'先备份当前合并资料，再还原两份原始资料。两边恢复独立登录并暂停同步。':'将同时备份原始资料。双方已有的所有登录方式都可以访问合并后的资料。请先在其他设备同步最新资料。旧版客户端在合并或拆分后需升级才能继续同步。'}<p>提交期间暂停同步写入。请不要关闭应用或开始口述。</p></div>
+   ${split?'':'<p>合并后 · '+d.counts[2][0]+' 个词条 · '+d.counts[2][2]+' 条表达习惯 · '+d.counts[2][3]+' 次修改</p>'}
+   ${issues.map(i=>'<p>'+esc(i.title)+' · '+esc(d.choices[i.key]?i.second:i.first)+'</p>').join('')}
+   <label class="pairConsent"><input id="pairAgree" type="checkbox">我已核对两个账户和资料，确认${split?'恢复并拆分':'备份并合并'}。</label>`
+   actions=back+btn('pairCommit',split?'确认恢复':'备份并合并',true).replace('<button ','<button disabled ')
+ }
+ return `<div class="pairPane"><div class="pairSteps">${steps.map((t,i)=>'<b class="'+(i===v.step?'on':'')+'">'+(i<v.step?'✓ ':i+1+' ')+t+'</b>').join('')}</div>
+ <div class="pairContent">${body}</div><div class="pairBottom">${cancel}<div class="zv-actions">${actions}</div></div></div>`
+}
+function pairActionArgs(args,a){
+ const {op,id}=args,d=a.pairFlow,v=pairUI
+ args.owner=a.owner
+ if(op==='pairStart'){
+   args.first=$('#pairFirst')?.value;args.split=!!a.partner
+   return !!args.first
+ }
+ if(op==='pairDone')return true
+ if(!d||d.id!==v.id)return false
+ args.flow=d.id
+ if(op==='pairLeave')v.leave=true
+ else if(op==='pairStay')v.leave=false
+ else if(op==='pairCancel')return true
+ else if(op==='pairVerify'){
+   if((id==='0'?d.first:d.second)==='email'){if(id==='1')args.email=$('#pairMail').value.trim();const field=$('#pairPassword'+id);args.password=field.value;field.value=''}
+   return true
+ }else if(op==='pairChoose'){
+   args.id=d.issues[v.index].key;args.second=id==='1';return true
+ }else if(op==='pairNext'){
+   if(v.step===0&&!d.counts){args.op='pairPreview';return d.verified.every(Boolean)}
+   if(v.step===2&&!d.split&&v.index+1<d.issues.length)v.index++
+   else v.step+=v.step===1&&!d.split&&!d.issues.length?2:1
+ }else if(op==='pairPrev'){
+   if(v.step===2&&!d.split&&v.index>0)v.index--
+   else v.step-=v.step===3&&!d.issues.length?2:1
+ }else if(op==='pairLater'){v.index=0;v.step=1}
+ else if(op==='pairCommit'){args.confirmed=!!$('#pairAgree')?.checked;return args.confirmed}
+ methodNav();return false
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='pairAgree'){const b=$('[data-sync="pairCommit"]');if(b)b.disabled=!e.target.checked||accountSending||!!state.account.busy}
+})
+
 function identityView(a,btn){
  const methods=(a.methods||[]).filter(m=>Object.hasOwn(loginNames,m.method)),target=methodTarget,methodName=loginNames[target],name=esc(a.email)
  const id=esc(a.owner.slice(0,8).toUpperCase())
@@ -680,10 +773,10 @@ function identityView(a,btn){
    if(!a.methods)return html+btn('methods','重新获取')
    for(const [k,title] of Object.entries(loginNames)){
      const linked=entry(k)
-     const action=k==='email'&&!linked&&!a.verifiedEmail?'<small>需先验证邮箱</small>':linked?(methods.length===1?'<small>唯一登录方式</small>':btn('askUnlink','解绑',false,k)):btn('askBind','绑定',false,k)
+     const action=a.partner?'<small>'+(linked?'已关联':'')+'</small>':k==='email'&&!linked&&!a.verifiedEmail?'<small>需先验证邮箱</small>':linked?(methods.length===1?'<small>唯一登录方式</small>':btn('askUnlink','解绑',false,k)):btn('askBind','绑定',false,k)
      html+=`<div class="row zv-method">${loginLogo(k)}<div><b>${title}${linked&&a.currentMethod===k?' · 本次登录':''}</b><small>${linked?esc(linked.label||'已绑定'):'尚未绑定'}</small></div>${action}</div>`
    }
-   return html+`<p class="zv-note">解绑前需验证保留的登录方式。授权已被其他账户占用时，不会合并两个账户的资料。</p><div class="zv-actions">${btn('methods','刷新登录方式')}</div>`
+   return html+pairEntry(a,btn)+`<p class="zv-note">解绑前需验证保留的登录方式。授权已被其他账户占用时，不会合并两个账户的资料。</p><div class="zv-actions">${btn('methods','刷新登录方式')}</div>`
  }
  if(!methodName)return back
  if(methodView==='bind'){
@@ -872,8 +965,9 @@ function zvSyncPanel(a,btn,status,home,footer){
      html+=group(choice?(choice.deleted?'将同步删除 · ':'将保留 · ')+esc(choice.text):'',btn('defer','稍后处理',false,id)+(v.pick?btn('resolve','确认并同步',true,id):''))
    }
  }else{
+   if(a.partner)html+=hero(group(info('账户合并前备份','重新验证两个账户后，查看原始备份并恢复。'),btn('methods','验证并恢复',true)))
    html+=group(info('本机备份','仅保存在这台 Mac，包含词典和学习资料。恢复前会再保存一份当前资料。'),btn('backup',zsReading?'读取中…':'立即备份',true))
-   const labels={first:'首次合并前',legacy:'旧版合并前',manual:'手动备份',restore:'恢复前',conflict:'处理冲突前',scope:'重新同步前'}
+   const labels={beforePair:'账户合并前',beforeSplit:'账户拆分前',transition:'账户变化前',first:'首次合并前',legacy:'旧版合并前',manual:'手动备份',restore:'恢复前',conflict:'处理冲突前',scope:'重新同步前'}
    for(const c of copies){
      const s=a.selectedCopy?.id===c.id&&v.copy===c.id?a.selectedCopy:null
      html+=group(info(labels[c.kind]||'本机备份',zvDate(c.date)+(c.words!=null?' · '+c.words+' 个词条 · '+c.changes+' 次修改':'')),s?btn('closeCopy','收起'):btn('inspectBackup','查看备份',false,c.id))
@@ -913,6 +1007,7 @@ function accountPage(a){
  const section='<section class="zv-account" data-annotation-id="zv-account-sync">'
  const feedback='<div role="status" aria-live="polite" id="zvStatus" class="'+(a.error||zvView.readError?'zv-warning':'')+'">'+esc(zvView.readError||a.error||a.notice||'')+'</div>'
  let html=section+feedback
+ if(a.email&&(a.pairFlow||a.pairResult))return html+pairPage(a,btn)+"</section>"
  if(a.restoring)return html+'<div class="zv-hero" role="status"><b>正在恢复登录状态…</b><p>本机口述可以正常使用。</p></div></section>'
  if(!a.email){
    const mode=['verify','reset'].includes(a.stage)?a.stage:accountForm
@@ -936,7 +1031,7 @@ function accountPage(a){
  const heading=`<div class="row zs-head"><label><b>${esc(a.email)}</b><p>${status} ${a.last?' · 上次同步 '+esc(new Date(a.last*1000).toLocaleString()):''}</p></label>${btn('askLogout','退出登录')}</div>`
  html+=heading
  if(!accountConfirm && methodView && methodOwner===a.owner && methodOwner)return html+identityView(a,btn)+'</section>'
- const home=!a.owner?'':'<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+' · 多种方式共用一份资料</p></label>'+btn('methods','管理登录方式')+'</div>'
+ const home=!a.owner?'':'<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+(a.partner?' · 已合并，主账户 '+esc(a.principal.slice(0,8)):' · 多种方式共用一份资料')+'</p></label>'+btn('methods','管理登录方式')+'</div>'
  if(accountConfirm){
    const out=accountConfirm==='logout'
    return html+`<div class="zv-hero"><b>${out?'退出当前账户？':'移除 '+esc(peers.find(p=>p.id===accountConfirm)?.name||'这台设备')+'？'}</b><p>${out?'本机暂停同步，原账户词典与学习资料单独保留。退出后仍可离线口述，重新登录原账户即可恢复。':'移除后此会话无法继续同步。已下载的数据和云端副本保留，重新登录可重新关联。'}</p>
@@ -954,6 +1049,7 @@ async function accountAction(op,id=''){
  if(op==='devices'&&state.account?.owner)return zsRefresh(zvView,'devices')
  const args={op,id}
  const account=state.account
+ if(op.startsWith('pair')&&!pairActionArgs(args,account))return
 
  const v=zvView
  v.readError=''
@@ -1027,7 +1123,7 @@ async function accountAction(op,id=''){
  accountSending=true;accountConfirm=''
  for(const field of $$('.zv-account input,.zv-account button'))field.disabled=true
  const status=$('#zvStatus')
- if(status)status.textContent='正在处理…'
+ if(status)status.textContent=op==='pairCommit'?'正在备份并提交，请稍候…':op==='pairVerify'?'等待身份验证…':'正在处理…'
  try{
     const next=await call('account',args)
     if(!next.account.error){
@@ -1042,7 +1138,13 @@ async function accountAction(op,id=''){
     else if(!next.account.error)accountForm=next.account.stage||'login'
     if(['bind','unlink','methods','social','login','logout','preview'].includes(op))$('#settingsScroll').scrollTop=0
     if(next.account.email||op==='logout')accountEmail=''
+    if(args.op==='pairPreview'&&next.account.pairFlow?.counts)pairUI.step=1
+    if(op.startsWith('pair')&&op!=='pairChoose'&&$('#settingsScroll'))$('#settingsScroll').scrollTop=0
+    if(op==='pairCommit'&&next.account.pairResult){v.tab='home';v.copy=null;v.issue=null}
     state=next
+    if(op==='pairDone'&&id==='copies'&&!next.account.error&&v===zvView&&next.account.owner===args.owner){
+      accountSending=false;zsNavigate('backups')
+    }
  }catch{state.account.error='操作未完成，请稍后重试。'}
  finally{accountSending=false;$('#zsPanel')?.querySelector(':focus')?.blur();$('#zvAuth')?.querySelector(':focus')?.blur();render()}
 }

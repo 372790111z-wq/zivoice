@@ -250,3 +250,23 @@ body.dark .zs-tabs [role=tab][aria-selected=true]{background:#3462df;color:#fff}
 #zsSearch{flex:1}
 #zsPanel summary{cursor:pointer;color:var(--blue)}
 @container (max-width:440px){.zs-diff{grid-template-columns:1fr}.zs-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.zs-line .zv-actions{gap:6px}}
+
+.zv-pair-entry{margin-top:16px}.zv-pair-entry select{font:inherit;color:inherit;background:var(--surface);padding:6px;border:1px solid var(--line);border-radius:8px}
+.zv-account .pairSteps,.pairBottom,.pairLabel,.pairConsent{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pairBottom{justify-content:space-between;border-top:1px solid var(--line);padding:13px 0;margin-top:14px}
+.pairSteps{font-size:13px;background:var(--panel);border-radius:12px;padding:5px;margin-bottom:18px}
+.pairSteps b{flex:1;text-align:center;white-space:nowrap;color:var(--muted);padding:8px 4px}
+.pairSteps .on{color:white;background:#2655dc;border-radius:9px}
+.pairPane h3{font-size:19px;margin:5px 0 12px}
+.pairContent p,.zv-pair-entry p{font-size:14px;line-height:1.6;color:var(--muted);margin:9px 0 12px}
+.pairSides{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:14px 0}
+.pairSides>div{min-width:0;padding:16px;border:1px solid var(--line);border-radius:14px}
+.pairSides>div.pairSelected{border-color:var(--blue);background:color-mix(in srgb,var(--blue) 7%,var(--surface))}
+.pairSides .pill{width:100%}.pairLabel svg{width:25px;height:25px}.pairOK{color:var(--blue)}
+.pairPane table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.pairPane :is(td,th){text-align:right;padding:9px 4px;border-bottom:1px solid var(--line)}
+.pairPane th:first-child{text-align:left}.pairPane td:last-child{color:var(--blue);font-weight:600}
+.pairConsent{margin:15px 0}.pairConsent input{width:16px;height:16px}
+#settingsScroll:has(.pairPane){padding-bottom:0}
+.pairBottom{position:sticky;bottom:0;background:var(--surface);z-index:1}
+@media(max-width:740px){.pairSides{grid-template-columns:1fr}.pairSteps{gap:2px;font-size:12px}.pairPane table{font-size:12px}}
