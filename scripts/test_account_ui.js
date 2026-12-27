@@ -8,7 +8,14 @@ const inbox=async ({action,args})=>{
  calls.push(args.op)
  if(args.op==='signup')a.stage='verify'
  if(args.op==='cancel'){a.stage='login';if(args.password)throw Error('unexpected password')}
- if(args.op==='login')a.email=args.email
+ if(['login','social'].includes(args.op)){
+   test(args.automatic===true,'automatic login')
+   Object.assign(a,{owner:uid,email:args.email||a.email,active:true,bound:true,generation:'rev1'})
+ }
+ if(args.op==='enable')a[args.id]=true
+ if(args.op==='inspectBackup')a.selectedCopy={id:'copy',words:1,changes:2,issues:0,difference:1}
+ if(args.op==='restore'){test(args.confirmed&&args.owner===uid,'confirmed');a.active=false;a.restored=true}
+ if(args.op==='resolve')test(args.generation==='rev1'&&args.owner===uid&&args.aliases.length===1&&args.name==='GitHub','manual merge')
  if(args.op==='disable')a[args.id]=false
  if(args.op==='preview')a.review={words:args.words,style:args.style,editsTotal:30,wordsTotal:32,remoteWords:12,remoteEdits:12}
  if(args.op==='apply'){delete a.review;a.active=true;a.bound=true}
@@ -100,20 +107,30 @@ $('#zvMail').value='test@example.com'
 $('#zvPass').value='simulated'
 $('#zvAuth').requestSubmit()
 await new Promise(r=>setTimeout(r,25))
-test(!$('#zvPass')&&calls.join()==='signup,cancel,cancel,login','no auto upload')
-$('#zv-words').click()
-await press('preview')
-test(!$('#settingsBody').innerText.includes('32 个'),'disabled words')
-await press('apply');test(!!$('[data-sync="sync"]'),'active')
-$('#zv-words').click();await new Promise(r=>setTimeout(r,25))
+test(!$('#zvPass')&&calls.join()==='signup,cancel,cancel,login','single request')
+test(!!$('[data-sync="sync"]'),'active')
+$('#zv-words').click();await wait()
 test(calls.at(-1)==='disable'&&!$('#zv-words').checked,'immediate disable')
-$('#zv-words').click();await new Promise(r=>setTimeout(r,25))
-test(calls.at(-1)==='preview'&&!!$('[data-sync="apply"]'),'enable needs review')
-await press('apply')
-fake.account.devices=[{current:false,id:'peer',name:'<i>hello</i>',seen:5}]
+$('#zv-words').click();await wait()
+test(calls.at(-1)==='enable','enable')
+fake.account.devices=[{current:false,id:'peer',name:'<i>hello</i>',seen:5},...Array.from({length:6},(_,i)=>({current:!i,id:'mac'+i,name:'Mac '+i,seen:4}))]
+fake.account.issues=[{local:{text:'GitHub',aliases:['github']},remote:{id:'w',text:'Git Hub',aliases:['github']}}]
+fake.account.backups=[{kind:'manual',id:'copy',words:1,changes:2}]
 renderSettings()
 test(!$('.zv-account i'),'escape peer')
+await press('morePeers');test($$('.zs-fleet button').length===7,'all peers')
+await pick('syncTab','devices');await pick('peer','mac0')
+test(!$('[data-sync="askRemove"]'),'protect self')
+await pick('peer','peer');await press('rename')
+$('#zsSearch').value='hello';zvFilter();test($$('.zs-peer:not([hidden])').length===1,'search')
+await pick('peer','peer')
 await press('askRemove');await press('back')
+await pick('syncTab','issues');await pick('pick','edit');await press('resolve')
+await press('defer');await press('showSolved')
+await pick('syncTab','backups');await press('backup');await press('inspectBackup')
+await press('closeCopy');test(!calls.includes('restore'),'cancel restore')
+await press('inspectBackup');await press('restore');await pick('syncTab','home')
+test($('#settingsBody').innerText.includes('已恢复本机备份'),'paused')
 await press('askLogout');await press('logout')
 await press('showEmail');test(!!$('#zvMail')&&!$('#zvPass').value,'cleared')
 test(!errors.length,errors.join(','))

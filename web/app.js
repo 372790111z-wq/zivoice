@@ -412,14 +412,14 @@ function recordingProgress(e){
    row=state.records[i<0?0:i];
  }
  refreshHistoryProgress(row);
- if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();
+ if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!zvEditing()&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();
  if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}
 }
 function render(){if(!state)return;resetExpiredMethods(state.account);document.body.classList.toggle('dark',state.preferences.theme==='dark');$('#boot').hidden=true;stats();renderHomeStyle();const p=state.preferences;
 $('#homeModels').innerHTML='<b>语音识别</b><br>'+esc(serviceName(p.asr))+(p.localDictation?'<br><b>口述整理（本机）</b><br>'+esc(state.localText?.model||'Qwen3-4B-Instruct-2507 Q4_K_M · B3')+'<br><b>翻译、问答和改写</b>':'<br><b>文本处理</b>')+'<br>'+esc(serviceName(p.text));
 $('#setupNotice').innerHTML=state.audioTrial?'<div class="notice-line">音乐保护试用版。点击下方「开始口述」，结果只在本窗口预览。 <button class="textbutton" data-settings="音频">音频设置</button></div>':p.asr.provider==='none'?'<div class="notice-line">先在“模型与服务”选择 Apple 设备端识别或填写可用服务，再开始真实录入。 <button class="textbutton" data-settings="模型与服务">设置模型</button></div>':!state.shortcutsEnabled?'<div class="notice-line">全局快捷键尚未启用。可以使用此窗口的录入按钮，或在设置中授权输入监控。</div>':'';
 renderRecordingControls();
-renderHistory();renderTerms();if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();if(selectedRecord&&!$('#resultModal').hidden)renderResult(selectedRecord);
+renderHistory();renderTerms();if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!zvEditing()&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();if(selectedRecord&&!$('#resultModal').hidden)renderResult(selectedRecord);
 if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}renderIcons()}
 const statusLabels={completed:'已完成',failed:'处理失败',cancelled:'已取消',interrupted:'已中断',starting:'正在启动',recording:'正在录音',processing_asr:'正在识别',processing_text:'正在处理文字',delivering:'正在交付'};
 function recordDate(value){const date=new Date(value);if(Number.isNaN(date.getTime()))return {day:'日期未知',time:''};const today=new Date(),yesterday=new Date();yesterday.setDate(today.getDate()-1);return {day:date.toDateString()===today.toDateString()?'今天':date.toDateString()===yesterday.toDateString()?'昨天':date.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'}),time:date.toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}}
@@ -498,7 +498,7 @@ function askTermDelete(ids,opener){pendingTermDelete=ids.slice();$('#termDeleteS
 document.addEventListener('change',async e=>{if(e.target.dataset.selectTerm){const id=e.target.dataset.selectTerm;e.target.checked?selectedTerms.add(id):selectedTerms.delete(id);renderTerms()}if(e.target.id==='selectVisibleTerms'){selectedTerms=e.target.checked?new Set(visibleTerms().map(t=>t.id)):new Set();renderTerms()}if(['dictionaryEnabled','dictionaryLearning'].includes(e.target.id)){dictionaryOptionsPending=true;const args={useDictionary:$('#dictionaryEnabled').checked,learnDictionary:$('#dictionaryLearning').checked};renderTerms();try{await act('dictionaryOptions',args)}finally{dictionaryOptionsPending=false;renderTerms()}}});
 function openTerm(id=null,opener=document.activeElement){termDialogGeneration++;termEditID=id;const term=state.terms.find(x=>x.id===id);$('#termTitle').textContent=id?'编辑词汇':'添加到词典';$('#term').value=term?.text||'';$('#termAliases').value=(term?.aliases||[]).join('\n');$('#addTerm').textContent=id?'保存':'添加词汇';$('#termError').hidden=true;show('#termModal',opener);$('#term').focus()}
 async function saveTerm(){const button=$('#addTerm'),ticket=termDialogGeneration;button.disabled=true;try{const next=await call(termEditID?'editTerm':'addTerm',{id:termEditID,text:$('#term').value,aliases:$('#termAliases').value.split('\n').map(x=>x.trim()).filter(Boolean)});state=next;if(ticket===termDialogGeneration)close('#termModal');render()}catch(error){if(ticket===termDialogGeneration){$('#termError').hidden=false;$('#termError').textContent=error.message||String(error)}}finally{button.disabled=false}}
-function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>本机保留文字历史、词典和偏好。仅当你登录并确认同步时，所选的词典、纠正写法、表达偏好和学习统计才会通过 Supabase 在同一账户的设备间同步。账户同步不包含录音或转录正文。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。'+(p.shortcuts?.dictation?.length?'使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。':'语音输入快捷键未设置，可在设置中添加。')+'</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
+function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>本机保留文字历史、词典和偏好。登录后自动同步时，所选的词典、纠正写法、表达偏好和学习统计才会通过 Supabase 在同一账户的设备间同步。账户同步不包含录音或转录正文。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。'+(p.shortcuts?.dictation?.length?'使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。':'语音输入快捷键未设置，可在设置中添加。')+'</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
 function renderResult(id){const x=state.records.find(x=>x.id===id);if(!x)return;selectedRecord=id;
 $('#resultBody').innerHTML='<h2>'+modes[x.mode]+'结果</h2><p class="hint">'+esc(new Date(x.createdAt).toLocaleString())+' · '+x.duration.toFixed(1)+' 秒 · '+(x.status==='completed'?deliveryLabels[deliveryBucket(x)]:esc(x.status))+'</p>'+(deliveryBucket(x)==='displayed'?'<p class="hint">已在同一输入框读到本次完整结果；原内容变化未核验，未据此启动词典学习，也不会自动再次输入。</p>':'')+(deliveryBucket(x)==='unconfirmed'?'<p class="hint">已尝试输入，但无法回读确认；为避免重复，没有自动再次输入。文字保留在下方。</p>':'')+(deliveryBucket(x)==='legacy'?'<p class="hint">这是旧版的输入标记，未记录回读确认。</p>':'')+'<p class="hint" data-annotation-id="zv-result-delivery-status">处理：'+esc(processingDescription(x))+'；交付：'+esc(deliveryDescription(x))+'</p>'+(x.audioCapture?.temporaryMute?'<p class="hint">音乐静音：'+esc(x.audioCapture.temporaryMute.message)+'</p>':'')+(x.error?'<p class="error-box">'+esc(x.error)+'</p>':'')+refinementHistory(x)+(x.processingNote?'<p class="hint">'+esc(x.processingNote)+'</p>':'')+'<h3 data-annotation-id="zv-asr-result">原始转写</h3><div class="result-text">'+esc(x.asrSourceText||x.rawText||'尚无转写')+(x.asrSourceText?'<p class="hint">'+esc(x.recognitionNote||'金额单位整理')+'</p><div>'+esc(x.rawText)+'</div>':'')+'</div><h3 data-annotation-id="zv-text-processing">'+(x.asrRun?.status==='review'?'待核对稿':'最终结果')+'</h3><div class="result-text" data-annotation-id="zv-result-delivery">'+esc(x.finalText||'尚无处理结果')+'</div><div class="toolbar">'+historyRetryButton(x)+historyCopyButton(x)+'</div><div class="run-table"><b>识别模型</b><br>'+runDescription(x.asrRun)+'<br><b>文本模型</b><br>'+runDescription(x.textRun)+(Number.isFinite(x.postStopElapsedMs)?'<br>结束录音到交付：'+(x.postStopElapsedMs/1000).toFixed(2)+' 秒':'')+(x.dictionaryCorrections?.length?'<br>词典纠正：'+x.dictionaryCorrections.map(c=>esc(c.original)+' → '+esc(c.replacement)).join('；'):'')+(x.recognitionAudioLabel?'<br>本次识别使用'+esc(x.recognitionAudioLabel):'')+'<br>词典提示：'+(x.dictionaryApplied?'已随本次请求提供（不保证模型采纳）':'未提供')+'<br>原始录音：'+(x.audioPath?'已保留':'未保留 / 已按策略删除')+'</div>'}
 function releaseDetails(info){
@@ -663,7 +663,7 @@ function resetExpiredMethods(a){
 function methodNav(){if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings()}
 function loginChooser(btn){
  const identity=k=>`<button type="button" data-sync="startSocial" data-id="${k}" class="zv-choice zv-${k}" ${accountSending?'disabled':''}>${loginLogo(k)}使用 ${loginNames[k]} 登录</button>`
- return `<div class="zv-login">${loginArt()}<h3>登录 ZiVoice</h3><p>在不同的 Mac 上同步表达习惯和个人词典</p>
+ return `<div class="zv-login">${loginArt()}<h3>登录 ZiVoice</h3><p>登录后自动备份本机资料，合并并同步词典、纠正写法与学习进度。已暂停的项目保持暂停。录音和转录正文留在本机。</p>
  <div class="zv-choices">${Object.keys(loginNames).filter(k=>k!=='email').map(identity).join('')}<div class="zv-or">或</div>
  <button type="button" class="zv-choice" data-sync="showEmail">${loginLogo('email')}使用邮箱登录</button></div>
  <button class="zv-local" type="button" data-sync="stayLocal">继续在本机使用 ›</button></div>`
@@ -704,7 +704,100 @@ function mergeCounts(a,r){
  return `<b>核对合并结果</b><table class="zv-counts"><thead><tr><th>同步内容</th><th>本机</th><th>云端</th><th>重复</th><th>合并后</th></tr></thead><tbody>${r.style?tr('学习记录',a.editsCount,r.remoteEdits,r.duplicateEdits,r.editsTotal):''}${r.words?tr('词典词条',a.wordsCount,r.remoteWords,r.duplicateWords,r.wordsTotal):''}</tbody></table><p>同一次修改只计一次。词典合并还会处理已删除的条目。</p>`
 }
 
+function zvHardware(m){
+ const mini=m.model.includes('mini')||m.model.includes('Studio')
+ return '<svg viewBox="0 0 64 46" class="mini" aria-hidden="true">'+(mini?'<rect x="10" y="13" width="44" height="26" rx="6" fill="#93a3bb"/><rect x="10" y="7" width="44" height="26" rx="6" fill="#ced8e8"/><circle cx="32" cy="20" r="4" fill="#657896"/><circle cx="48" cy="36" r="1.3" fill="white"/>':'<rect x="6" y="3" width="52" height="35" rx="4" fill="#344867"/><rect x="9" y="6" width="46" height="29" rx="2" fill="'+(m.id%2?'#b9dbf8':'#c0d1ff')+'"/><path d="M9 32Q27 9 39 20T55 13V35H9Z" fill="'+(m.id%2?'#44a7c9':'#7891ed')+'"/><path d="M9 31Q28 38 42 21L55 12V35H9Z" fill="'+(m.id%2?'#287ea9':'#4264c3')+'"/><path d="M1 38H63L59 42H5Z" fill="#95a7c1"/><path d="M26 38H38" stroke="#526e91" stroke-width="2"/>')+'</svg>'
+}
+
+let zvView={}
+const zvDate=value=>value?new Date(typeof value==='number'?value*1000:value).toLocaleString('zh-CN',{hour12:false}):'未记录'
+function zvSyncPanel(a,btn){
+ const v=zvView,peers=(a.devices||[]).slice().sort((x,y)=>Number(y.current)-Number(x.current)||y.seen-x.seen)
+ const issues=a.issues||[],history=a.resolved||[],copies=a.backups||[]
+ const device=id=>peers.find(p=>p.id===id)
+ const group=(text,actions='')=>`<div class="zs-line"><div>${text}</div><div class="zv-actions">${actions}</div></div>`
+ const info=(label,text)=>`<b>${esc(label)}</b><p>${esc(text)}</p>`
+ const hero=content=>'<div class="zv-hero">'+content+'</div>'
+ const tabs={home:'账户同步',devices:'设备管理',issues:'冲突处理'+(issues.length?' · '+issues.length:''),backups:'备份恢复'}
+ let html='<div class="zs-tabs">'+Object.entries(tabs).map(([key,label])=>btn('syncTab',label,key===v.tab,key)).join('')+'</div>'
+ if(v.tab==='home'){
+   if(issues.length)html+=hero(group(info(issues.length+' 个词条需要确认','其他资料继续合并，待处理的词条保留各自写法。'),btn('syncTab','查看冲突详情',true,'issues')))
+   if(a.restored)html+=hero(info('已恢复本机备份','同步已暂停。恢复同步后，本机会重新与云端合并。'))
+   const t=a.totals||[]
+   html+=`<div class="zs-stats"><div>本机学习记录<b>${a.editsCount} 次</b></div><div>本机词典词条<b>${a.wordsCount} 条</b></div></div>`
+   if(t.length===8)html+='<details><summary>首次合并详情</summary>'+mergeCounts({...a,editsCount:t[0],wordsCount:t[4]},{style:true,words:true,remoteEdits:t[1],duplicateEdits:t[2],editsTotal:t[3],remoteWords:t[5],duplicateWords:t[6],wordsTotal:t[7]})+'</details>'
+   for(const [key,label,text] of [['style','表达习惯与学习进度','同一次修改只计一次，偏好有分歧时继续观察。'],['words','个人词典与纠正写法','合并相同词条，写法冲突时单独处理。']]){
+     html+=`<label class="zv-scope"><span>${label}<small>${text}</small></span><input type="checkbox" id="zv-${key}" role="switch" data-scope="${key}" ${a[key]?'checked':''} ${a.busy||accountSending||!a.bound?'disabled':''}></label>`
+   }
+   html+=group('上次同步 · '+zvDate(a.last),a.active?btn('pause','暂停全部')+btn('sync','立即同步',true):!a.bound?btn('begin','重试自动合并',true):a.words||a.style?btn('resume','恢复同步',true):'请先选择同步范围')
+   html+=group('<b>已连接设备</b>',btn('syncTab','管理设备',false,'devices'))
+   html+='<div class="zs-fleet">'+peers.slice(0,v.more?undefined:3).map(p=>`<button type="button" data-sync="openPeer" data-id="${esc(p.id)}">${zvHardware({model:p.model||p.name,id:+p.current})}<b>${esc(p.name)}</b><small>${p.current?'本机':zvDate(p.seen)}</small></button>`).join('')+'</div>'
+   if(peers.length>3)html+=btn('morePeers',v.more?'收起设备':'查看全部 '+peers.length+' 台设备')
+   html+='<div class="zv-actions"><button class="pill" data-settings-tab="个性化">查看学习报告</button><button class="pill" data-page="dictionary">个人词典</button></div>'
+ }else if(v.tab==='devices'){
+   html+=group(info('已连接设备 · '+peers.length,'显示最近一次连接时上报的状态。移除设备不会删除已下载的资料。'),btn('devices','刷新设备'))
+   html+=`<div class="zs-filter"><input type="search" id="zsSearch" placeholder="搜索设备名称或机型" aria-label="搜索设备" value="${esc(v.query||'')}"><select id="zsFilter" aria-label="筛选设备">${['全部','本机','其他设备','已暂停','待处理'].map(k=>'<option '+(v.filter===k?'selected':'')+'>'+k+'</option>').join('')}</select></div>`
+   for(const p of peers){
+     const r=p.report,open=v.peer===p.id
+     html+=`<div class="zs-peer" data-key="${esc(p.name+' '+(p.model||''))}" data-tags="${p.current?'本机':'其他设备'} ${r?.paused?'已暂停':''} ${r?.issues?'待处理':''}">`
+     html+=group(info(p.name+(p.current?' · 本机':''),(r?(r.paused?'已暂停':r.issues?r.issues+' 个冲突':'同步已开启'):'未上报')+' · 最近连接 '+zvDate(p.seen)),btn('peer',open?'收起':'详情',false,p.id))
+     if(open)html+=hero(info(p.model||'机型未记录','设备编号 '+p.id.slice(0,8)+' · '+(r?'词典 '+(r.words?r.items+' 条':'已关闭')+' · 学习 '+(r.style?r.changes+' 次':'已关闭'):'未记录同步范围'))+
+       `<label>设备名称<input id="zsName" maxlength="30" value="${esc(p.name)}"></label>`+group('',btn('rename','保存名称',true,p.id)+(p.current?'':btn('askRemove','移除设备',false,p.id))))
+     html+='</div>'
+   }
+   html+='<p id="zsEmpty" hidden>没有匹配的设备。</p>'
+ }else if(v.tab==='issues'){
+   html+=group(info('词条冲突','按设备比较写法与误识别。保存前自动备份，结果会同步到其他设备。'),btn('showSolved',v.solved?'待处理 · '+issues.length:'已处理 · '+history.length))
+   const list=v.solved?history:issues
+   if(!list.length)html+=hero(v.solved?'暂无已处理记录。':'没有待处理的冲突。')
+   if(!a.active||!a.words)html+='<p>请先在账户同步中恢复词典同步。</p>'
+   const side=(title,w,other)=>`<div><small>${title} · ${esc(device(w.origin)?.name||'来源设备未记录')}</small><b>${w.deleted?'已删除 · ':''}${esc(w.text)}</b><p>常见误识别</p>${(w.aliases||[]).map(x=>other.aliases?.includes(x)?esc(x):'<mark>'+esc(x)+'</mark>').join('、')||'无'}<p>${w.source==='manual'?'手动':w.source==='auto'?'自动':'来源未记录'} · ${zvDate(w.modified)}</p></div>`
+   for(const [i,item] of list.entries()){
+     const {local:l,remote:r,result}=item,id=r.id,open=v.issue===undefined?i===0:v.issue===String(i)
+     html+=group(info(l.text+' ⇄ '+r.text,result?'已处理 · '+(result.deleted?'删除':'保留 '+result.text):(item.deferred?'稍后处理 · ':'')+(l.deleted!==r.deleted?'删除与修改冲突':l.text!==r.text?'词条写法不同':'误识别写法不同')),btn('detail',open?'收起':'查看详情',false,String(i)))
+     if(!open)continue
+     html+='<div class="zs-diff">'+side('本机',l,r)+side('云端',r,l)+'</div>'
+     if(result){html+='<p>最终误识别写法 · '+esc(result.aliases?.join('、')||'无')+'</p>';continue}
+     if(!a.active||!a.words)continue
+     html+='<div class="zv-actions">'+btn('pick','保留本机',v.pick==='local','local')+btn('pick','保留云端',v.pick==='remote','remote')+btn('pick','手动合并',v.pick==='edit','edit')+'</div>'
+     if(v.pick==='edit')html+=`<label>最终词条<input id="zsName" maxlength="40" value="${esc(l.text)}"></label><label>常见误识别，每行一个，最多 8 行<textarea rows="3" id="zsAliases">${esc([...new Set([...(l.aliases||[]),...(r.aliases||[])])].join('\n'))}</textarea></label>`
+     const choice=v.pick==='local'?l:v.pick==='remote'?r:null
+     html+=group(choice?(choice.deleted?'将同步删除 · ':'将保留 · ')+esc(choice.text):'',btn('defer','稍后处理',false,id)+(v.pick?btn('resolve','确认并同步',true,id):''))
+   }
+ }else{
+   html+=group(info('本机备份','仅保存在这台 Mac，包含词典和学习资料。恢复前会再保存一份当前资料。'),btn('backup','立即备份',true))
+   const labels={first:'首次合并前',legacy:'旧版合并前',manual:'手动备份',restore:'恢复前',conflict:'处理冲突前',scope:'重新同步前'}
+   for(const c of copies){
+     const s=a.selectedCopy?.id===c.id&&v.copy===c.id?a.selectedCopy:null
+     html+=group(info(labels[c.kind]||'本机备份',zvDate(c.date)+(c.words!=null?' · '+c.words+' 个词条 · '+c.changes+' 次修改':'')),s?btn('closeCopy','收起'):btn('inspectBackup','查看备份',false,c.id))
+     if(s)html+=hero(info('仅恢复到这台 Mac','词条 '+a.wordsCount+' → '+s.words+'，学习记录 '+a.editsCount+' → '+s.changes+'，不同词条名 '+s.difference+' 个，备份中有 '+s.issues+' 个冲突。')+'<p>本机词典和学习资料将回到该版本，自动同步将暂停。云端和其他设备不变。</p>'+group('',btn('closeCopy','取消')+btn('restore','确认恢复到本机',true,c.id)))
+   }
+   if(!copies.length)html+='<p>暂无本机备份。</p>'
+ }
+ return '<div id="zsPanel" data-owner="'+esc(a.owner||'')+'">'+html+'</div>'
+}
+function zvFilter(){
+ const input=$('#zsSearch')
+ if(!input)return
+ const key=input.value.trim().toLowerCase(),filter=$('#zsFilter').value
+ zvView.query=input.value;zvView.filter=filter
+ let count=0
+ for(const row of $$('.zs-peer')){
+   row.hidden=!row.dataset.key.toLowerCase().includes(key)||(filter!=='全部'&&!row.dataset.tags.includes(filter))
+   if(!row.hidden)count++
+ }
+ $('#zsEmpty').hidden=!!count
+}
+document.addEventListener('input',e=>{if(e.target.id==='zsSearch')zvFilter()})
+document.addEventListener('change',e=>{if(e.target.id==='zsFilter')zvFilter()})
+function zvEditing(){
+ return $('#zsPanel')?.dataset.owner===state.account?.owner && ['zsSearch','zsName','zsAliases'].includes(document.activeElement?.id)
+}
+
 function accountPage(a){
+ if(zvView.owner!==a?.owner||!a?.email){zvView={owner:a?.owner,tab:'home'};accountConfirm=''}
+ if(zvView.generation!==a?.generation){zvView.issue=zvView.pick=undefined;zvView.generation=a?.generation}
+
  resetExpiredMethods(a)
  const btn=(op,label,primary=false,id='')=>`<button type="button" class="pill ${primary?'zv-primary':''}" data-sync="${op}" data-id="${esc(id)}" ${a?.busy||accountSending?'disabled':''}>${esc(label)}</button>`
  const note='<p class="zv-note">账户同步不传录音、转录正文、模型文件、快捷键或音频设置。B3 仍直接输出模型原稿。</p>'
@@ -714,11 +807,11 @@ function accountPage(a){
  if(!a.email){
    const mode=['verify','reset'].includes(a.stage)?a.stage:accountForm
    if(mode==='chooser'){
-     if(methodView==='social'&&Object.hasOwn(loginNames,methodTarget))return html+`<div class="zv-hero"><b>使用 ${loginNames[methodTarget]} 继续？</b><p>${a.bound?'这台 Mac 保留着原账户资料，请使用已绑定的登录方式。':''}首次授权可能创建新账户，已验证的相同邮箱可能自动关联。已有其他登录方式时，建议先登录原账户，再到「管理登录方式」绑定。</p><p>登录后不会自动合并资料。</p><div class="zv-actions">${btn('methodBack','取消')}${btn('social','继续授权',true,methodTarget)}</div></div></section>`
+     if(methodView==='social'&&Object.hasOwn(loginNames,methodTarget))return html+`<div class="zv-hero"><b>使用 ${loginNames[methodTarget]} 继续？</b><p>${a.bound?'这台 Mac 保留着原账户资料，请使用已绑定的登录方式。':''}首次授权可能创建新账户，已验证的相同邮箱可能自动关联。已有其他登录方式时，建议先登录原账户，再到「管理登录方式」绑定。</p><p>登录后自动备份本机资料，合并并同步词典、纠正写法与学习进度。已暂停的项目保持暂停。录音和转录正文留在本机。</p><div class="zv-actions">${btn('methodBack','取消')}${btn('social','继续授权',true,methodTarget)}</div></div></section>`
      return html+loginChooser(btn)+'</section>'
    }
    const heading={login:'邮箱登录',signup:'注册账户',verify:'检查邮箱',recover:'找回密码',reset:'设置新密码'}[mode]
-   html+=`<div class="zv-hero"><b>两台 Mac，共用一份表达习惯</b><p>无需登录也能使用。登录后先预览合并结果，再决定是否同步。</p></div>`
+   html+=`<div class="zv-hero"><b>多台 Mac，共用一份表达习惯</b><p>无需登录也能使用。登录后自动备份本机资料，合并并同步词典、纠正写法与学习进度。已暂停的项目保持暂停。录音和转录正文留在本机。</p></div>`
    if(mode==='verify')html+='<h3>检查邮箱</h3><p>请保持 ZiVoice 运行，在这台 Mac 打开最新的验证邮件。返回登录会取消本次验证。</p>'
    if(mode!=='verify')html+=`<form id="zvAuth" autocomplete="off"><h3>${heading}</h3>
    ${mode==='reset'?'':'<label>邮箱<input id="zvMail" type="email" required maxlength="254" value="'+esc(accountEmail)+'" placeholder="name@example.com"></label>'}
@@ -728,48 +821,56 @@ function accountPage(a){
    html+='<div class="zv-actions">'+(mode==='login'?btn('goSignup','注册账户')+btn('goRecover','忘记密码')+btn('showChooser','其他登录方式'):btn('cancel','返回登录'))+'</div>'
    return html+local+note+'</section>'
  }
- const r=a.review
  const peers=a.devices||[]
- const other=peers.filter(x=>!x.current)
- const status=a.busy?'同步中':a.error?'需要处理':r?.conflicts?'有冲突':a.active?(a.pending?'待同步':a.style&&a.words?'已同步':'所选数据已同步'):a.bound?'已暂停':'未开启'
- const mac=(name,desc)=>`<div><svg viewBox="0 0 100 68" aria-hidden="true"><rect x="10" y="5" width="80" height="53" rx="5" fill="#28354d"/><rect x="13" y="8" width="74" height="47" rx="3" fill="currentColor" opacity=".98"/><path stroke="#345587" stroke-width="3" stroke-linecap="round" d="M30 29v6m6-12v18m6-14v10m6-20v30m6-24v18m6-14v10m6-8v6"/><path d="M2 57h96l-5 5H7Z" fill="#8997ac"/></svg><b>${esc(name)}</b><small>${esc(desc)}</small></div>`
+ const status=a.busy?'同步中':a.error?'需要处理':!a.active?(a.bound?'已暂停':'未开启'):a.pending?'待同步':a.issues?.length?'有冲突':'已同步'
  html+=`<div class="row"><label><b>${esc(a.email)}</b><p>${status} ${a.last?' · 上次同步 '+esc(new Date(a.last*1000).toLocaleString()):''}</p></label>${btn('askLogout','退出登录')}</div>`
- if(!accountConfirm && methodView && methodOwner===a.owner && methodOwner && !r)return html+identityView(a,btn)+'</section>'
- if(!r&&a.owner)html+='<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+' · 多种方式共用一份资料</p></label>'+btn('methods','管理登录方式')+'</div>'
+ if(!accountConfirm && methodView && methodOwner===a.owner && methodOwner)return html+identityView(a,btn)+'</section>'
+ if(zvView.tab==='home'&&a.owner)html+='<div class="row"><label><b>登录方式</b><p>ZiVoice · '+esc(a.owner.slice(0,8).toUpperCase())+' · 多种方式共用一份资料</p></label>'+btn('methods','管理登录方式')+'</div>'
  if(accountConfirm){
    const out=accountConfirm==='logout'
-   return html+`<div class="zv-hero"><b>${out?'退出当前账户？':'移除这台设备？'}</b><p>${out?'本机暂停同步，原账户词典与学习资料单独保留。退出后仍可离线口述，重新登录原账户即可恢复。':'移除后此会话无法继续同步。已下载的数据和云端副本保留，重新登录可重新关联。'}</p>
+   return html+`<div class="zv-hero"><b>${out?'退出当前账户？':'移除 '+esc(peers.find(p=>p.id===accountConfirm)?.name||'这台设备')+'？'}</b><p>${out?'本机暂停同步，原账户词典与学习资料单独保留。退出后仍可离线口述，重新登录原账户即可恢复。':'移除后此会话无法继续同步。已下载的数据和云端副本保留，重新登录可重新关联。'}</p>
    <div class="zv-actions">${btn('back','取消')}${btn(out?'logout':'remove',out?'确认退出':'确认移除',true,accountConfirm)}</div></div></section>`
  }
- html+=`<div class="zv-hero"><div class="zv-macs">${mac(a.device,'本机 · '+a.editsCount+' 次修改')}<span>⇄</span>${mac(other[0]?.name||'云端',r?.style?'已记录 '+r.remoteEdits+' 次':other.length?other.length+' 台其他设备':'ZiVoice 账户')}</div>`
- if(r){
-   const word=t=>t.deleted?'已删除 · '+t.text:t.text+(t.aliases?.length?'（'+t.aliases.join('、')+'）':'')
-   if(r.local){
-     html+=`<b>${r.conflicts} 个词条需要确认</b><p>选择保留的写法。取消时继续使用本机词条。</p>
-     <div class="zv-actions">${btn('pickLocal','本机 · '+word(r.local),false,r.remote.id)}${btn('pickRemote','云端 · '+word(r.remote),false,r.remote.id)}${btn('cancel','取消')}</div>`
-   }else{
-     html+=mergeCounts(a,r)+
-      '<p>仅交换所选数据，首次合并前会保留本机副本。已经删除的词条可能一并更新。</p><div class="zv-actions">'+btn('cancel','取消')+btn('apply','确认并同步',true)+'</div>'
-   }
- }else{
-   html+='<b>'+(a.active?'同步范围':'选择要同步的数据')+'</b><p>两台设备登录同一账户后，可分别选择以下内容。</p>'
-   for(const [k,name,desc] of [['style','表达习惯与学习进度','偏好、场景和去重统计'],['words','个人词典与纠正写法','包含你填写的常见误识别']]){
-      html+=`<label class="zv-scope"><span>${name}<small>${desc}</small></span><input type="checkbox" id="zv-${k}" ${a.active?`role="switch" data-scope="${k}"`:''} ${a[k]?'checked':''}></label>`
-   }
-   html+='<div class="zv-actions">'+(a.active?btn('pause','暂停全部')+btn('sync','立即同步',true):btn('preview','查看合并详情',true))+'</div>'
- }
- html+='</div>'+note
- if(!r){
-   html+='<div class="row"><b>设备管理</b>'+btn('devices','刷新设备')+'</div>'
-   for(const peer of peers)html+='<div class="row"><label><b>'+esc(peer.name)+'</b><p>'+esc(new Date(peer.seen*1000).toLocaleString())+'</p></label>'+(peer.current?'本机':btn('askRemove','移除设备',false,peer.id))+'</div>'
-   html+='<div class="zv-actions"><button class="pill" data-settings-tab="个性化">查看学习报告</button><button class="pill" data-page="dictionary">个人词典</button></div>'
- }
- return html+local+'</section>'
+ return html+zvSyncPanel(a,btn)+(zvView.tab==='home'?note+local:'')+'</section>'
 }
 async function accountAction(op,id=''){
  if(accountSending)return
  const args={op,id}
  const account=state.account
+
+ const v=zvView
+ if(['social','login','signup'].includes(op))args.automatic=true
+ if(account.owner){
+   args.owner=account.owner
+   if(op==='syncTab'||op==='openPeer'){
+     v.tab=op==='openPeer'?'devices':id
+     v.peer=op==='openPeer'?id:null
+     v.copy=v.pick=v.issue=v.query=v.filter=v.solved=undefined
+     accountConfirm=''
+     methodNav()
+     if(!['devices','backups'].includes(v.tab))return
+     args.op=v.tab
+   }
+   if(['peer','detail','pick','morePeers','showSolved','closeCopy'].includes(op)){
+     if(op==='peer')v.peer=v.peer===id?null:id
+     if(op==='detail'){v.issue=(v.issue??'0')===id?null:id;v.pick=null}
+     if(op==='pick')v.pick=id
+     if(op==='morePeers')v.more=!v.more
+     if(op==='showSolved'){v.solved=!v.solved;v.issue=v.pick=undefined}
+     if(op==='closeCopy')v.copy=null
+     renderSettings();return
+   }
+   if(op==='remove')args.confirmed=accountConfirm===id
+   if(op==='restore')args.confirmed=v.copy===id&&account.selectedCopy?.id===id
+   if(op==='inspectBackup')v.copy=id
+   if(op==='resolve'||op==='defer')args.generation=v.generation
+   if(op==='resolve'){
+      args.pick=v.pick
+      args.aliases=[...new Set(($('#zsAliases')?.value||'').split(/\n/).map(x=>x.trim()).filter(Boolean))]
+   }
+   if(op==='rename'||op==='resolve')args.name=$('#zsName')?.value.trim()||''
+ }
+
  if(op==='stayLocal'){close('#settingsModal');return}
  if(op==='showChooser'||op==='showEmail'){
    exitMethods();accountForm=op==='showChooser'?'chooser':'login';account.error='';account.notice='';methodNav();return
@@ -820,6 +921,11 @@ async function accountAction(op,id=''){
  if(status)status.textContent='正在处理…'
  try{
     const next=await call('account',args)
+    if(!next.account.error){
+      if(op==='restore'||op==='backup')v.copy=null
+      if(op==='resolve'||op==='defer')v.issue=v.pick=undefined
+      if(op==='remove'||op==='rename')v.peer=null
+    }
     if(op==='bind'||op==='unlink'){
       methodView='list';methodTarget=methodKeep=''
     }else if(op!=='methods')exitMethods()
@@ -829,13 +935,13 @@ async function accountAction(op,id=''){
     if(next.account.email||op==='logout')accountEmail=''
     state=next
  }catch{state.account.error='操作未完成，请稍后重试。'}
- finally{accountSending=false;$('#zvAuth')?.querySelector(':focus')?.blur();render()}
+ finally{accountSending=false;$('#zsPanel')?.querySelector(':focus')?.blur();$('#zvAuth')?.querySelector(':focus')?.blur();render()}
 }
 document.addEventListener('change',e=>{
  const key=e.target.dataset.scope
  if(!key)return
  if(e.target.checked){
-    void accountAction('preview')
+    void accountAction('enable',key)
     e.target.checked=false
  }else void accountAction('disable',key)
 })
@@ -860,6 +966,7 @@ else if(state.audioTrial)h+='<h3 class="settingtitle">音乐保护试用版</h3>
 else h+='<div class="row"><label><b>探索功能</b><p>了解口述、翻译、问答和语音改写。</p></label><button class="pill" data-info="features">开始</button></div><details class="help-faq"><summary>帮助中心 '+icon('chevron')+'</summary><div><h3>为什么不能录入？</h3><p>先选择可用的语音模型，并在系统设置允许麦克风。未配置文本模型时，口述可只转写，翻译、问答和改写不可用。</p><button data-settings="模型与服务">模型与服务</button><h3>为什么快捷键或自动输入没生效？</h3><p>全局快捷键需要输入监控，向其他应用输入需要辅助功能。授权后可在设置重新启用快捷键。</p><button data-settings="设置">打开设置</button><h3>如何恢复记录或词条？</h3><p>进入历史或词典，勾选“显示已删除”，在对应条目中选择恢复。音频是否仍可用取决于录制时的保留策略。</p></div></details><button class="settings-entry" data-info="releases"><b>更新说明</b>'+icon('chevron')+'</button>'+permissions();
 const editable=['设置','音频','个性化','模型与服务'].includes(settingsTab);
 $('#settingsBody').innerHTML='<div id="settingsScroll">'+h+'</div>'+(editable?'<div class="save-feedback" data-annotation-id="zv-settings-save-state"><p id="settingsDraftState" role="status" aria-live="polite"></p><p id="settingsError" class="error-box" role="alert" hidden></p></div>':'')
+ zvFilter()
 for(const id of openConfigs){const x=$('#'+id);if(x){x.hidden=false;const b=$('[data-config-target="'+id+'"]');if(b)b.setAttribute('aria-expanded','true')}}
 $('#settingsScroll').scrollTop=scrollTop;renderIcons()
 bindInstantSettings()}

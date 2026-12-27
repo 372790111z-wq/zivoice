@@ -118,6 +118,9 @@ struct Term: Codable, Identifiable, Equatable {
     var id = UUID().uuidString; var text: String; var deleted = false
     var source: String? = nil
     var aliases: [String]? = nil
+    var modified:Date?
+    var origin:UUID?
+    mutating func touched(){ modified=Date();origin=nil }
 }
 protocol StatePersistence:AnyObject {
     var url:URL {get}
@@ -239,6 +242,10 @@ final class StateStore {
         }
         if (changed==nil || changed==""),lastTerms != state.terms {lastTerms=state.terms;onSyncChange?()}
     }
+    func withBackups<T>(_ work:(LocalDatabase)throws->T)throws->T {
+        guard let db=database as? LocalDatabase else {throw ProfileMerge.invalid}
+        return try writer.queue.sync {try work(db)}
+    }
     func retainOriginal(_ data:Data,key:String)throws {
         guard let database else {throw ZiError("本机数据库未就绪。")}
         try writer.queue.sync {try database.backup(data,key:key)}
@@ -284,7 +291,7 @@ final class StateStore {
     func addTerm(_ text: String, aliases: [String] = [], source: String = "manual") throws {
         let term = try validatedTerm(text)
         try validateAliases(aliases,term:term,manual:source=="manual")
-        let previous = state.terms; state.terms.append(Term(text: term,source:source,aliases:aliases)); do { try save() } catch { state.terms = previous; throw error }
+        let previous = state.terms; state.terms.append(Term(text: term,source:source,aliases:aliases,modified:Date())); do { try save() } catch { state.terms = previous; throw error }
     }
     private func validateAliases(_ aliases:[String],term:String,manual:Bool=false) throws {
         guard aliases.count <= 8 else { throw ZiError("常见误识别最多填写 8 行。") }
@@ -315,7 +322,7 @@ final class StateStore {
         if let i=state.terms.firstIndex(where: { !$0.deleted && $0.text.compare(edit.replacement,options:[.caseInsensitive,.diacriticInsensitive]) == .orderedSame }) {
             guard !(state.terms[i].aliases ?? []).contains(edit.original) else { return state.terms[i].id }
             let aliases=(state.terms[i].aliases ?? []) + [edit.original]; try validateAliases(aliases,term:edit.replacement)
-            state.terms[i].aliases=aliases
+            state.terms[i].aliases=aliases;state.terms[i].touched()
             do { try save() } catch { state.terms=previous; throw error }; return state.terms[i].id
         }
         try addTerm(edit.replacement,aliases:[edit.original],source:automatic ? "auto" : "manual")
@@ -329,7 +336,7 @@ final class StateStore {
             for id in ids {
                 let index=state.terms.firstIndex(where:{$0.id == id})!
                 if !deleted { _ = try validatedTerm(state.terms[index].text,excluding:id) }
-                state.terms[index].deleted=deleted
+                state.terms[index].deleted=deleted;state.terms[index].touched()
             }
             try save()
         } catch { state.terms=previous; throw error }
@@ -344,14 +351,14 @@ final class StateStore {
         guard let index = state.terms.firstIndex(where: { $0.id == id && !$0.deleted }) else { throw ZiError("词条不存在或已删除。") }
         let value = try validatedTerm(text, excluding: id), previous = state.terms
         try validateAliases(aliases,term:value,manual:true)
-        if state.terms[index].text != value || (state.terms[index].aliases ?? []) != aliases { state.terms[index].source="manual" }
+        if state.terms[index].text != value || (state.terms[index].aliases ?? []) != aliases { state.terms[index].source="manual";state.terms[index].touched() }
         state.terms[index].text = value; state.terms[index].aliases=aliases
         do { try save() } catch { state.terms = previous; throw error }
     }
     func setTermDeleted(id: String, deleted: Bool) throws {
         guard let index = state.terms.firstIndex(where: { $0.id == id }) else { throw ZiError("词条不存在。") }
         if !deleted { _ = try validatedTerm(state.terms[index].text, excluding: id) }
-        let previous = state.terms; state.terms[index].deleted = deleted
+        let previous = state.terms; state.terms[index].deleted = deleted;state.terms[index].touched()
         do { try save() } catch { state.terms = previous; throw error }
     }
     var effectiveStyleProfile: LocalStyleProfile { state.styleProfile ?? LocalStyleProfile() }

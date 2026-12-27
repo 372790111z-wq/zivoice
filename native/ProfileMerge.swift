@@ -21,6 +21,27 @@ struct SyncOwner:Codable {
     var termIDs=[String:String]()
     var paused=true
     var signedOut=false
+    var manualPause:Bool?
+    var needsInitialMerge:Bool?
+    var issues:[WordConflict]?
+    var resolved:[WordConflict]?
+    var totals:[Int]?
+    var restored:Bool?
+    var legacyGuard:Bool?
+    // Readers predating conflict tracking must remain paused. An explicit
+    // preview in those readers must also find no common base for these IDs.
+    func onDisk()->SyncOwner {
+        guard !(issues ?? []).isEmpty || needsInitialMerge==true else{return self}
+        var copy=self
+        if !paused {copy.legacyGuard=true;copy.paused=true}
+        let pending=Set((issues ?? []).map(\.key))
+        copy.base.words.removeAll{pending.contains($0.id)}
+        return copy
+    }
+    mutating func openForV2(){
+        if legacyGuard==true && !signedOut && manualPause != true {paused=false}
+        legacyGuard=nil
+    }
 }
 struct LocalProfile:Codable {
     var words:[Term]
@@ -36,8 +57,10 @@ struct LocalProfile:Codable {
         state.terms=words;state.m5ShadowV1=memory;state.styleProfile=style
     }
 }
-struct WordConflict {
+struct WordConflict:Codable {
     let local:Term, remote:Term
+    var result:Term?
+    var deferred:Bool?
     var key:String {remote.id}
 }
 struct ProfileMerge {
@@ -52,7 +75,7 @@ struct ProfileMerge {
     private static func keys(_ word:Term)->Set<String>{
         Set(([word.text]+(word.aliases ?? [])).map(norm))
     }
-    private static func check(_ word:Term)throws{
+    static func check(_ word:Term)throws{
         let entries=word.aliases ?? []
         guard UUID(uuidString:word.id) != nil,(1...200).contains(word.text.count),
               word.text.trimmingCharacters(in:.whitespacesAndNewlines)==word.text,
@@ -64,7 +87,21 @@ struct ProfileMerge {
     static func same(_ a:Term,_ b:Term)->Bool {
         a.text==b.text && a.deleted==b.deleted && (a.aliases ?? [])==(b.aliases ?? [])
     }
-    private mutating func mergeWords(_ incoming:[Term],_ choices:[String:Bool])throws{
+    private static func combine(_ a:Term,_ b:Term,base:Term?)->Term? {
+        guard a.text==b.text,!a.deleted,!b.deleted else{return nil}
+        let left=a.aliases ?? [], right=b.aliases ?? []
+        if let base {
+            guard !base.deleted,base.text==a.text,(base.aliases ?? []).allSatisfy({left.contains($0) && right.contains($0)}) else{return nil}
+        }
+        var out=b
+        let merged=right+left.filter{!right.contains($0)}
+        guard Set(merged.map(norm)).count==merged.count else{return nil}
+        out.aliases=merged
+        if a.source=="manual"{out.source="manual"}
+        guard (try? check(out)) != nil else{return nil}
+        return out
+    }
+    private mutating func mergeWords(_ incoming:[Term],_ choices:[String:Term])throws{
         guard profile.words.count<=5000,incoming.count<=5000,Set(incoming.map(\.id)).count==incoming.count else{throw Self.invalid}
         guard Set(owner.base.words.map(\.id)).count==owner.base.words.count else{throw Self.invalid}
         let base=Dictionary(uniqueKeysWithValues:owner.base.words.map{($0.id,$0)})
@@ -77,6 +114,10 @@ struct ProfileMerge {
             for key in Self.keys(local){byKey[key,default:[]].insert(idx)}
         }
 
+        // A tombstone and a recreated term may share a name. Match stable
+        // identities before using text, regardless of the remote order.
+        let unresolvedByID=Dictionary((owner.issues ?? []).map{($0.key,$0)},uniquingKeysWith:{a,_ in a})
+        let reserved=Set(incoming.compactMap{byID[$0.id]})
         for remote in incoming {
             try Self.check(remote)
             let old=base[remote.id]
@@ -85,6 +126,7 @@ struct ProfileMerge {
             if idx==nil && !remote.deleted {
                 var hits=Set<Int>()
                 for key in keys {hits.formUnion(byKey[key] ?? [])}
+                hits.subtract(reserved)
                 let live=hits.filter{!profile.words[$0].deleted}
                 if !live.isEmpty {hits=Set(live)}
                 guard hits.count<2 else{throw ZiError("多个本机词条共用一种写法，请先在词典里区分。")}
@@ -97,14 +139,32 @@ struct ProfileMerge {
             let local=profile.words[idx]
             guard matched.insert(local.id).inserted else{throw Self.invalid}
             owner.termIDs[local.id]=remote.id
-            var useRemote=false
-            if !Self.same(local,remote) {
-                if let old,Self.same(old,local) {useRemote=true}
-                else if let old,Self.same(old,remote) {useRemote=false}
-                else if let choice=choices[remote.id]{useRemote=choice}
-                else {conflicts.append(WordConflict(local:local,remote:remote))}
+            let unresolved=unresolvedByID[remote.id]
+            var chosen=local
+            if Self.same(local,remote) {
+                // Stable server identity and metadata prevent ping-pong writes.
+                chosen=remote
+            } else if let choice=choices[remote.id] {
+                try Self.check(choice)
+                chosen=choice
+                var item=WordConflict(local:local,remote:remote)
+                item.result=choice
+                var recent=owner.resolved ?? []
+                recent.insert(item,at:0)
+                owner.resolved=Array(recent.prefix(50))
+            } else if unresolved==nil,let old,Self.same(old,local) {
+                chosen=remote
+            } else if unresolved==nil,let old,Self.same(old,remote) {
+                chosen=local
+            } else if let combined=Self.combine(local,remote,base:old),unresolved==nil {
+                chosen=combined
+            } else {
+                // Keep both versions pending; the cloud value must not be replaced
+                // by the local one just because unrelated entries can be merged.
+                conflicts.append(WordConflict(local:local,remote:remote,deferred:unresolved?.deferred))
+                result.append(remote)
+                continue
             }
-            var chosen=useRemote ? remote:local
             chosen.id=local.id
             profile.words[idx]=chosen
             chosen.id=remote.id
@@ -121,6 +181,17 @@ struct ProfileMerge {
             try Self.check(word)
             if !word.deleted && !unique.insert(Self.norm(word.text)).inserted {throw Self.invalid}
         }
+        // Never silently introduce an ambiguous correction in either copy.
+        for list in [result,profile.words] {
+            var claimed=[String:String]()
+            for t in list where !t.deleted {
+                for key in Self.keys(t) {
+                    if let existing=claimed[key],existing != t.id {throw ZiError("多个词条共用一种写法，请在词典中区分后同步。")}
+                    claimed[key]=t.id
+                }
+            }
+        }
+        owner.issues=conflicts.isEmpty ? nil:conflicts
         output.words=result;owner.base.words=result
     }
 
@@ -203,7 +274,7 @@ struct ProfileMerge {
         for h in output.habits {try Self.validate(h)}
         owner.base.habits=output.habits
     }
-    init(local:LocalProfile,owner:SyncOwner,remote:SyncProfile,scope:SyncScope,choices:[String:Bool]=[:])throws {
+    init(local:LocalProfile,owner:SyncOwner,remote:SyncProfile,scope:SyncScope,choices:[String:Term]=[:])throws {
         guard scope.any else{throw Self.invalid}
         self.profile=local;self.owner=owner;output=SyncProfile()
         if scope.words {try mergeWords(remote.words,choices)}

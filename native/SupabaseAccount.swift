@@ -22,11 +22,17 @@ struct PendingMail {
     }
 }
 
+struct DeviceReport:Codable {
+    var words:Bool,style:Bool,paused:Bool
+    var items:Int?,changes:Int?,issues:Int?
+}
 struct SyncDevice:Codable {
     var id:UUID
     var name:String
     var current:Bool
     var seen:Double
+    var model:String?
+    var report:DeviceReport?
 }
 struct SyncReply:Codable {
     let user:UUID
@@ -111,6 +117,7 @@ struct SupabaseTransport:AccountTransport {
         case 401,403:throw SyncFailure.retryLogin
         case 500...599:throw SyncFailure.offline
         default:
+            if http.statusCode==422 && body["op"] as? String=="rename" {throw ZiError("名称重复，请换一个名称。")}
             if http.statusCode==400 || http.statusCode==422 {
                 let code=(try? JSONSerialization.jsonObject(with:data) as? [String:Any])?["error_code"] as? String
                 if code=="email_address_not_authorized" {throw ZiError("当前限项目团队邮箱注册，请使用 Supabase 组织成员邮箱。")}
@@ -123,6 +130,8 @@ struct SupabaseTransport:AccountTransport {
 struct SyncAPI {
     let transport:AccountTransport
     let device:String
+    var installation:UUID? = nil
+    var report:DeviceReport? = nil
     static var mac:String {
         var size=0
         guard sysctlbyname("machdep.cpu.brand_string",nil,&size,nil,0)==0,size>0 else{return "Mac"}
@@ -169,9 +178,14 @@ struct SyncAPI {
         guard session.user.id==refreshed.user.id else{throw SyncFailure.retryLogin}
         return refreshed
     }
-    func exchange(_ session:Login,scope:SyncScope,expected:Int?=nil,patch:SyncProfile?=nil,target:UUID?=nil)async throws->SyncReply{
+    func exchange(_ session:Login,scope:SyncScope,expected:Int?=nil,patch:SyncProfile?=nil,target:UUID?=nil,rename:String?=nil)async throws->SyncReply{
         var body:[String:Any]=["op":target != nil ? "remove":patch==nil ? "read":"write","device":device,
                               "scopes":(scope.words ? ["words"]:[])+(scope.style ? ["style"]:[])]
+        if let installation {
+            body["installation_id"]=installation.uuidString
+            if let rename {body["op"]="rename";body["new_name"]=rename}
+            if let report {body["report"]=try JSONSerialization.jsonObject(with:JSONEncoder().encode(report))}
+        }else if rename != nil {throw ProfileMerge.invalid}
         if let expected {body["expected"]=expected}
         if let target {body["target"]=target.uuidString}
         if let patch {
@@ -184,7 +198,7 @@ struct SyncAPI {
             }
             body["patch"]=changes
         }
-        let data=try await transport.request("rest/v1/rpc/zv_exchange_v1",body,session.access_token)
+        let data=try await transport.request(installation==nil ? "rest/v1/rpc/zv_exchange_v1":"rest/v1/rpc/zv_exchange_v2",body,session.access_token)
         let result=try JSONDecoder().decode(SyncReply.self,from:data)
         guard result.user==session.user.id,result.revision>=0,result.devices.filter(\.current).count==1 else {throw SyncFailure.retryLogin}
         return result

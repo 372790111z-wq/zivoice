@@ -125,6 +125,20 @@ final class LocalDatabase: StatePersistence {
         version+=1;ids=newIDs
         if rebuild {cache=delta} else {cache.merge(delta){_,new in new}}
     }
+    // List only the current account's backup keys. Never decode all snapshots on launch.
+    func savedKeys(_ prefix:String)throws->[String]{
+        var ids=[String]()
+        try query("SELECT id FROM backup WHERE substr(id,1,length(?))=? ORDER BY rowid DESC",[prefix,prefix]){p in
+            ids.append(String(cString:sqlite3_column_text(p,0)))
+        }
+        return ids
+    }
+    func savedData(_ id:String)throws->Data {
+        var data:Data?
+        try query("SELECT body FROM backup WHERE id=?",[id]){ p in data=try bytes(p,0) }
+        guard let data else{throw failure}
+        return data
+    }
     func backup(_ data:Data, key:String)throws{
         try query("INSERT OR IGNORE INTO backup VALUES(?,?)",[key,data])
     }

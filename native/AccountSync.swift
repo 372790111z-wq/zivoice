@@ -26,6 +26,15 @@ struct AccountKeychain:SyncVault {
     }
 }
 
+struct SyncRetry {
+    private var eligible=true
+    mutating func accept(online:Bool)->Bool {
+        if !online {eligible=true;return false}
+        guard eligible else{return false}
+        eligible=false;return true
+    }
+}
+
 @MainActor final class AccountSync {
     let store:StateStore
     let project:String
@@ -37,6 +46,7 @@ struct AccountKeychain:SyncVault {
     private var peers=[SyncDevice]()
     private var scheduled:Task<Void,Never>?
     private var online:NWPathMonitor?
+    private var retryPolicy=SyncRetry()
     private var busy=false, applying=false, dirty=false
     var canSwitchVersion:Bool { !busy && pending==nil && recovery==nil }
     private var notice="", problem="", lastAttempt=Date.distantPast
@@ -65,7 +75,7 @@ struct AccountKeychain:SyncVault {
         var reply:SyncReply
         var duplicates:(words:Int,edits:Int)
         var merge:ProfileMerge
-        var choices=[String:Bool]()
+        var choices=[String:Term]()
     }
     private var review:Review?
     private let encoder:JSONEncoder = {let e=JSONEncoder();e.outputFormatting = [.sortedKeys];return e}()
@@ -77,14 +87,21 @@ struct AccountKeychain:SyncVault {
     private func owner()throws->SyncOwner?{
         guard let data=store.state.syncLedger else{return nil}
         if let cached,cached.0==data{return cached.1}
-        let saved=try decoder.decode(SyncOwner.self,from:data)
+        var saved=try decoder.decode(SyncOwner.self,from:data)
+        saved.openForV2()
         guard saved.project==project else{throw ZiError("此本机资料已关联其他项目。")}
         cached=(data,saved)
         return saved
     }
     static func configured(_ store:StateStore)->AccountSync? {
         guard let config=Project.configured,store.database != nil else{return nil}
-        return AccountSync(store:store,project:config.ref,api:SyncAPI(transport:SupabaseTransport(project:config),device:SyncAPI.mac),
+        // A per-host random identifier is not copied with ordinary app preferences.
+        let key=("sync.installation."+config.ref) as CFString
+        let domain=kCFPreferencesCurrentApplication, user=kCFPreferencesCurrentUser, host=kCFPreferencesCurrentHost
+        let existing=(CFPreferencesCopyValue(key,domain,user,host) as? String).flatMap(UUID.init(uuidString:))
+        let install=existing ?? UUID()
+        if existing==nil {CFPreferencesSetValue(key,install.uuidString as CFString,domain,user,host)}
+        return AccountSync(store:store,project:config.ref,api:SyncAPI(transport:SupabaseTransport(project:config),device:SyncAPI.mac,installation:install),
                            vault:AccountKeychain(name:"profile-v1-"+config.ref))
     }
     init(store:StateStore,project:String,api:SyncAPI,vault:SyncVault){
@@ -96,7 +113,7 @@ struct AccountKeychain:SyncVault {
         review=nil
         saved.scope.style=false
         saved.base.habits=[]
-        if !saved.scope.words {saved.paused=true}
+        if !saved.scope.words {saved.paused=true;saved.manualPause=true}
         try persist(saved)
     }
     func activate(){
@@ -129,11 +146,11 @@ struct AccountKeychain:SyncVault {
     private func reconnect(){
         guard online==nil else{return}
         let path=NWPathMonitor();online=path
-        path.pathUpdateHandler={ [weak self] state in
-            guard state.status == .satisfied else{return}
+        path.pathUpdateHandler={ [weak self,weak path] state in
             Task { @MainActor in
-                guard let self,self.online != nil,Date().timeIntervalSince(self.lastAttempt)>3 else{return}
-                self.online?.cancel();self.online=nil;self.wake()
+                guard let self,let path,self.online===path,
+                      self.retryPolicy.accept(online:state.status == .satisfied) else{return}
+                path.cancel();self.online=nil;self.wake()
             }
         }
         path.start(queue:DispatchQueue.global(qos:.utility))
@@ -148,6 +165,15 @@ struct AccountKeychain:SyncVault {
             "editsCount":store.memory.audit.lifetime.changed]
         if let current=session {
             info["owner"]=current.user.id.uuidString
+            if let own=saved,!own.signedOut,own.user==current.user.id {
+                if let issues=own.issues {info["issues"]=jsonObject(issues)}
+                if let resolved=own.resolved {info["resolved"]=jsonObject(resolved)}
+                info["generation"]=syncGeneration.uuidString
+                info["backups"]=copies
+                info["totals"]=own.totals ?? []
+                info["restored"]=own.restored==true
+                if let selectedCopy{info["selectedCopy"]=selectedCopy}
+            }
             if let currentMethod {info["currentMethod"]=currentMethod.rawValue}
             if let linked,linked.id==current.user.id {
                 info["methods"]=linked.rows
@@ -174,7 +200,7 @@ struct AccountKeychain:SyncVault {
         do {
             if swap {store.state.inactiveProfile=try encoder.encode(LocalProfile(previous))}
             profile?.apply(to:&store.state)
-            store.state.syncLedger=try encoder.encode(next)
+            store.state.syncLedger=try encoder.encode(next.onDisk())
             try store.saveProfile()
         }catch{store.state=previous;throw error}
     }
@@ -295,13 +321,14 @@ struct AccountKeychain:SyncVault {
             throw ZiError("本机已有其他账户的资料。请登录原账户，未读取或上传其数据。")
         }
         try vault.save(result)
+        clearCopies();syncGeneration=UUID()
         if var own,own.signedOut {
             guard let data=store.state.inactiveProfile else{throw ProfileMerge.invalid}
             own.signedOut=false;own.paused=true
             try persist(own,profile:decoder.decode(LocalProfile.self,from:data),swap:true)
         }
         if let own, !own.signedOut && !own.paused {
-            var stopped=own;stopped.paused=true;try persist(stopped)
+            var stopped=own;stopped.manualPause=false;stopped.paused=true;try persist(stopped)
         }
         currentMethod=method;linked=nil;session=result;stage="login";notice="登录成功，请先确认同步范围。"
     }
@@ -318,9 +345,10 @@ struct AccountKeychain:SyncVault {
         if var saved=try owner(),!saved.signedOut{
             let guest=try store.state.inactiveProfile.map{try decoder.decode(LocalProfile.self,from:$0)}
                 ?? LocalProfile(DiskState())
-            saved.paused=true;saved.signedOut=true
+            saved.manualPause=saved.manualPause ?? saved.paused;saved.paused=true;saved.signedOut=true
             try persist(saved,profile:guest,swap:true)
         }
+        clearCopies();syncGeneration=UUID()
         let old=session
         session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;stage="login";dirty=false
         notice="已退出，原账户档案保留在本机。"
@@ -331,12 +359,17 @@ struct AccountKeychain:SyncVault {
         }
     }
     private func source()throws->Data {try encoder.encode(LocalProfile(store.state,seed:emptyMemory))}
-    private func plan(_ reply:SyncReply,scope:SyncScope,choices:[String:Bool]=[:])throws->Review {
+    private func plan(_ reply:SyncReply,scope:SyncScope,choices:[String:Term]=[:])throws->Review {
         guard let remote=reply.profile,reply.user==session?.user.id else{throw ProfileMerge.invalid}
         let own=try owner() ?? SyncOwner(user:reply.user,project:project)
         guard !own.signedOut,own.user==reply.user,reply.revision>=own.revision else{throw ProfileMerge.invalid}
         let local=LocalProfile(store.state,seed:emptyMemory)
-        let merge=try ProfileMerge(local:local,owner:own,remote:remote,scope:scope,choices:choices)
+        var stamped=local,edits=choices
+        if scope.words,let id=reply.devices.first(where:{$0.current})?.id,api.installation != nil {
+            for i in stamped.words.indices where stamped.words[i].origin==nil && stamped.words[i].modified != nil {stamped.words[i].origin=id}
+            for (k,t) in choices where t.origin==nil && t.modified != nil {edits[k]?.origin=id}
+        }
+        let merge=try ProfileMerge(local:stamped,owner:own,remote:remote,scope:scope,choices:edits)
         let activeWords=Set(remote.words.lazy.filter{!$0.deleted}.map(\.id))
         let sharedWords=scope.words ? local.words.filter{!$0.deleted && activeWords.contains(merge.owner.termIDs[$0.id] ?? $0.id)}.count:0
         // Both inputs are unique by receipt ID and mergeStyle rejects conflicting payloads.
@@ -344,10 +377,15 @@ struct AccountKeychain:SyncVault {
         return Review(source:try encoder.encode(local),scope:scope,reply:reply,duplicates:(sharedWords,sharedEdits),merge:merge,choices:choices)
     }
     private func commit(_ proposed:Review,login:Login)async throws{
-        guard proposed.merge.conflicts.isEmpty,proposed.reply.user==login.user.id,
+        guard proposed.reply.user==login.user.id,
               idle(),try proposed.source==source() else{review=nil;throw SyncFailure.stale}
         var next=proposed.merge.owner
-        if next.last==nil || next.scope != (try? owner())?.scope {
+        if next.totals==nil,let remote=proposed.reply.profile{
+            let m=proposed.merge.profile
+            next.totals=[store.memory.audit.receipts?.count ?? 0,remote.edits.count,proposed.duplicates.edits,m.memory.audit.lifetime.changed,
+                store.state.terms.filter{!$0.deleted}.count,remote.words.filter{!$0.deleted}.count,proposed.duplicates.words,m.words.filter{!$0.deleted}.count]
+        }
+        if next.needsInitialMerge != true && (next.last==nil || next.scope != (try? owner())?.scope) {
             try store.retainOriginal(proposed.source,key:"premerge-"+next.user.uuidString+"-"+String(next.revision)+"-\(next.scope.words)-\(next.scope.style)")
         }
         var revision=proposed.reply.revision
@@ -369,25 +407,28 @@ struct AccountKeychain:SyncVault {
                     try persist(reservation)
                     review=nil
                 }
-                let ack=try await api.exchange(login,scope:changed,expected:revision,patch:patch)
+                let ack=try await client(next,profile:proposed.merge.profile).exchange(login,scope:changed,expected:revision,patch:patch)
+                peers=ack.devices
                 guard ack.revision==revision+1 else{throw SyncFailure.stale}
                 revision=ack.revision
             }
         }
         guard idle(),try proposed.source==source() else{dirty=true;review=nil;throw SyncFailure.stale}
-        next.revision=revision;next.last=Date();next.paused=false
+        next.revision=revision;next.last=Date();next.paused=false;next.manualPause=false
+        next.needsInitialMerge=nil;next.restored=nil
         let notify=store.memory.audit.first==nil && proposed.merge.profile.memory.audit.first != nil
         try persist(next,profile:proposed.merge.profile)
-        dirty=false;review=nil
+        dirty=false;retryPolicy=SyncRetry();review=nil;syncGeneration=UUID()
+        if let n=next.issues?.count,n>0 {notice="其余资料已合并，\(n) 个冲突待处理。";return}
         notice=notify ? "已累计 30 次修改，首次审查已生成。":"所选数据已同步。"
     }
     func perform(_ action:String,_ args:[String:Any])async {
         guard !busy else{return}
         guard idle() else{problem="请在口述与修改观察结束后再操作。";return}
-        stop();busy=true;notice="";problem=""
+        stop();if action != "auto"{retryPolicy=SyncRetry()};busy=true;notice="";problem=""
         defer{
             busy=false
-            if dirty && ["methods","bind","unlink"].contains(action) {wake()}
+            if dirty && ["methods","bind","unlink","backup","backups","inspectBackup","rename","devices","defer","disable"].contains(action) {wake()}
             if action != "auto" || !problem.isEmpty || !notice.isEmpty || review != nil {changed()}
         }
         do {
@@ -400,10 +441,59 @@ struct AccountKeychain:SyncVault {
                     problem="身份未验证，未切换账户。请刷新登录方式或重新登录。"
                 } catch let e as ZiError {problem=e.message}
                   catch {problem="操作未完成，请检查网络并刷新登录方式。资料保留在本机。"}
+                if action=="social",problem.isEmpty,args["automatic"] as? Bool==true {try await beginLoginSync()}
                 return
             }
             if action=="logout" {try logout();return}
             if action=="cancel" {review=nil;pending=nil;recovery=nil;stage="login";return}
+            let protectedActions=["begin","backup","backups","inspectBackup","restore","resolve","defer","rename","resume","enable"]
+            if protectedActions.contains(action) || (action=="remove" && api.installation != nil) {
+                guard let active=session,args["owner"] as? String==active.user.id.uuidString else{throw SyncFailure.stale}
+                let id=args["id"] as? String ?? ""
+                if action=="begin" {
+                    guard try owner()==nil else{throw SyncFailure.stale}
+                    try await beginLoginSync();return
+                }
+                if ["backup","backups","inspectBackup","restore"].contains(action){
+                    guard action != "restore" || args["confirmed"] as? Bool==true else{throw ProfileMerge.invalid}
+                    try copyAction(action,id,active.user.id);return
+                }
+                guard var own=try owner(),!own.signedOut,own.user==active.user.id else{throw ProfileMerge.invalid}
+                if action=="defer" {
+                    guard args["generation"] as? String==syncGeneration.uuidString,
+                      let i=own.issues?.firstIndex(where:{$0.key==id}) else{throw SyncFailure.stale}
+                    let x=own.issues!.remove(at:i);var delayed=x;delayed.deferred=true;own.issues!.append(delayed)
+                    try persist(own);notice="已暂存，其他资料继续同步。";return
+                }
+                let current=try await authenticated()
+                if action=="resolve" {try await resolve(args,current);return}
+                if action=="enable" || action=="resume" {
+                    guard own.paused || action=="enable" else{throw ProfileMerge.invalid}
+                    let wasPaused=own.paused && own.scope.any
+                    if action=="enable" {
+                        try saveCopy("scope",current.user.id)
+                        if id=="style"{own.scope.style=true}else if id=="words"{own.scope.words=true}else{throw ProfileMerge.invalid}
+                        own.needsInitialMerge=true
+                        if wasPaused {try persist(own);notice="已更新范围，同步仍暂停。";return}
+                    }
+                    guard own.scope.any else{throw ProfileMerge.invalid}
+                    own.manualPause=false;own.paused=false;dirty=true
+                    try persist(own)
+                    try await synchronize(current,own.scope,incremental:false);return
+                }
+                if action=="remove" || action=="rename" {
+                    guard let uuid=UUID(uuidString:id),let peer=peers.first(where:{$0.id==uuid}) else{throw SyncFailure.stale}
+                    var name:String?
+                    if action=="rename" {
+                        guard let text=(args["name"] as? String)?.trimmingCharacters(in:.whitespacesAndNewlines),
+                            (1...30).contains(text.count),text.rangeOfCharacter(from:.controlCharacters)==nil else{throw ZiError("设备名称须为 1–30 字。")}
+                        name=text
+                    }else{guard !peer.current,args["confirmed"] as? Bool==true else{throw ProfileMerge.invalid}}
+                    peers=try await client(own).exchange(current,scope:SyncScope(),target:uuid,rename:name).devices
+                    notice=name==nil ? "设备已移除，资料仍保留。":"设备名称已更新。";return
+                }
+            }
+            if api.installation != nil && ["pause","disable","sync","devices"].contains(action) {guard let active=session,args["owner"] as? String==active.user.id.uuidString else{throw SyncFailure.stale}}
             if action=="disable",var saved=try owner(),session != nil {
                 guard !saved.signedOut else{throw ProfileMerge.invalid}
                 switch args["id"] as? String {
@@ -411,11 +501,11 @@ struct AccountKeychain:SyncVault {
                 case "words": saved.scope.words=false
                 default:throw ProfileMerge.invalid
                 }
-                saved.paused = saved.paused || !saved.scope.any
-                try persist(saved);review=nil;notice="已停止该项同步，已有副本保留。";return
+                saved.paused = saved.paused || !saved.scope.any;if saved.paused{saved.manualPause=true}
+                try persist(saved);review=nil;await reportScope(saved);notice="已停止该项同步，已有副本保留。";return
             }
             if action=="pause",var saved=try owner(),session != nil {
-                saved.paused=true;try persist(saved);review=nil;notice="已暂停同步，资料仍保留。";return
+                saved.paused=true;saved.manualPause=true;try persist(saved);review=nil;await reportScope(saved);notice="已暂停同步，资料仍保留。";return
             }
             if session==nil {
                 let email=(args["email"] as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
@@ -430,7 +520,7 @@ struct AccountKeychain:SyncVault {
                 let request=action=="login" ? nil : PendingMail(email:email,recovery:action=="recover")
                 let auth=try await api.auth(action,email:email,password:password,mail:request)
                 pending=request;recovery=nil
-                if let auth {guard idle() else{throw SyncFailure.stale};pending=nil;try login(auth)}
+                if let auth {guard idle() else{throw SyncFailure.stale};pending=nil;try login(auth);if args["automatic"] as? Bool==true {try await beginLoginSync()}}
                 else {stage="verify";notice="请保持 ZiVoice 运行，在这台 Mac 打开邮件中的链接。"}
                 return
             }
@@ -438,14 +528,14 @@ struct AccountKeychain:SyncVault {
             if action=="choose",var pending=review,let conflict=pending.merge.conflicts.first,
                let remote=args["remote"] as? Bool {
                 guard try pending.source==source(),args["id"] as? String==conflict.key else{throw SyncFailure.stale}
-                pending.choices[conflict.key]=remote
+                pending.choices[conflict.key]=remote ? conflict.remote:conflict.local
                 review=try plan(pending.reply,scope:pending.scope,choices:pending.choices);return
             }
             if action=="apply",let pending=review {try await commit(pending,login:current);return}
             if action=="remove" || action=="devices" {
                 let target=UUID(uuidString:args["id"] as? String ?? "")
                 guard action=="devices" || (target != nil && peers.contains{$0.id==target && !$0.current}) else{throw ProfileMerge.invalid}
-                peers=try await api.exchange(current,scope:SyncScope(),target:action=="remove" ? target:nil).devices
+                peers=try await client(try owner()).exchange(current,scope:SyncScope(),target:action=="remove" ? target:nil).devices
                 return
             }
             let saved=try owner()
@@ -457,9 +547,147 @@ struct AccountKeychain:SyncVault {
                 guard ["sync","auto"].contains(action),saved?.paused==false,review==nil else{throw ProfileMerge.invalid}
             }
             guard scope.any else{throw ZiError("请至少选择一类数据。")}
+            try await synchronize(current,scope,incremental:action=="auto",preview:action=="preview")
+        } catch SyncFailure.retryLogin {
+            clearCopies();session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;problem="登录已过期或设备已移除，请重新登录。"
+            if var saved=try? owner(){saved.manualPause=saved.manualPause ?? saved.paused;saved.paused=true;try? persist(saved)}
+            try? vault.save(nil)
+        } catch SyncFailure.stale {
+            review=nil;problem="资料或录入状态已变化，请刷新后重新核对。"
+            if action=="resolve"{dirty=true;syncGeneration=UUID();reconnect()}
+        } catch let error as ZiError {problem=error.message}
+        catch {
+            problem="暂时无法同步，资料已在本机保留。请检查网络后重试。"
+            if session != nil && ["begin","sync","auto","social","login","enable","resume","resolve"].contains(action) {dirty=true;reconnect()}
+        }
+    }
+
+    private struct CopyV2:Codable {
+        let profile:LocalProfile
+        let issues:[WordConflict]?
+        let resolved:[WordConflict]?
+    }
+    private var copies=[[String:Any]]()
+    private var selectedCopy:[String:Any]?
+    private var restoreGuard:Data?
+    private var syncGeneration=UUID()
+    private func clearCopies(){copies=[];selectedCopy=nil;restoreGuard=nil}
+    private func prefix(_ uid:UUID)->String {"local-v2-"+project+"-"+uid.uuidString+"-"}
+    private func saveCopy(_ reason:String,_ user:UUID)throws {
+        let own=try owner()
+        guard own==nil || (own?.user==user && own?.signedOut==false) else{throw ProfileMerge.invalid}
+        let data=LocalProfile(store.state,seed:emptyMemory)
+        let key=prefix(user)+[String(Int(Date().timeIntervalSince1970)),reason,String(data.memory.audit.lifetime.changed),
+                     String(data.words.filter{!$0.deleted}.count),UUID().uuidString].joined(separator:":")
+        let saved=CopyV2(profile:data,issues:own?.issues,resolved:own?.resolved)
+        try store.retainOriginal(try encoder.encode(saved),key:key)
+        clearCopies()
+    }
+    private func listCopies(_ user:UUID)throws {
+        let key=prefix(user),legacy="premerge-"+user.uuidString+"-"
+        let rows=try store.withBackups{db in try db.savedKeys(key)+db.savedKeys(legacy)}
+        copies=rows.compactMap{ id->[String:Any]? in
+            if id.hasPrefix(legacy){return ["id":id,"kind":"legacy"]}
+            let fields=id.dropFirst(key.count).components(separatedBy:":")
+            guard fields.count==5,let date=Double(fields[0]),let changes=Int(fields[2]),let words=Int(fields[3]) else{return nil}
+            return ["id":id,"kind":fields[1],"date":date,"changes":changes,"words":words]
+        }
+    }
+    private func copyAction(_ action:String,_ id:String,_ user:UUID)throws {
+        guard var own=try owner(),own.user==user,!own.signedOut else{throw ProfileMerge.invalid}
+        if action=="backup" {try saveCopy("manual",user);notice="已创建本机备份。"}
+        if action=="backups" || action=="backup" {selectedCopy=nil;restoreGuard=nil;try listCopies(user);return}
+        guard copies.contains(where:{$0["id"] as? String==id}),id.hasPrefix(prefix(user)) || id.hasPrefix("premerge-"+user.uuidString+"-") else{throw SyncFailure.stale}
+        let bytes=try store.withBackups{try $0.savedData(id)}
+        let item=id.hasPrefix(prefix(user)) ? try decoder.decode(CopyV2.self,from:bytes) :
+            CopyV2(profile:try decoder.decode(LocalProfile.self,from:bytes),issues:nil,resolved:nil)
+        let words=item.profile.words.filter{!$0.deleted}
+        if action=="inspectBackup" {
+            let current=store.state.terms.filter{!$0.deleted}
+            let differences=Set(current.map(\.text)).symmetricDifference(words.map(\.text))
+            selectedCopy=["id":id,"words":words.count,"changes":item.profile.memory.audit.lifetime.changed,
+                "issues":item.issues?.count ?? 0,"difference":differences.count]
+            restoreGuard=try source()
+            return
+        }
+        guard action=="restore",selectedCopy?["id"] as? String==id,try source()==restoreGuard else{throw SyncFailure.stale}
+        try saveCopy("restore",user)
+        own.paused=true;own.manualPause=true;own.restored=true
+        own.issues=item.issues;own.resolved=item.resolved
+        own.base=SyncProfile();own.acknowledgedEdits=nil;own.needsInitialMerge=true
+        let restoredIDs=Set(item.profile.words.map(\.id))
+        own.termIDs=own.termIDs.filter{key,_ in restoredIDs.contains(key)}
+        try persist(own,profile:item.profile)
+        review=nil;dirty=false;syncGeneration=UUID()
+        notice="已恢复到本机，恢复前资料已备份。同步已暂停，云端未变。"
+        try listCopies(user)
+    }
+    private func reportScope(_ own:SyncOwner)async {
+        guard api.installation != nil,let current=session,current.expires_at>Date().timeIntervalSince1970+90 else{return}
+        if let response=try? await client(own).exchange(current,scope:SyncScope()){peers=response.devices}
+    }
+    private func beginLoginSync()async throws{
+        guard let login=session else{throw SyncFailure.retryLogin}
+        var saved=try owner() ?? SyncOwner(user:login.user.id,project:project)
+        if try owner()==nil {
+            saved.scope=SyncScope(words:true,style:true)
+            saved.needsInitialMerge=true
+            saved.manualPause=false
+        }
+        guard saved.manualPause==false,saved.scope.any else{
+            notice="已保留本机原有的暂停设置。";return
+        }
+        if saved.last==nil && (try? owner())==nil {try saveCopy("first",login.user.id)}
+        saved.paused=false
+        try persist(saved)
+        dirty=true
+        guard idle() else{notice="空闲后会自动同步。";return}
+        try await synchronize(login,saved.scope,incremental:false)
+    }
+    private func client(_ saved:SyncOwner?,profile:LocalProfile?=nil)->SyncAPI {
+        var c=api
+        if c.installation != nil,let own=saved {
+            let scope=own.scope
+            let words=profile?.words ?? store.state.terms
+            c.report=DeviceReport(words:scope.words,style:scope.style,paused:own.paused,
+                items:scope.words ? words.lazy.filter{!$0.deleted}.count:nil,
+                changes:scope.style ? (profile?.memory.audit ?? store.memory.audit).lifetime.changed:nil,
+                issues:scope.words ? (own.issues?.count ?? 0):nil)
+        }
+        return c
+    }
+    private func resolve(_ args:[String:Any],_ login:Login)async throws{
+        guard let saved=try owner(),!saved.paused,saved.scope.words,
+              args["generation"] as? String==syncGeneration.uuidString,
+              let id=args["id"] as? String,let issue=saved.issues?.first(where:{$0.key==id}),
+              store.state.terms.contains(issue.local) else{throw SyncFailure.stale}
+        let before=try source()
+        let reply=try await client(saved).exchange(login,scope:saved.scope)
+        guard idle(),try before==source(),reply.profile?.words.contains(issue.remote)==true else{throw SyncFailure.stale}
+        var chosen:Term
+        switch args["pick"] as? String {
+        case "local":chosen=issue.local
+        case "remote":chosen=issue.remote
+        case "edit":
+            guard let text=args["name"] as? String,let aliases=args["aliases"] as? [String],Set(aliases).count==aliases.count,
+                  (2...40).contains(text.count),aliases.count<=8 else{throw ZiError("请填写 2–40 字的词条，误识别最多 8 行。")}
+            chosen=Term(id:issue.local.id,text:text,source:"manual",aliases:aliases,modified:Date())
+            try ProfileMerge.check(chosen)
+        default:throw ProfileMerge.invalid
+        }
+        let proposal=try plan(reply,scope:saved.scope,choices:[id:chosen])
+        guard proposal.merge.owner.resolved?.first?.key==id else{throw SyncFailure.stale}
+        try saveCopy("conflict",login.user.id)
+        try await commit(proposal,login:login)
+    }
+
+
+    private func synchronize(_ current:Login,_ scope:SyncScope,incremental:Bool,preview:Bool=false,retry:Bool=true)async throws {
+        let saved=try owner()
+        do {
             let before=try source()
             lastAttempt=Date()
-            var reply=try await api.exchange(current,scope:scope,expected:action=="auto" ? saved?.revision:nil)
+            var reply=try await client(saved).exchange(current,scope:scope,expected:incremental && saved?.needsInitialMerge != true && !(dirty && scope.words && saved?.issues?.isEmpty==false) ? saved?.revision:nil)
             guard idle(),try before==source() else{dirty=true;throw SyncFailure.stale}
             peers=reply.devices
             if reply.unchanged {
@@ -477,18 +705,12 @@ struct AccountKeychain:SyncVault {
                 reply=SyncReply(user:reply.user,revision:reply.revision,devices:reply.devices,unchanged:false,profile:prior)
             }
             let proposal=try plan(reply,scope:scope)
-            if action=="preview" || !proposal.merge.conflicts.isEmpty {review=proposal;return}
+            if preview {review=proposal;return}
             try await commit(proposal,login:current)
-        } catch SyncFailure.retryLogin {
-            session=nil;currentMethod=nil;linked=nil;peers=[];review=nil;problem="登录已过期或设备已移除，请重新登录。"
-            if var saved=try? owner(){saved.paused=true;try? persist(saved)}
-            try? vault.save(nil)
-        } catch SyncFailure.stale {
-            review=nil;problem="数据或录入状态已变化，请重新核对后同步。"
-        } catch let error as ZiError {problem=error.message}
-        catch {
-            problem="暂时无法同步，资料已在本机保留。请检查网络后重试。"
-            if session != nil && ["sync","auto"].contains(action) {dirty=true;reconnect()}
+        }catch SyncFailure.stale {
+            dirty=true
+            guard retry,!preview,idle() else{throw SyncFailure.stale}
+            try await synchronize(current,scope,incremental:false,retry:false)
         }
     }
 }

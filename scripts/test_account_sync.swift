@@ -15,6 +15,9 @@ final class TestCloud:AccountTransport {
     var identities=["email":UUID()]
     var linking:String?
     var authRequests=0
+    let peer=UUID()
+    var devicesSeen=Set<UUID>()
+    var name="Other",removed=false
     func request(_ route:String,_ body:[String:Any],_ bearer:String?) async throws->Data{
         if offline {throw SyncFailure.offline}
         let encode=JSONEncoder()
@@ -44,11 +47,19 @@ final class TestCloud:AccountTransport {
         if route.contains("auth/"){
             return try encode.encode(Login(user:.init(id:user,email:"test@example.com"),access_token:"unit",refresh_token:"unit-refresh",expires_at:Date().timeIntervalSince1970+600))
         }
-        require(route=="rest/v1/rpc/zv_exchange_v1","endpoint")
+        let current=(body["installation_id"] as? String).flatMap(UUID.init(uuidString:)) ?? user
+        devicesSeen.insert(current)
+        var devices=[SyncDevice(id:current,name:"Mac M5",current:true,seen:0)]
+        if route.hasSuffix("_v2") {
+            require(body["installation_id"] != nil && body["report"] != nil,"v2 report")
+            if body["op"] as? String=="rename" {name=body["new_name"] as! String}
+            if body["op"] as? String=="remove" {removed=true}
+            if !removed {devices.append(SyncDevice(id:peer,name:name,current:false,seen:0))}
+        } else {require(route=="rest/v1/rpc/zv_exchange_v1","endpoint")}
         require(bearer=="unit","session")
         let fields=body["scopes"] as! [String]
         if body["op"] as? String=="read",(body["expected"] as? Int)==rev {
-            return try encode.encode(SyncReply(user:user,revision:rev,devices:[SyncDevice(id:UUID(),name:"Mac M5",current:true,seen:0)],unchanged:true,profile:nil))
+            return try encode.encode(SyncReply(user:user,revision:rev,devices:devices,unchanged:true,profile:nil))
         }
         let op=body["op"] as! String
         if op=="write"{
@@ -69,14 +80,14 @@ final class TestCloud:AccountTransport {
         var out=profile
         if !fields.contains("style"){out.edits=[];out.habits=[]}
         if !fields.contains("words"){out.words=[]}
-        return try encode.encode(SyncReply(user:user,revision:rev,devices:[SyncDevice(id:UUID(),name:"Mac M5",current:true,seen:0)],unchanged:false,profile:op=="read" ? out:nil))
+        return try encode.encode(SyncReply(user:user,revision:rev,devices:devices,unchanged:false,profile:op=="read" ? out:nil))
     }
 }
 @MainActor func exercise()async throws{
     let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer{try? FileManager.default.removeItem(at:root)}
     let cloud=TestCloud()
-    func client(_ name:String,_ n:Int)throws->AccountSync{
+    func client(_ name:String,_ n:Int,_ hub:TestCloud?=nil)throws->AccountSync{
         let dir=root.appendingPathComponent(name)
         let store=try StateStore(directory:dir,database:LocalDatabase(dir))
         var memory=ExpressionMemory()
@@ -86,12 +97,109 @@ final class TestCloud:AccountTransport {
         store.state.m5ShadowV1=memory
         try store.addTerm("GitHub")
         try store.addTerm(name)
-        let c=AccountSync(store:store,project:String(repeating:"z",count:20),api:SyncAPI(transport:cloud,device:name),vault:TestVault())
+        let c=AccountSync(store:store,project:String(repeating:"z",count:20),api:SyncAPI(transport:hub ?? cloud,device:name,installation:hub==nil ? nil:UUID()),vault:TestVault())
         c.activate();return c
     }
     let a=try client("Mac M5",18),b=try client("Mac M6",12)
     let args:[String:Any]=["email":"test@example.com","password":"test-only"]
     let both:[String:Any]=["style":true,"words":true]
+
+    do {
+        let hub=TestCloud()
+        hub.identities["github"]=UUID()
+        let m=try client("Alpha",18,hub),n=try client("Beta",12,hub),o=try client("Gamma",0,hub)
+        let auth:[String:Any]=["owner":hub.user.uuidString]
+        let sign=args.merging(["automatic":true]){_,v in v}
+        let callback=URL(string:PendingMail.redirect+"?code=test")!
+        m.authorize={_ in callback}
+        hub.loseReceipt=true
+        await m.perform("social",["automatic":true,"id":"github"])
+        require(hub.writes==1 && hub.profile.edits.count==18 && m.snapshot["pending"] as? Bool==true,"lost auto acknowledgement")
+        await m.perform("auto",[:])
+        require(hub.writes==1 && m.snapshot["active"] as? Bool==true,"retry auto")
+        var shared=n.store.memory
+        shared.acceptReceipts(Array(hub.profile.edits.prefix(4)))
+        try n.store.commitMemory(shared)
+        await n.perform("login",sign)
+        await o.perform("login",sign)
+        for c in [m,n,o] {await c.perform("sync",auth)}
+        require(hub.devicesSeen.count==3,"distinct installations")
+        let fixed=hub.writes
+        for c in [n,m,o] {
+            await c.perform("sync",auth)
+            require(c.store.memory.audit.lifetime.changed==30 && c.store.state.terms.count==4,"multi count")
+        }
+        require(fixed==hub.writes,"three machines do not bounce")
+        await o.perform("logout",[:]);await o.perform("login",sign)
+        require(hub.writes==fixed && o.snapshot["active"] as? Bool==true,"repeat login")
+        let mine=m.store.state.terms[0].id,theirs=n.store.state.terms[0].id
+        try m.store.updateTerm(id:mine,text:"GitHub A")
+        try n.store.updateTerm(id:theirs,text:"GitHub B")
+        try n.store.addTerm("SQLite")
+        await m.perform("sync",auth);await n.perform("sync",auth)
+        require((n.snapshot["issues"] as? [Any])?.count==1 && hub.profile.words.contains{$0.text=="SQLite"},"unrelated words continue")
+        let key=hub.profile.words.first{$0.text=="GitHub A"}!.id
+        var edit:[String:Any]=["owner":hub.user.uuidString,"id":key,"pick":"edit","name":"GitHub","aliases":[String](),"generation":n.snapshot["generation"]!]
+        let disk=try JSONDecoder().decode(SyncOwner.self,from:n.store.state.syncLedger!)
+        require(disk.paused && !disk.base.words.contains{$0.id==key} && n.snapshot["active"] as? Bool==true,"legacy downgrade guard")
+        await n.perform("defer",edit)
+        await n.perform("auto",[:])
+        require((n.snapshot["issues"] as? [Any])?.count==1,"pending survives")
+        try m.store.updateTerm(id:mine,text:"GitHub C");await m.perform("sync",auth)
+        edit["generation"]=n.snapshot["generation"]!
+        await n.perform("resolve",edit)
+        require(hub.profile.words.contains{$0.text=="GitHub C"},"concurrent update protected")
+        await n.perform("sync",auth)
+        edit["generation"]=n.snapshot["generation"]!
+        await n.perform("resolve",edit)
+        require((n.snapshot["resolved"] as? [Any])?.count==1 && hub.profile.words.contains{$0.text=="GitHub"},"manual selection")
+        await n.perform("backup",auth)
+        let backups=n.snapshot["backups"] as! [[String:Any]]
+        require(Set(backups.compactMap{$0["kind"] as? String}).isSuperset(of:["first","conflict","manual"]),"local copies")
+        var restore:[String:Any]=["owner":hub.user.uuidString,"id":backups.first{$0["kind"] as? String=="manual"}!["id"]!,"confirmed":true]
+        await n.perform("inspectBackup",restore)
+        try n.store.addTerm("LocalAfter")
+        await n.perform("restore",restore)
+        require(n.store.state.terms.contains{$0.text=="LocalAfter"},"stale restore refused")
+        let prior=n.store.state.terms,remote=hub.profile
+        await n.perform("inspectBackup",restore);await n.perform("restore",restore)
+        require(n.store.state.terms.count==prior.count-1 && n.snapshot["active"] as? Bool==false && remote==hub.profile,"local restore")
+        let after=n.snapshot["backups"] as! [[String:Any]]
+        restore["id"]=after.first{$0["kind"] as? String=="restore"}?["id"]
+        await n.perform("inspectBackup",restore);await n.perform("restore",restore)
+        require(n.store.state.terms==prior && hub.profile==remote,"undo local restore")
+        await n.perform("logout",[:]);await n.perform("login",sign)
+        require(n.snapshot["active"] as? Bool==false && hub.profile==remote,"pause survives relogin")
+        await n.perform("resume",auth)
+        require(hub.profile.words.contains{$0.text=="LocalAfter"} && hub.profile.edits.count==30,"resume without duplicates")
+        for c in [m,o] {await c.perform("sync",auth)}
+        let deleted=n.store.state.terms.first{$0.text=="SQLite"}!
+        try n.store.setTermDeleted(id:deleted.id,deleted:true)
+        try n.store.addTerm("SQLite")
+        await n.perform("sync",auth)
+        for c in [m,o] {
+            await c.perform("sync",auth)
+            require(c.snapshot["error"] as? String=="" && c.store.state.terms.filter{!$0.deleted && $0.text=="SQLite"}.count==1 && c.store.state.terms.contains{$0.id==deleted.id && $0.deleted},"recreate")
+            hub.profile.words.reverse();hub.rev+=1
+        }
+        var testPolicy=SyncRetry()
+        require(testPolicy.accept(online:true),"first retry")
+        for _ in 0..<30 {require(!testPolicy.accept(online:true),"no timeout loop")}
+        require(!testPolicy.accept(online:false) && testPolicy.accept(online:true),"recover after reconnect")
+        print("PASS downgrade guard, distinct devices, reversed tombstone order, bounded retry and reconnection")
+        let target=hub.peer.uuidString
+        var action:[String:Any]=["owner":hub.user.uuidString,"id":target,"name":"Studio"]
+        await n.perform("rename",action);require(hub.name=="Studio","rename")
+        await n.perform("remove",action);require(!hub.removed,"confirmation needed")
+        action["confirmed"]=true;action["id"]=n.api.installation!.uuidString
+        await n.perform("remove",action);require(!hub.removed,"self removal")
+        action["id"]=target;action["owner"]=UUID().uuidString
+        await n.perform("remove",action);require(!hub.removed,"foreign owner")
+        action["owner"]=hub.user.uuidString
+        await n.perform("remove",action);require(hub.removed,"remove peer")
+        print("PASS v2 three clients, 18+16-4, auto retry, stale edit, deferred conflict, backup/restore/undo, pause, rename/remove")
+    }
+
     // First upload reached the server, but the response was lost. Reopen the
     // database and try the same address with a different user identifier.
     do {
@@ -209,10 +317,9 @@ final class TestCloud:AccountTransport {
     try a.store.updateTerm(id:a.store.state.terms[0].id,text:"Git Hub")
     try b.store.updateTerm(id:b.store.state.terms[0].id,text:"Github Inc")
     await a.perform("sync",[:]);await b.perform("sync",[:])
-    let review=b.snapshot["review"] as? [String:Any]
-    require(review?["conflicts"] as? Int==1 && b.store.state.terms[0].text=="Github Inc","conflict")
-    await b.perform("choose",["id":cloud.profile.words[0].id,"remote":true])
-    await b.perform("apply",[:]);require(b.store.state.terms[0].text=="Git Hub","resolve")
+    require((b.snapshot["issues"] as? [Any])?.count==1 && b.store.state.terms[0].text=="Github Inc","conflict")
+    await b.perform("resolve",["owner":key,"generation":b.snapshot["generation"]!,"id":cloud.profile.words[0].id,"pick":"remote"])
+    require(b.store.state.terms[0].text=="Git Hub","resolve")
     cloud.offline=true
     try a.store.addTerm("SQLite")
     await a.perform("sync",[:]);require(!cloud.profile.words.contains{$0.text=="SQLite"},"offline")

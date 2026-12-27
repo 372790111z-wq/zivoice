@@ -216,3 +216,26 @@ button.em-line:hover{color:var(--blue)}
 .zv-counts td,.zv-counts th{padding:9px 3px;text-align:right;border-bottom:1px solid var(--line)}
 .zv-counts tr>:first-child{text-align:left}.zv-counts td:last-child{color:var(--blue);font-weight:650}
 @media(prefers-color-scheme:dark){.zv-logo svg path[fill="#171b22"]{fill:currentColor}}
+
+/* Account sync */
+#zsPanel{font-size:14px;line-height:1.5;container-type:inline-size}
+.zs-tabs,.zs-filter,.zs-line{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.zs-tabs{background:var(--panel);border-radius:14px;padding:4px;margin:14px 0}
+.zs-tabs .pill{flex:1 1 auto;background:transparent;box-shadow:none;border-color:transparent;white-space:nowrap}
+.zs-line{border-bottom:1px solid var(--line);padding:13px 0}
+.zv-hero .zs-line{border:0;padding:0}
+.zs-line>div:first-child{flex:1;min-width:115px}
+.zs-line>.zv-actions{margin:0}
+.zs-stats,.zs-diff,.zs-fleet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.zs-stats>div,.zs-diff>div,.zs-fleet button{border:1px solid var(--line);padding:14px;border-radius:14px;background:var(--surface);color:inherit}
+.zs-stats b,.zs-diff b,.zs-fleet b{display:block;font-size:16px;margin-top:6px;overflow-wrap:anywhere}
+.zs-stats b{font-size:22px;font-variant-numeric:tabular-nums}
+.zs-diff mark{color:inherit;background:color-mix(in srgb,#ffb52e 24%,transparent);border-radius:4px}
+.zs-fleet{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+.zs-fleet svg{width:63px}
+.zs-fleet button:hover{border-color:var(--blue)}
+#zsPanel input:not([type=checkbox]),#zsPanel textarea,#zsPanel select{display:block;min-width:0;max-width:100%;font:inherit;background:var(--surface);color:inherit;border-radius:9px;border:1px solid var(--line);padding:8px 10px;margin:6px 0 12px}
+#zsPanel label input:not([type=checkbox]),#zsPanel textarea{width:100%}
+#zsSearch{flex:1}
+#zsPanel summary{cursor:pointer;color:var(--blue)}
+@container (max-width:440px){.zs-diff{grid-template-columns:1fr}.zs-tabs .pill{flex-basis:42%}.zs-line .zv-actions{gap:6px}}
