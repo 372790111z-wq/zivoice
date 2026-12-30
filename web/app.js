@@ -415,9 +415,17 @@ function recordingProgress(e){
  if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!zvEditing()&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();
  if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}
 }
+function renderSetupNotice(){
+ const p=state.preferences
+ const hasBindings=Object.values(p.shortcuts||{}).some(values=>values.length)
+ const message=state.shortcutsEnabled===false
+   ? (state.permissions?.inputMonitoring===false?'请在系统设置中允许 ZiVoice 进行输入监控，才能使用全局快捷键。':'正在恢复全局快捷键，暂时可用窗口按钮录入。')
+   : state.fnFallback?'部分键盘的 Fn 快捷键可能暂时无响应，正在重试。':''
+ $('#setupNotice').innerHTML=state.audioTrial?'<div class="notice-line">音乐保护试用版。点击下方「开始口述」，结果只在本窗口预览。 <button class="textbutton" data-settings="音频">音频设置</button></div>':p.asr.provider==='none'?'<div class="notice-line">先在“模型与服务”选择 Apple 设备端识别或填写可用服务，再开始真实录入。 <button class="textbutton" data-settings="模型与服务">设置模型</button></div>':hasBindings&&message&&!shortcutCaptureActive?'<div class="notice-line">'+message+'</div>':''
+}
 function render(){if(!state)return;resetExpiredMethods(state.account);document.body.classList.toggle('dark',state.preferences.theme==='dark');$('#boot').hidden=true;stats();renderHomeStyle();const p=state.preferences;
 $('#homeModels').innerHTML='<b>语音识别</b><br>'+esc(serviceName(p.asr))+(p.localDictation?'<br><b>口述整理（本机）</b><br>'+esc(state.localText?.model||'Qwen3-4B-Instruct-2507 Q4_K_M · B3')+'<br><b>翻译、问答和改写</b>':'<br><b>文本处理</b>')+'<br>'+esc(serviceName(p.text));
-$('#setupNotice').innerHTML=state.audioTrial?'<div class="notice-line">音乐保护试用版。点击下方「开始口述」，结果只在本窗口预览。 <button class="textbutton" data-settings="音频">音频设置</button></div>':p.asr.provider==='none'?'<div class="notice-line">先在“模型与服务”选择 Apple 设备端识别或填写可用服务，再开始真实录入。 <button class="textbutton" data-settings="模型与服务">设置模型</button></div>':!state.shortcutsEnabled?'<div class="notice-line">全局快捷键尚未启用。可以使用此窗口的录入按钮，或在设置中授权输入监控。</div>':'';
+renderSetupNotice()
 renderRecordingControls();
 renderHistory();renderTerms();if(!$('#settingsModal').hidden&&!editing&&!settingsSaving&&!zvEditing()&&!$('#zvAuth')?.contains(document.activeElement))renderSettings();else refreshSettingsReadOnly();if(selectedRecord&&!$('#resultModal').hidden)renderResult(selectedRecord);
 if(state.message&&state.message!==render.lastMessage){toast(state.message);render.lastMessage=state.message}renderIcons()}
@@ -533,6 +541,7 @@ function shortcutRows(p){
  const disabled=shortcutEdit||settingsSaving?' disabled':''
  return '<div data-annotation-id="zv-shortcuts-preferences">'+Object.entries(descriptions).map(([mode,[label,description]])=>{
    const values=p.shortcuts[mode],defaults=state.shortcutDefaults?.[mode]||[]
+   const fnHint=state.fnFallback&&values.some(key=>key.startsWith('Fn'))?'部分键盘的 Fn 快捷键可能暂时无响应。':''
    const restore=defaults.filter(key=>!values.includes(key))
    const bindings=values.map((value,index)=>`
      <div class="shortcut-binding">
@@ -543,7 +552,7 @@ function shortcutRows(p){
      </div>`).join('')
    const editor=shortcutEdit?.mode===mode?'<div class="shortcut-edit"><input id="shortcutValue" aria-label="快捷键组合" placeholder="例如 Cmd + Shift + K" value="'+esc(shortcutEdit.value??(shortcutEdit.index<values.length?values[shortcutEdit.index]:''))+'" '+(shortcutCaptureActive?'readonly':'')+'><p class="capture-hint">'+(shortcutCaptureActive?'短按并松开左或右 Cmd、Option、Ctrl、Shift，或按 Fn 和组合键。Esc 取消。':'可输入「右 Cmd」等单键或组合名称，也可点击按键录入。')+'</p><div><button data-shortcut-capture>'+ (shortcutCaptureActive?'手动输入':'按键录入')+'</button><button data-confirm-shortcut class="primary" '+(shortcutCaptureActive?'disabled':'')+'>确定</button><button data-cancel-shortcut>取消</button></div></div>':''
    return `<div class="row shortcut-row">
-     <label><b>${label}</b><p>${description}</p></label>
+     <label><b>${label}</b><p>${description}</p>${fnHint?'<p class="hint fn-hint">'+fnHint+'</p>':''}</label>
      <div class="shortcut-editor">
        ${bindings||'<p class="shortcut-empty">未设置</p>'}
        <div class="shortcut-actions">
@@ -1210,8 +1219,9 @@ function saveChange(changes,stage=null,draft=null){
    try{
      const reply=await call('preferenceChanges',changes)
      state.preferences=reply.preferences
-     for(const key of ['shortcutsEnabled','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','expression','styleFeedback','styleHintsSent'])if(reply[key]!=null)state[key]=reply[key]
+     for(const key of ['shortcutsEnabled','fnFallback','credentials','connections','asrDiagnosticArmed','appleSpeech','styleReport','expression','styleFeedback','styleHintsSent'])if(reply[key]!=null)state[key]=reply[key]
      renderHomeStyle()
+     renderSetupNotice()
      if(stage && serviceDrafts.get(stage)===draft)serviceDrafts.delete(stage)
      return true
    }catch(e){

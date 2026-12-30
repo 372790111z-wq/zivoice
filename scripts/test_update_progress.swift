@@ -6,6 +6,48 @@ import AppKit
         guard ok else { throw ZiError(label) }
         count += 1
     }
+    // Exercise a mixed configuration without installing a global listener or
+    // dispatching events to any application.
+    let monitor = ShortcutMonitor()
+    monitor.bindings = ["dictation":["Cmd + Shift + D"], "translation":["Fn + Left Shift"],
+                        "ask":["Fn + Space"], "command":["Cmd + Shift + K"]]
+    func readiness(tap: Bool, fn: Bool) -> ShortcutMonitor.Readiness {
+        .init(bindings:monitor.bindings, eventTap:tap, hardwareFn:fn)
+    }
+    let mixed = readiness(tap:true, fn:false)
+    try check(mixed.eventTap && mixed.fnFallback && !mixed.fullyReady && mixed.readyForUpgrade,"ordinary shortcuts remain live")
+    try check(readiness(tap:true, fn:true).fullyReady && !readiness(tap:true, fn:true).fnFallback,"Fn recovered")
+    for hardware in [true,false] {
+        let off = readiness(tap:false, fn:hardware)
+        try check(!off.eventTap && !off.fnFallback && !off.readyForUpgrade,"tap required")
+    }
+    let saved = monitor.bindings
+    var edited = saved
+    edited["dictation"] = ["Cmd + Shift + X"]
+    try check(ShortcutMonitor.acceptsRebind(from:saved,to:edited,status:mixed),"ordinary edit with existing Fn")
+    try check(!ShortcutMonitor.acceptsRebind(from:saved,to:edited,status:readiness(tap:false,fn:true)),"edit requires tap")
+    edited["dictation"] = ["Fn"]
+    try check(!ShortcutMonitor.acceptsRebind(from:saved,to:edited,status:mixed),"new Fn still requires HID")
+    try check(ShortcutMonitor.acceptsRebind(from:saved,to:saved,status:mixed),"restore existing Fn")
+    var hits = [String]()
+    monitor.onTrigger = { hits.append($0) }
+    for code:CGKeyCode in [2,40] {
+        for down in [true,false] {
+            guard let key = CGEvent(keyboardEventSource:nil,virtualKey:code,keyDown:down) else {throw ZiError("fixture")}
+            key.flags = [.maskCommand,.maskShift]
+            monitor.handle(type:down ? .keyDown : .keyUp,event:key)
+        }
+    }
+    try check(hits == ["dictation","command"],"ordinary combinations without HID")
+    monitor.bindings = Preferences().shortcuts
+    try check(!readiness(tap:true,fn:false).readyForUpgrade,"Fn-only dictation guard")
+    monitor.bindings["dictation"] = ["Fn","Cmd + Shift + D"]
+    try check(readiness(tap:true,fn:false).readyForUpgrade,"dictation has alternative")
+    monitor.bindings = ["dictation":["Right Cmd"]]
+    try check(readiness(tap:true,fn:false).fullyReady,"modifier-only binding")
+    monitor.bindings = [:]
+    try check(readiness(tap:true,fn:false).fullyReady && !readiness(tap:false,fn:false).fullyReady,"unbound still needs Escape")
+    print("PASS shortcut readiness",count,try fnGateChecks().count,try fnKeyInputChecks().count)
     let binder=ReleaseUpdates()
     let menu=NSMenu()
     binder.bind(menu)
@@ -38,6 +80,21 @@ import AppKit
         print(value.phase.rawValue,items.map{$0.title})
     }
     try check(!state.update(frame(2,0)) && !state.update(frame(1001)) && !state.update(frame(-1)),"invalid")
+    var resumed=state
+    try check(resumed.update(frame(680)),"partial download")
+    func idleFrame(_ amount:Int, _ phase:String)->UpdateFrame {
+        UpdateFrame(phase:phase,received:amount,total:1000,speed:0,prepared:nil,error:nil)
+    }
+    try check(!resumed.update(idleFrame(0,"download")) && !resumed.update(idleFrame(679,"retry")),"no unsolicited reset")
+    try check(!resumed.update(frame(690,1000,"retry")) && !resumed.update(idleFrame(1000,"retry")),"invalid retry")
+    try check(resumed.update(idleFrame(700,"retry")),"lost connection")
+    try render(resumed)
+    try check(resumed.phase == .download && resumed.title.contains("自动续传") && resumed.percent==70 &&
+              menu.items[0].title == panel.status.stringValue && resumed.snapshot["title"] as? String == resumed.title &&
+              buttons(panel.window.contentView!).contains{$0.title=="取消下载"},"retry state")
+    var restart=resumed
+    try check(!restart.update(frame(0)) && restart.update(idleFrame(0,"download")) && restart.percent==0,"ignored range")
+    try check(resumed.update(frame(750)) && !resumed.reconnecting && !resumed.update(idleFrame(0,"download")),"reconnected")
     for n in [0,10,680,999,1000] {
         try check(state.update(frame(n)),"progress")
         try render(state)

@@ -24,6 +24,26 @@ const click=selector=>q(selector).click()
 const send=value=>window.ZiVoiceNativeEvent({type:'shortcutCaptured',requestID:request,value})
 const fits=()=>all('.shortcut-row,.shortcut-editor,.shortcut-binding,.shortcut-edit,.shortcut-actions').every(b=>b.scrollWidth<=b.clientWidth+1)
 try{
+ const notice=()=>{renderSetupNotice();return q('#setupNotice').textContent}
+ state.preferences.asr.provider='apple'
+ state.preferences.shortcuts.dictation=['Cmd + Shift + D']
+ state.shortcutsEnabled=true;state.fnFallback=true
+ renderSettings()
+ check(notice().includes('Fn')&&!notice().includes('全局快捷键')&&!notice().includes('授权'),'mixed-notice')
+ check(all('.shortcut-row').filter(row=>row.querySelector('.fn-hint')).map(row=>row.querySelector('b').textContent).join('/')==='翻译/随便问'&&fits(),'fn-rows-only')
+ state.fnFallback=false;renderSettings()
+ check(!notice()&&!q('.fn-hint'),'listener-recovered')
+ state.shortcutsEnabled=false
+ check(notice().includes('恢复')&&!notice().includes('系统设置'),'authorized-but-retrying')
+ state.permissions.inputMonitoring=false
+ check(notice().includes('输入监控'),'permission-needed')
+ state.preferences.shortcuts={dictation:[],translation:[],ask:[],command:[]}
+ check(!notice(),'unbound-no-warning')
+ state.preferences.shortcuts=structuredClone(defaults)
+ state.permissions.inputMonitoring=true;state.shortcutsEnabled=true
+ state.preferences.asr.provider='none'
+ check(notice().includes('模型'),'setup-priority')
+ renderSettings()
  const buttons=all('[data-remove-shortcut]')
  check(buttons.length===4&&buttons.every(b=>!b.disabled&&getComputedStyle(b).opacity==='1'&&b.offsetWidth>20&&b.textContent==='删除'),'delete-visible')
  check(all('[data-edit-shortcut]').every(b=>b.textContent.includes('修改'))&&fits(),'edit-visible')

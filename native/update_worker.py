@@ -1,7 +1,9 @@
 """Private release helper. Convert the closed local profile only when rolling back across the SQLite boundary."""
 import ctypes
+import errno
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -9,6 +11,7 @@ import plistlib
 import re
 import select
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -26,6 +29,9 @@ NAME = "ZiVoice.app"
 BUILD = r"[0-9]{12}"
 VERSION = r"[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}"
 MAX_BYTES = 1024 ** 3
+RETRY_DELAYS = (1, 2, 4, 8)
+MAX_RETRIES = 32
+DOWNLOAD_TIMEOUT = 3600
 
 
 def require(condition, message="未通过版本或签名检查"):
@@ -78,6 +84,7 @@ def latest():
     except urllib.error.HTTPError as exc:
         if exc.code != 404:
             raise
+        exc.close()
         stream = fetch(API)
     with stream as response:
         data = response.read(1024 * 1024 + 1)
@@ -85,76 +92,145 @@ def latest():
         return parse_release(json.loads(data))
 
 
-def download(response, release, path, offset=0, report=None):
+class TransferInterrupted(ConnectionError):
+    """Retry only transport failures, never local writes, progress pipes or validation."""
+
+
+def network_call(operation, *args):
+    try:
+        return operation(*args)
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (408, 500, 502, 503, 504):
+            raise
+        exc.close()
+        raise TransferInterrupted() from exc
+    except (urllib.error.URLError, ConnectionError, TimeoutError, http.client.IncompleteRead,
+            ssl.SSLEOFError) as exc:
+        reason = getattr(exc, "reason", exc)
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            raise
+        raise TransferInterrupted() from exc
+    except OSError as exc:
+        if exc.errno not in (errno.ENETDOWN, errno.ENETRESET, errno.ENETUNREACH, errno.EHOSTUNREACH):
+            raise
+        raise TransferInterrupted() from exc
+
+
+def verify_download(path, release, report):
     total = release["size"]
+    if report:
+        report("verify", total, total, 0)
     digest = hashlib.sha256()
-    if offset:
-        with path.open("rb") as prefix:
-            for chunk in iter(lambda: prefix.read(512 * 1024), b""):
-                digest.update(chunk)
-            require(prefix.tell() == offset)
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(512 * 1024), b""):
+            digest.update(chunk)
+        require(source.tell() == total, "安装包大小不符，请重新下载")
+    require(digest.hexdigest() == release["digest"], "安装包校验失败，请重新下载")
+
+
+def download(response, release, path, offset=0, report=None, deadline=None):
+    total = release["size"]
     size = offset
-    started = time.monotonic()
-    last = started
+    started = last = time.monotonic()
+    if deadline is None:
+        deadline = started + DOWNLOAD_TIMEOUT
     if report:
         report("download", size, total, 0)
     with path.open("ab" if offset else "xb") as out:
+        require(out.tell() == offset)
         while True:
-            block = response.read(64 * 1024)
+            block = network_call(response.read, 64 * 1024)
             if not block:
                 break
             size += len(block)
             now = time.monotonic()
             require(size <= total, "安装包大小不符，请重新下载")
-            if now - started > 3600:
+            if now > deadline:
                 raise TimeoutError()
-            digest.update(block)
             out.write(block)
             if report and (now - last >= 0.3 or size == total):
                 report("download", size, total, int((size-offset) / max(0.1, now-started)))
                 last = now
     if size != total:
         if report:
-            raise ConnectionError("下载中断，请重试")
+            raise TransferInterrupted("下载中断，请重试")
         raise ValueError("下载中断，请重试")
-    if report:
-        report("verify", size, total, 0)
-    require(digest.hexdigest() == release["digest"], "安装包校验失败，请重新下载")
+    # Hash the completed file once, including resumed bytes, not on every reconnect.
+    verify_download(path, release, report)
+
+
+def wait_for_retry(delay, report):
+    # Closing the command pipe cancels backoff immediately, including in the background.
+    if report is progress:
+        if select.select([sys.stdin.buffer], [], [], delay)[0]:
+            raise InterruptedError()
+    else:
+        time.sleep(delay)
+
+
+def download_attempt(release, path, offset, report, deadline):
+    url, total = release["url"], release["size"]
+    try:
+        stream = network_call(fetch, url, offset) if offset else network_call(fetch, url)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 416 or not offset:
+            raise
+        exc.close()
+        # Keep the partial file if opening the replacement stream also fails.
+        stream = network_call(fetch, url)
+        offset = 0
+    with stream as response:
+        if response.status == 200:
+            offset = 0
+        else:
+            expected = f"bytes {offset}-{total-1}/{total}"
+            require(response.status == 206 and response.headers.get("Content-Range") == expected,
+                    "服务器返回的下载范围不符，请重试")
+        if not offset:
+            path.unlink(missing_ok=True)
+        download(response, release, path, offset, report, deadline)
 
 
 def retrieve(release, image, report):
-    # Only the locked, private updater directory holds resumable data.
     path = image.parent.parent / ("download-" + release["digest"] + ".part")
-    require(not path.is_symlink())
-    if path.exists():
-        require(path.is_file() and path.stat().st_nlink == 1)
-    offset = path.stat().st_size if path.exists() else 0
-    if offset >= release["size"] or not offset:
-        path.unlink(missing_ok=True)
+    total = release["size"]
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT
+    stalled = retries = 0
+    high_water = 0
+    while True:
+        require(not path.is_symlink())
         offset = 0
-    try:
+        if path.exists():
+            require(path.is_file() and path.stat().st_nlink == 1)
+            offset = path.stat().st_size
+            if offset > total or not offset:
+                path.unlink()
+                offset = 0
+        high_water = max(high_water, offset)
         try:
-            stream = fetch(release["url"], offset) if offset else fetch(release["url"])
-        except urllib.error.HTTPError as exc:
-            if exc.code != 416 or not offset:
-                raise
-            path.unlink()
-            offset = 0
-            stream = fetch(release["url"])
-        with stream as response:
-            if response.status == 200:
-                if offset:
-                    path.unlink()
-                    offset = 0
+            if offset == total:
+                report("download", total, total, 0)
+                verify_download(path, release, report)
             else:
-                expected = f"bytes {offset}-{release['size']-1}/{release['size']}"
-                require(response.status == 206 and response.headers.get("Content-Range") == expected,
-                        "服务器返回的下载范围不符，请重试")
-            download(response, release, path, offset, report)
-        path.rename(image)
-    except ValueError:
-        path.unlink(missing_ok=True)
-        raise
+                download_attempt(release, path, offset, report, deadline)
+            path.rename(image)
+            return
+        except ValueError:
+            path.unlink(missing_ok=True)
+            raise
+        except TransferInterrupted:
+            saved = path.stat().st_size if path.exists() else 0
+            if saved == total:
+                continue
+            stalled = 0 if saved > high_water else stalled + 1
+            if stalled > len(RETRY_DELAYS) or retries >= MAX_RETRIES:
+                raise
+            delay = RETRY_DELAYS[max(0, stalled-1)]
+            if time.monotonic() + delay >= deadline:
+                raise
+            retries += 1
+            report("retry", saved, total, 0)
+            wait_for_retry(delay, report)
 
 
 def progress(phase, size, total, speed):

@@ -191,7 +191,7 @@ import CryptoKit
     func stop() { ticket = UUID(); task?.cancel(); if let child, child.isRunning { child.terminate() }; task = nil }
     func complete() throws {
         guard canRecord else { throw ZiError("模型或必要系统授权尚未就绪。") }
-        visible = false; owner.shortcutsEnabled = !ZiVoicePaths.isPreviewBuild && owner.shortcuts.start(); changed()
+        visible = false; owner.startShortcutListening(); changed()
     }
     nonisolated static func validateRuntime(_ inputRoot:URL) throws {
         let root = inputRoot.resolvingSymlinksInPath().standardizedFileURL

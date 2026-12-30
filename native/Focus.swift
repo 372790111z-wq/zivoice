@@ -654,7 +654,29 @@ final class ShortcutMonitor {
         guard let tap, let source, CFRunLoopSourceIsValid(source) else { return false }
         return CFMachPortIsValid(tap) && CGEvent.tapIsEnabled(tap: tap)
     }
-    var listenersReady: Bool { tapReady && (!usesHardwareFn || hardwareFn.isRunning) }
+    // The event tap handles ordinary combinations and native Fn events. The
+    // separate HID stream supplements keyboards that do not emit native Fn.
+    struct Readiness: Equatable {
+        let eventTap: Bool
+        let fnFallback: Bool
+        let readyForUpgrade: Bool
+        var fullyReady: Bool { eventTap && !fnFallback }
+
+        init(bindings: Bindings, eventTap: Bool, hardwareFn: Bool) {
+            self.eventTap = eventTap
+            let usesFn = bindings.values.joined().contains { $0.hasPrefix("Fn") }
+            fnFallback = eventTap && usesFn && !hardwareFn
+            // Keep the hardware check when dictation depends entirely on Fn.
+            let dictation = bindings["dictation"] ?? []
+            let needsFn = !dictation.isEmpty && dictation.allSatisfy { $0.hasPrefix("Fn") }
+            readyForUpgrade = eventTap && (!needsFn || hardwareFn)
+        }
+    }
+    var readiness: Readiness {
+        Readiness(bindings: bindings, eventTap: tapReady && CGPreflightListenEventAccess(),
+                  hardwareFn: hardwareFn.isRunning)
+    }
+    var listenersReady: Bool { readiness.fullyReady }
 
     @discardableResult func recoverListening() -> Bool {
         guard CGPreflightListenEventAccess() else { return false }
@@ -736,17 +758,28 @@ final class ShortcutMonitor {
 
     // Synchronous on the main run loop. The tap reads bindings directly.
     // Keep it for recording Escape even when all four lists are empty.
-    func rebind(_ next: Bindings) -> Bool {
+    static func acceptsRebind(from saved: Bindings, to next: Bindings, status: Readiness) -> Bool {
+        if status.fullyReady { return true }
+        guard status.eventTap else { return false }
+        // An existing Fn fallback must not block ordinary edits or rollback.
+        // Keep the stricter check when adding a new Fn binding.
+        return next.allSatisfy { mode, keys in
+            keys.allSatisfy { !$0.hasPrefix("Fn") || saved[mode]?.contains($0) == true }
+        }
+    }
+
+    func rebind(_ next: Bindings, saved: Bindings) -> Bool {
         resetPressedKeys()
         bindings = next
-        return recoverListening()
+        recoverListening()
+        return Self.acceptsRebind(from: saved, to: next, status: readiness)
     }
 
     static func commit(from old: Bindings, to next: Bindings, activate: (Bindings) -> Bool,
                        persist: () throws -> Void) throws {
         guard old != next else { return try persist() }
         do {
-            guard activate(next) else { throw ZiError("无法启用新快捷键，请检查输入监控权限。") }
+            guard activate(next) else { throw ZiError("新快捷键的监听尚未就绪，请稍后重试。") }
             try persist()
         } catch {
             guard activate(old) else { throw ZiError("已保留原设置，快捷键监听暂不可用。请检查输入监控权限。") }

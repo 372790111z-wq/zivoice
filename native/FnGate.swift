@@ -202,9 +202,15 @@ extension ApplicationController {
         if userInitiated { lastMessage = firstRun.message; broadcast() }
     }
 
+    func startShortcutListening() {
+        guard !ZiVoicePaths.isPreviewBuild else { return }
+        _ = shortcuts.start()
+        scheduleShortcutRecoveryIfNeeded()
+    }
+
     func recheckListeningAfterActivation() {
         guard !ZiVoicePaths.isPreviewBuild, phase == "idle", !shortcutCapture.isActive else { return }
-        shortcutsEnabled = shortcuts.recoverListening()
+        shortcuts.recoverListening()
         scheduleShortcutRecoveryIfNeeded()
     }
 
@@ -218,8 +224,11 @@ extension ApplicationController {
                 do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
                 guard let self else { return }
                 if self.phase == "idle", !self.shortcutCapture.isActive {
-                    self.shortcutsEnabled = self.shortcuts.recoverListening()
-                    if self.shortcuts.listenersReady {
+                    let previous = self.shortcuts.readiness
+                    self.shortcuts.recoverListening()
+                    let current = self.shortcuts.readiness
+                    if current != previous { self.broadcast() }
+                    if current.fullyReady {
                         self.shortcutRecoveryTask = nil
                         return
                     }

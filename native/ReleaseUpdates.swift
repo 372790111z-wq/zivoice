@@ -48,12 +48,14 @@ struct UpdateDisplay {
     var release: DailyRelease?
     var message = "检查更新…"
     var received = 0, total = 0, speed = 0
+    var reconnecting = false
     var percent:Int { total > 0 ? received * 100 / total : 0 }
     var title:String {
         switch phase {
         case .checking: return "正在检查更新…"
         case .offer: return "有新版本 · " + (release?.version ?? "")
         case .connecting: return "正在连接下载服务…"
+        case .download where reconnecting: return "连接中断，正在自动续传　\(percent)%"
         case .download: return "正在下载更新　\(percent)%"
         case .verify: return "正在校验安装包…"
         case .stage: return "正在检查签名与运行环境…"
@@ -83,17 +85,22 @@ struct UpdateDisplay {
          "version":release?.version ?? "","notes":notes,"size":release?.size ?? 0]
     }
     mutating func update(_ frame:UpdateFrame) -> Bool {
-        guard let name=frame.phase, let next=Phase(rawValue:name),
+        // Keep the existing download controls and progress visible during backoff.
+        let retry = frame.phase == "retry"
+        guard let name=frame.phase, let next=Phase(rawValue:retry ? "download" : name),
               let amount=frame.received, let length=frame.total, let rate=frame.speed,
               length == release?.size, (1...1073741824).contains(length),
-              (received...length).contains(amount), (0...Int.max/2).contains(rate) else { return false }
+              (0...length).contains(amount), (0...Int.max/2).contains(rate) else { return false }
+        // A server which ignores Range may force a fresh 200 after reconnecting.
+        let restart = reconnecting && name == "download" && amount == 0 && rate == 0
+        guard (amount >= received || restart), !retry || (rate == 0 && amount < length) else { return false }
         switch (phase,next) {
         case (.connecting,.download),(.download,.download): break
         case (.download,.verify),(.verify,.stage):
             guard received == length && amount == length else { return false }
         default: return false
         }
-        received=amount; total=length; speed=rate; phase=next
+        received=amount; total=length; speed=rate; phase=next; reconnecting=retry
         return true
     }
 }

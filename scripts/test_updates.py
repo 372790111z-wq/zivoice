@@ -153,19 +153,181 @@ class TestProgress(unittest.TestCase):
             self.fetch(DATA[3:], 206, "bytes 3-9/10")
         self.assertFalse(self.partial.exists() or self.image.exists())
 
-    def test_network_failure_keeps_bytes(self):
+    def exercise(self, *results, report=None):
+        def fetch(url, offset=0):
+            self.offsets.append(offset)
+            entry = next(streams)
+            if isinstance(entry, Exception):
+                raise entry
+            return entry
+        streams = iter(results)
+        self.offsets = []
+        with patch.object(worker, "fetch", side_effect=fetch), patch.object(worker, "wait_for_retry") as wait:
+            self.wait = wait
+            worker.retrieve(self.release, self.image, report or (lambda *args: self.events.append(args)))
+
+    def response(self, start, end=None, data=DATA):
+        stream = io.BytesIO(data[start:end])
+        stream.status = 206 if start else 200
+        stream.headers = {"Content-Range": f"bytes {start}-{len(data)-1}/{len(data)}"}
+        return stream
+
+    def test_repeated_short_responses_follow_actual_offset(self):
+        data = bytes(range(256)) * 1024
+        self.release.update(size=len(data), digest=hashlib.sha256(data).hexdigest())
+        partial = self.root / ("download-" + self.release["digest"] + ".part")
+        start = len(data) - 181215
+        partial.write_bytes(data[:start])
+        points = [start]
+        for count in [13780, 65536, 14024, 65536, 8192]:
+            points.append(points[-1]+count)
+        self.exercise(*(self.response(a, b, data) for a, b in zip(points, points[1:]+[None])))
+        self.assertEqual(self.offsets, points)
+        self.assertEqual(self.image.read_bytes(), data)
+        self.assertEqual(self.events[-1], ("verify", len(data), len(data), 0))
+        self.assertFalse(partial.exists())
+
+    def test_no_progress_is_bounded_and_manual_retry_works(self):
+        self.partial.write_bytes(DATA[:3])
+        with self.assertRaises(ConnectionError):
+            self.exercise(*(TimeoutError() for _ in range(5)))
+        self.assertEqual(self.offsets, [3]*5)
+        self.assertEqual(self.partial.read_bytes(), DATA[:3])
+        self.assertFalse(self.image.exists())
+        self.fetch(DATA[3:], 206, "bytes 3-9/10")
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_retry_then_full_response(self):
+        self.exercise(self.response(0, 4), self.response(0))
+        self.assertEqual(self.offsets, [0, 4])
+        self.assertIn(("retry", 4, 10, 0), self.events)
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_cancel_during_backoff(self):
+        def report(phase, *_):
+            if phase == "retry":
+                raise InterruptedError()
+        with self.assertRaises(InterruptedError):
+            self.exercise(self.response(0, 4), report=report)
+        self.assertEqual(self.offsets, [0])
+        self.assertEqual(self.partial.read_bytes(), DATA[:4])
+
+    def test_complete_cache_is_verified_without_network(self):
+        self.partial.write_bytes(DATA)
+        self.exercise()
+        self.assertEqual(self.offsets, [])
+        self.assertEqual(self.image.read_bytes(), DATA)
+        self.assertEqual(self.events, [("download", 10, 10, 0), ("verify", 10, 10, 0)])
+
+    def test_invalid_cache_is_rejected(self):
+        self.partial.write_bytes(b"x"*10)
+        with self.assertRaises(ValueError):
+            self.exercise()
+        self.assertFalse(self.image.exists() or self.partial.exists())
+
+    def test_reset_after_write_then_retry(self):
         class Interrupted(io.BytesIO):
             def read(self, size=-1):
                 if self.tell():
-                    raise ConnectionError()
+                    raise ConnectionResetError()
                 return super().read(3)
         stream = Interrupted(DATA)
         stream.status = 200
-        with patch.object(worker, "fetch", return_value=stream), self.assertRaises(ConnectionError):
-            worker.retrieve(self.release, self.image, lambda *args: None)
-        self.assertEqual(self.partial.read_bytes(), DATA[:3])
-        self.fetch(DATA[3:], 206, "bytes 3-9/10")
+        self.exercise(stream, self.response(3))
+        self.assertEqual(self.offsets, [0, 3])
         self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_read_errors_keep_only_written_bytes(self):
+        for error in (worker.http.client.IncompleteRead(b"unused"), worker.ssl.SSLEOFError(),
+                      worker.urllib.error.URLError(TimeoutError())):
+            with self.subTest(error=error), tempfile.TemporaryDirectory(dir=self.root) as temp:
+                self.image = Path(temp) / "download.dmg"
+                first = self.response(0)
+                with patch.object(first, "read", side_effect=[DATA[:2], error]):
+                    self.exercise(first, self.response(2))
+                self.assertEqual(self.offsets, [0, 2])
+                self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_failure_after_last_byte_still_verifies(self):
+        first = self.response(0)
+        with patch.object(first, "read", side_effect=[DATA, ConnectionResetError()]):
+            self.exercise(first)
+        self.assertEqual(self.offsets, [0])
+        self.assertEqual(self.image.read_bytes(), DATA)
+        self.assertEqual(self.events[-1][0], "verify")
+
+    def test_digest_error_after_retry_stops(self):
+        with self.assertRaises(ValueError):
+            self.exercise(self.response(0, 4), self.response(4, data=b"x"*len(DATA)))
+        self.assertEqual(self.offsets, [0, 4])
+        self.assertFalse(self.image.exists() or self.partial.exists())
+
+    def test_fallback_416_after_network_failure(self):
+        self.partial.write_bytes(DATA[:3])
+        invalid = worker.urllib.error.HTTPError("test", 416, "range", {}, None)
+        self.exercise(invalid, TimeoutError(), self.response(3))
+        self.assertEqual(self.offsets, [3, 0, 3])
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_416_restarts_from_zero(self):
+        self.partial.write_bytes(DATA[:3])
+        invalid = worker.urllib.error.HTTPError("test", 416, "range", {}, None)
+        self.exercise(invalid, self.response(0))
+        self.assertEqual(self.offsets, [3, 0])
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_transient_then_invalid_range(self):
+        response = self.response(3)
+        response.headers["Content-Range"] = "bytes 2-9/10"
+        self.partial.write_bytes(DATA[:3])
+        with self.assertRaises(ValueError):
+            self.exercise(worker.urllib.error.HTTPError("test", 503, "busy", {}, None), response)
+        self.assertEqual(self.offsets, [3, 3])
+        self.assertFalse(self.image.exists() or self.partial.exists())
+
+    def test_permanent_error_and_cancel_are_not_retried(self):
+        for exc in (worker.urllib.error.HTTPError("test", 403, "denied", {}, None),
+                    worker.urllib.error.URLError(worker.ssl.SSLCertVerificationError()),
+                    InterruptedError(), OSError(28, "disk full")):
+            with self.subTest(error=exc), self.assertRaises(type(exc)):
+                self.exercise(exc)
+            self.assertEqual(self.offsets, [0])
+            self.wait.assert_not_called()
+            if hasattr(exc, "close"):
+                exc.close()
+
+    def test_report_pipe_failure_stops(self):
+        def disconnected(*args):
+            raise BrokenPipeError()
+        with self.assertRaises(BrokenPipeError):
+            self.exercise(self.response(0), report=disconnected)
+        self.assertEqual(self.offsets, [0])
+        self.wait.assert_not_called()
+
+    def test_repeated_ignored_range_is_bounded(self):
+        with self.assertRaises(ConnectionError):
+            self.exercise(*(self.response(0, 4) for _ in range(6)))
+        self.assertEqual(self.offsets, [0, 4, 4, 4, 4, 4])
+        self.assertEqual([call.args[0] for call in self.wait.call_args_list], [1, 1, 2, 4, 8])
+        self.assertEqual(self.partial.read_bytes(), DATA[:4])
+
+    def test_deadline_not_extended_by_retries(self):
+        with patch.object(worker, "DOWNLOAD_TIMEOUT", 1), self.assertRaises(ConnectionError):
+            self.exercise(self.response(0, 3))
+        self.assertEqual(self.offsets, [0])
+        self.wait.assert_not_called()
+        self.assertEqual(self.partial.read_bytes(), DATA[:3])
+
+    def test_retry_cap_even_when_progressing(self):
+        with patch.object(worker, "MAX_RETRIES", 2), self.assertRaises(ConnectionError):
+            self.exercise(self.response(0, 1), self.response(1, 2), self.response(2, 3))
+        self.assertEqual(self.offsets, [0, 1, 2])
+        self.assertEqual(self.partial.read_bytes(), DATA[:3])
+
+    def test_cancel_pipe_interrupts_wait(self):
+        with patch.object(worker.select, "select", return_value=([object()], [], [])):
+            with self.assertRaises(InterruptedError):
+                worker.wait_for_retry(8, worker.progress)
 
     def test_cancel_never_stages(self):
         def cancel(*args):
