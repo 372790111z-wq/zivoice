@@ -58,11 +58,88 @@ class TestMigration(unittest.TestCase):
             self.assertEqual(old.read_bytes(),b"original")
 
 
+class TestTransport(unittest.TestCase):
+    def test_headers_on_redirect_and_fallback(self):
+        # Exercise urllib and http.client to the wire, without any network access.
+        from types import SimpleNamespace
+        for compatibility, expected in [(False, b"keep-alive"), (True, b"close")]:
+            requests = []
+            replies = iter([
+                b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\n"
+                b"Location: https://release-assets.githubusercontent.com/file\r\n\r\n",
+                b"HTTP/1.1 206 Partial Content\r\nContent-Length: 3\r\n\r\nend"
+            ])
+
+            class Socket:
+                def sendall(self, value):
+                    requests.append(value)
+
+                def makefile(self, *args):
+                    return io.BytesIO(next(replies))
+
+                def close(self):
+                    pass
+
+            def connect(connection):
+                connection.sock = Socket()
+
+            fake = SimpleNamespace(inject_into_ssl=lambda: None)
+            with patch.dict(sys.modules, truststore=fake), \
+                    patch.object(worker.urllib.request, "getproxies", return_value={}), \
+                    patch.object(worker.http.client.HTTPSConnection, "connect", connect):
+                with worker.fetch(worker.FEED, 7, compat=compatibility) as response:
+                    self.assertEqual(response.read(), b"end")
+            self.assertEqual(len(requests), 2)
+            for raw in requests:
+                self.assertEqual(raw.lower().count(b"\r\nconnection:"), 1)
+                self.assertIn(b"\r\nConnection: " + expected + b"\r\n", raw)
+                self.assertIn(b"\r\nRange: bytes=7-\r\n", raw)
+
+    def test_manifest_transport_retries_once(self):
+        short = io.BytesIO(b'{"tag')
+        short.length = 20
+        for fault in [short, TimeoutError(), worker.http.client.IncompleteRead(b"")]:
+            good = io.BytesIO(json.dumps(SAMPLE).encode())
+            with patch.object(worker, "fetch", side_effect=[fault, good]) as get:
+                self.assertEqual(worker.latest()["build"], NEW[0])
+                self.assertEqual([c.kwargs["compat"] for c in get.call_args_list], [False, True])
+                self.assertTrue(good.closed)
+
+    def test_manifest_failure_bound_and_certificate(self):
+        with patch.object(worker, "fetch", side_effect=TimeoutError()) as get:
+            with self.assertRaises(worker.TransferInterrupted) as err:
+                worker.latest()
+            self.assertIn("超时", worker.error_message(err.exception))
+            self.assertEqual(get.call_count, 2)
+        invalid = worker.urllib.error.URLError(worker.ssl.SSLCertVerificationError())
+        with patch.object(worker, "fetch", side_effect=invalid) as get:
+            with self.assertRaises(worker.urllib.error.URLError):
+                worker.latest()
+            self.assertEqual(get.call_count, 1)
+            self.assertIn("证书", worker.error_message(invalid))
+
+    def test_failure_codes_redact_urls(self):
+        import syslog
+        private = "https://example.invalid/file?private=value"
+        for exc, message in [(worker.urllib.error.HTTPError(private, 503, private, {}, None), "503"),
+                             (ConnectionResetError(private), "网络连接中断"),
+                             (worker.TransferInterrupted(private), "响应提前结束"),
+                             (ValueError("安装包校验失败"+private), "文件摘要不符")]:
+            with patch.object(syslog, "syslog") as log:
+                worker.log_failure("download", exc, False, 256)
+                text = log.call_args.args[1]
+                self.assertIn(message, text)
+                self.assertNotIn(private, text)
+                self.assertIn("bytes=256", text)
+            if hasattr(exc, "close"):
+                exc.close()
+
+
 class TestRelease(unittest.TestCase):
     def test_public_attachment_no_api(self):
         with patch.object(worker, "fetch", return_value=io.BytesIO(json.dumps(SAMPLE).encode())) as request:
             self.assertEqual(worker.latest()["build"], NEW[0])
-            request.assert_called_once_with(worker.FEED)
+            request.assert_called_once_with(worker.FEED, compat=False)
 
     def test_old_release_without_attachment(self):
         missing = worker.urllib.error.HTTPError(worker.FEED, 404, "missing", {}, None)
@@ -74,7 +151,7 @@ class TestRelease(unittest.TestCase):
         with patch.object(worker, "fetch", return_value=io.BytesIO(b"invalid")) as request:
             with self.assertRaises(ValueError):
                 worker.latest()
-            request.assert_called_once_with(worker.FEED)
+            request.assert_called_once_with(worker.FEED, compat=False)
 
     def test_release(self):
         result = worker.parse_release(SAMPLE)
@@ -128,7 +205,7 @@ class TestProgress(unittest.TestCase):
     def test_resume_real_byte_counts(self):
         self.partial.write_bytes(DATA[:3])
         request = self.fetch(DATA[3:], 206, "bytes 3-9/10")
-        request.assert_called_once_with(self.release["url"], 3)
+        request.assert_called_once_with(self.release["url"], 3, compat=False)
         self.assertEqual(self.events[0], ("download", 3, 10, 0))
         self.assertEqual(self.events[-2][:3], ("download", 10, 10))
         self.assertEqual(self.events[-1], ("verify", 10, 10, 0))
@@ -154,7 +231,8 @@ class TestProgress(unittest.TestCase):
         self.assertFalse(self.partial.exists() or self.image.exists())
 
     def exercise(self, *results, report=None):
-        def fetch(url, offset=0):
+        def fetch(url, offset=0, *, compat=False):
+            self.modes.append(compat)
             self.offsets.append(offset)
             entry = next(streams)
             if isinstance(entry, Exception):
@@ -162,6 +240,7 @@ class TestProgress(unittest.TestCase):
             return entry
         streams = iter(results)
         self.offsets = []
+        self.modes = []
         with patch.object(worker, "fetch", side_effect=fetch), patch.object(worker, "wait_for_retry") as wait:
             self.wait = wait
             worker.retrieve(self.release, self.image, report or (lambda *args: self.events.append(args)))
@@ -186,6 +265,20 @@ class TestProgress(unittest.TestCase):
         self.assertEqual(self.image.read_bytes(), data)
         self.assertEqual(self.events[-1], ("verify", len(data), len(data), 0))
         self.assertFalse(partial.exists())
+
+    def test_failover_keeps_offset_and_returns_to_primary(self):
+        self.exercise(self.response(0, 3), TimeoutError(), self.response(3))
+        self.assertEqual(self.offsets, [0, 3, 3])
+        self.assertEqual(self.modes, [False, True, False])
+        self.assertEqual(self.image.read_bytes(), DATA)
+
+    def test_failover_strict_range(self):
+        response = self.response(3)
+        response.headers["Content-Range"] = "bytes 4-9/10"
+        with self.assertRaises(ValueError):
+            self.exercise(self.response(0, 3), response)
+        self.assertEqual(self.modes, [False, True])
+        self.assertFalse(self.partial.exists() or self.image.exists())
 
     def test_no_progress_is_bounded_and_manual_retry_works(self):
         self.partial.write_bytes(DATA[:3])

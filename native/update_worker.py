@@ -67,38 +67,101 @@ class Redirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url, offset=0):
+class KeepAliveConnection(http.client.HTTPSConnection):
+    # urllib forcibly sets Connection: close inside do_open, after Request headers
+    # are built. Change only the outgoing header, including on redirected GETs.
+    # Each response still owns its own socket. There is no shared connection pool.
+    def request(self, method, url, body=None, headers=None, *, encode_chunked=False):
+        outgoing = {k: v for k, v in (headers or {}).items() if k.lower() != "connection"}
+        outgoing["Connection"] = "keep-alive"
+        return super().request(method, url, body, outgoing, encode_chunked=encode_chunked)
+
+
+class KeepAliveHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(KeepAliveConnection, req, context=self._context)
+
+
+def fetch(url, offset=0, *, compat=False):
     import truststore
     truststore.inject_into_ssl()
     request = urllib.request.Request(url, headers={"User-Agent": "ZiVoice-Updater", "Cache-Control": "no-cache"})
     if offset:
         request.add_header("Range", f"bytes={offset}-")
-    return urllib.request.build_opener(Redirect()).open(request, timeout=24)
+    handler = urllib.request.HTTPSHandler() if compat else KeepAliveHandler()
+    return urllib.request.build_opener(Redirect(), handler).open(request, timeout=24)
+
+
+def manifest(url):
+    for compat in (False, True):
+        try:
+            with network_call(fetch, url, compat=compat) as response:
+                data = network_call(response.read, 1024 * 1024 + 1)
+                require(len(data) <= 1024 * 1024)
+                if getattr(response, "length", None):
+                    raise TransferInterrupted()
+                return parse_release(json.loads(data))
+        except (urllib.error.HTTPError, ValueError) as exc:
+            log_failure("manifest", exc, compat)
+            raise
+        except TransferInterrupted as exc:
+            log_failure("manifest", exc, compat)
+            if compat:
+                raise
 
 
 def latest():
-    # Stable Release attachment works without a token or the shared REST quota.
-    # Older releases may not have the attachment. Never retry malformed metadata.
+    # Only a missing feed may fall back to the API. Never retry invalid metadata.
     try:
-        stream = fetch(FEED)
+        return manifest(FEED)
     except urllib.error.HTTPError as exc:
         if exc.code != 404:
             raise
         exc.close()
-        stream = fetch(API)
-    with stream as response:
-        data = response.read(1024 * 1024 + 1)
-        require(len(data) <= 1024 * 1024)
-        return parse_release(json.loads(data))
+        return manifest(API)
 
 
 class TransferInterrupted(ConnectionError):
     """Retry only transport failures, never local writes, progress pipes or validation."""
 
 
-def network_call(operation, *args):
+def failure_reason(exc):
+    if isinstance(exc, TransferInterrupted):
+        if exc.__cause__ is None:
+            return "响应提前结束"
+        exc = exc.__cause__
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"服务器返回 HTTP {exc.code}"
+    reason = getattr(exc, "reason", exc)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return "服务器证书验证失败"
+    if isinstance(reason, TimeoutError):
+        return "网络连接超时"
+    if isinstance(reason, (ssl.SSLEOFError, http.client.IncompleteRead)):
+        return "响应提前结束"
+    if isinstance(exc, ValueError):
+        if str(exc).startswith("安装包校验失败"):
+            return "文件摘要不符"
+        if str(exc).startswith("服务器返回的下载范围"):
+            return "下载范围不符"
+        return "更新内容校验失败"
+    return "网络连接中断"
+
+
+def log_failure(stage, exc, compat, saved=0):
+    # System log only. Never log signed URLs, headers, file paths or exception text.
     try:
-        return operation(*args)
+        import syslog
+        mode = "close" if compat else "keep-alive"
+        syslog.syslog(syslog.LOG_WARNING,
+                      f"ZiVoice update {stage} {mode} bytes={saved} reason={failure_reason(exc)}")
+    except (ImportError, OSError, ValueError, RuntimeError):
+        pass
+
+
+def network_call(operation, *args, **kwargs):
+    try:
+        return operation(*args, **kwargs)
     except urllib.error.HTTPError as exc:
         if exc.code not in (408, 500, 502, 503, 504):
             raise
@@ -168,16 +231,16 @@ def wait_for_retry(delay, report):
         time.sleep(delay)
 
 
-def download_attempt(release, path, offset, report, deadline):
+def download_attempt(release, path, offset, report, deadline, compat):
     url, total = release["url"], release["size"]
     try:
-        stream = network_call(fetch, url, offset) if offset else network_call(fetch, url)
+        stream = network_call(fetch, url, offset, compat=compat)
     except urllib.error.HTTPError as exc:
         if exc.code != 416 or not offset:
             raise
         exc.close()
         # Keep the partial file if opening the replacement stream also fails.
-        stream = network_call(fetch, url)
+        stream = network_call(fetch, url, compat=compat)
         offset = 0
     with stream as response:
         if response.status == 200:
@@ -207,19 +270,27 @@ def retrieve(release, image, report):
                 path.unlink()
                 offset = 0
         high_water = max(high_water, offset)
+        # Alternate only after transport failures. Reopen the canonical URL and
+        # resume from bytes actually written, under the same deadline and budget.
+        compat = retries % 2 == 1
         try:
             if offset == total:
                 report("download", total, total, 0)
                 verify_download(path, release, report)
             else:
-                download_attempt(release, path, offset, report, deadline)
+                download_attempt(release, path, offset, report, deadline, compat)
             path.rename(image)
             return
-        except ValueError:
+        except urllib.error.HTTPError as exc:
+            log_failure("download", exc, compat, offset)
+            raise
+        except ValueError as exc:
+            log_failure("validation", exc, compat, offset)
             path.unlink(missing_ok=True)
             raise
-        except TransferInterrupted:
+        except TransferInterrupted as exc:
             saved = path.stat().st_size if path.exists() else 0
+            log_failure("download", exc, compat, saved)
             if saved == total:
                 continue
             stalled = 0 if saved > high_water else stalled + 1
@@ -489,19 +560,21 @@ def main():
         prepare(app, int(pid), action, target, digest)
 
 
+def error_message(exc):
+    if isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLCertVerificationError)):
+        return failure_reason(exc) + "，请重试"
+    if isinstance(exc, BlockingIOError):
+        return "上次更新正在结束，请稍后重试"
+    if isinstance(exc, ValueError) and str(exc).startswith(("请先把应用", "应用目录", "可用空间", "安装包", "服务器返回", "下载中断", "版本已变化")):
+        return str(exc)
+    if isinstance(exc, OSError) and exc.errno == 28:
+        return "可用空间不足"
+    return "更新包或签名验证失败，请重新检查更新"
+
+
 if __name__ == "__main__":
     try:
         main()
     except Exception as exc:
-        if isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError)):
-            message = "网络连接中断，请重试"
-        elif isinstance(exc, BlockingIOError):
-            message = "上次更新正在结束，请稍后重试"
-        elif isinstance(exc, ValueError) and str(exc).startswith(("请先把应用", "应用目录", "可用空间", "安装包", "服务器返回", "下载中断", "版本已变化")):
-            message = str(exc)
-        elif isinstance(exc, OSError) and exc.errno == 28:
-            message = "可用空间不足"
-        else:
-            message = "更新包或签名验证失败，请重新检查更新"
-        print(json.dumps({"error":message}), flush=True)
+        print(json.dumps({"error":error_message(exc)}), flush=True)
         sys.exit(1)
