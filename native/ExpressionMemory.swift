@@ -192,6 +192,10 @@ struct ExpressionEvent:Codable {
 }
 struct ExpressionMemory:Codable {
     var observeOnly=true
+    // Local only. Account sync exports edit receipts and habits separately.
+    var discovered: OpenExpressions?
+    var spoken: SpokenPreferences?
+    var spokenCount: Int?
     private var accumulated:LearningAudit?
     var audit:LearningAudit { accumulated ?? LearningAudit(legacy:events) }
     mutating func migrateAudit() {
@@ -364,6 +368,7 @@ extension ExpressionMemory {
                 "provisional":h.rule.needsReview,"disabled":h.disabled,"eligible":h.ready(now),"review":h.lastReversal != nil && !h.ready(now)]
         }
         return ["audit":audit.report,"observeOnly":true,"shadowBuild":true,"items":items,
+                "spoken":(discovered?.report(now:now) ?? []) + (spoken?.report(now:now) ?? []),"spokenCount":spokenCount ?? 0,
                 "provisional":recent.filter{$0.provisional==true}.count,
                 "predicted":recent.filter{$0.hit != nil}.count,"hits":recent.filter{$0.hit==true}.count,"total":recent.count,
                 "watched":recent.filter(\.watched).count,"changed":recent.filter(\.changed).count,

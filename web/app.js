@@ -230,7 +230,104 @@ function learningReview(a){
  text+='<h4>累计核实修改 '+c.changed+' 次</h4>'+rates(c)+'<p>每次普通口述最多计一次修改。累计统计跨周保留，清空学习数据后重新计数。</p></div>'
  return text
 }
+let pendingSpokenForget=''
+// Dynamic findings share the legacy controls, but only a verified change
+// or a restoration can be enabled. Plain recurring phrases are read-only.
+function spokenStatus(x,enabled){
+ const discovery=x.dynamic&&x.kind!=='restore'&&x.kind!=='edit'
+ const usable=!discovery&&!x.conflict
+ const approved=usable&&x.approved&&!x.paused
+ const pending=usable&&x.ready&&!x.approved&&!x.paused
+ const label=x.conflict?'有冲突 · 不应用':discovery?'仅发现':x.paused?'已停用':
+  approved?(enabled?'已启用':'已暂停'):pending?'待确认':'收集中'
+ return {discovery,approved,pending,label,canApprove:usable&&x.ready&&!approved&&enabled}
+}
+function spokenEvidence(x,discovery){
+ const edit=x.kind==='edit'
+ const kind=discovery?'反复说过':edit?'已核实的修改':'保留口述原话'
+ const scope=esc(x.scope||'范围待核实')
+ let out='<div class="spoken-source">'+kind+'<span>'+scope+'</span></div>'
+ if(!discovery){
+  const prior=edit?'修改前':'应用条件'
+  const target=edit?'你改成的写法':'保留原话'
+  const after=edit&&x.after===''?'<em>删除这段文字</em>':esc(x.after)
+  out+='<div class="em-compare"><div>'+prior+'<p>'+esc(x.before)+'</p></div><div>'+target+'<p>'+after+'</p></div></div>'
+ }
+ const latest=Number(x.lastUsed)>0?new Date(x.lastUsed):null
+ const date=latest&&Number.isFinite(+latest)?'上次应用 '+latest.toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):''
+ const evidence=['口述 '+Number(x.speechCount)+' 次','核实修改 '+Number(x.editCount)+' 次']
+ if(!discovery)evidence.push('已应用 '+Number(x.uses)+' 次')
+ if(!discovery&&date)evidence.push(date)
+ out+='<div class="spoken-evidence">'+evidence.map(s=>'<span>'+esc(s)+'</span>').join('')+'</div>'
+ if(x.reason)out+='<p>'+esc(x.reason)+'</p>'
+ if(discovery)out+='<p>仅记录出现频次，不会改写口述。</p>'
+ else if(!edit)out+='<p>只在你说过这段原话、整理时却被改掉的情况下恢复。</p>'
+ return out
+}
+function spokenPanel(r,enabled){
+ const rows=r.spoken
+ const reviewed=Number(r.spokenCount||0)
+ let out='<section class="zv-spoken" data-annotation-id="zv-spoken-preferences"><div class="em-line"><b>常用表达</b><small>本机已分析 '+reviewed+' 次口述</small></div>'
+ if(!rows.length){
+  out+='<div class="em-sample"><b>'+(enabled?'还没有发现重复的表达':'个性化学习已暂停')+'</b><p>'+
+    (enabled?'像平时一样口述三件不同的事。常说的短语会显示在这里。在原输入框里修改文字，也能提供学习依据。':'开启后，从新的普通口述和已核实的修改开始学习。')+
+    '</p><p>只分析新口述，不回溯历史。可用的写法需逐项确认。</p></div>'
+ }
+ const open=rows.filter(x=>x.dynamic)
+ const fixed=rows.filter(x=>!x.dynamic)
+ for(const x of [...open,...fixed]){
+  if(open.length&&x===fixed[0])out+='<h4>固定句式</h4>'
+  const {discovery,approved,label,canApprove}=spokenStatus(x,enabled)
+  const button=(action,text)=>'<button type="button" class="pill" data-spoken="'+action+'" data-id="'+esc(x.id)+'">'+text+'</button>'
+  out+='<article class="em-sample"><div class="em-line"><b>'+esc(x.title)+'</b><span>'+label+(x.dynamic?'':' · '+Number(x.count)+' 条不同口述')+'</span></div>'
+  if(x.dynamic)out+=spokenEvidence(x,discovery)
+  else out+='<div class="em-compare"><div>原写法<p>'+esc(x.before)+'</p></div><div>确认后使用的写法<p>'+esc(x.after)+'</p></div></div>'
+  out+='<div class="em-nav">'
+  if(pendingSpokenForget===x.id)out+='忘记这项表达和相关样本？'+button('cancel','取消')+button('forget','确认忘记')
+  else{
+   if(approved)out+=button('pause','停用')
+   else if(canApprove)out+=button('approve',x.paused?'重新启用':'确认使用')
+   else if(!x.dynamic&&!x.ready)out+='<small>再有 '+Math.max(0,3-x.count)+' 条不同口述即可确认</small>'
+   else if(!enabled&&!discovery&&!x.conflict&&x.ready)out+='<small>开启学习后可确认</small>'
+   out+=button('ask','忘记')
+  }
+  out+='</div></article>'
+ }
+ if(fixed.length)out+='<p class="hint">固定句式使用示例句，统计近 45 天的不同原句。同组写法只启用一种。</p>'
+ return out+'</section>'
+}
+async function handleSpoken(b){
+ if(memoryBusy||settingsSaving||styleResetPending)return
+ const {spoken:action,id}=b.dataset
+ const item=state.expression?.spoken?.find(x=>x.id===id)
+ if(!item)return
+ const {approved,canApprove}=spokenStatus(item,state.preferences.learnStyle===true)
+ if((action==='approve'&&!canApprove)||(action==='pause'&&!approved))return
+ if(action==='ask'||action==='cancel')pendingSpokenForget=action==='ask'?id:''
+ else{
+  if(action==='forget'&&pendingSpokenForget!==id)return
+  memoryBusy=true
+  try{
+   state=await call('spokenControl',{action,id})
+   pendingSpokenForget=''
+   renderHomeStyle()
+   toast(action==='approve'?'已启用，符合条件的口述会使用这项表达':action==='pause'?'这项表达已停用':'已忘记这项表达')
+  }catch(e){toast(e.message||'保存失败，请重试')}
+  finally{memoryBusy=false}
+ }
+ if(!$('#settingsModal').hidden&&settingsTab==='个性化')renderSettings()
+}
 function memorySummary(r,p){
+ if(Array.isArray(r.spoken)){
+  const enabled=p.learnStyle===true
+  const statuses=r.spoken.map(x=>spokenStatus(x,enabled))
+  const approved=statuses.filter(x=>x.approved).length
+  const pending=statuses.filter(x=>x.pending).length
+  const found=statuses.filter(x=>x.discovery).length
+  const note=!enabled?'开启后，从新口述和已核实的修改中学习。':pending?'有 '+pending+' 项表达等你确认。':approved?'已确认的写法只在适用范围内使用。':found?'发现 '+found+' 项常说的短语，仅记录频次。':'从新口述和已核实的修改中学习，写法由你确认。'
+  return '<div class="style-home-head"><div class="style-home-title"><h3>个性化学习</h3><span class="style-pill '+(enabled?'is-on':'is-off')+'">'+(enabled?'已开启':'已暂停')+'</span></div><button type="button" class="pill style-report-link" data-settings="个性化" data-settings-focus="zv-style-report">查看表达</button></div>'+
+   '<div class="em-stats"><span><b>'+Number(r.spokenCount||0)+'</b>已分析口述</span><span><b>'+pending+'</b>待确认</span><span><b>'+(enabled?approved:0)+'</b>使用中</span></div><p class="hint">'+note+'</p>'
+ }
  const enabled=p.learnStyle===true
  const audit=r.audit
  const badge=audit?.first?'首次审查已完成':audit?'首次审查 · '+audit.lifetime.changed+' / '+audit.threshold+' 条':''
@@ -240,12 +337,14 @@ function memorySummary(r,p){
 }
 function expressionReport(r,p,resetBlock){
  const enabled=p.learnStyle===true
- const label=h=>h.disabled?'已停用':h.review?'待复核':!enabled?'已暂停':h.provisional?'待验证':!h.eligible?'观察中':r.observeOnly?'仅观察':'可应用'
- const names=['我的表达习惯','学习记录','效果报告','隐私与数据']
- let out='<div class="style-learning-control" data-annotation-id="zv-style-learning">'+checkbox('learnStyle','个性化学习','只观察时继续积累证据，不改变口述。关闭后暂停学习和应用，保留已有习惯。',enabled)
- +'<div class="em-nav">'+(r.shadowBuild?'<small>本机影子版 · B3 保持直出</small>':enabled?memoryButton('observe','只观察','',r.observeOnly)+memoryButton('apply','学习并应用','',!r.observeOnly):'')+'</div></div>'
+ const label=h=>h.disabled?'已停用':h.review?'待复核':!enabled?'已暂停':spoken?'仅观察':h.provisional?'待验证':!h.eligible?'观察中':r.observeOnly?'仅观察':'可应用'
+ const spoken=Array.isArray(r.spoken)
+ const names=[spoken?'常用表达':'我的表达习惯','学习记录','效果报告','隐私与数据']
+ let out='<div class="style-learning-control" data-annotation-id="zv-style-learning">'+checkbox('learnStyle','个性化学习',spoken?'从新口述和已核实的修改中学习。仅发现的短语不会改写文字，其他写法逐项确认后才使用。关闭后暂停收集和使用。':'只观察时继续积累证据，不改变口述。关闭后暂停学习和应用，保留已有习惯。',enabled)
+ +'<div class="em-nav">'+(spoken?'':r.shadowBuild?'<small>本机影子版 · B3 保持直出</small>':enabled?memoryButton('observe','只观察','',r.observeOnly)+memoryButton('apply','学习并应用','',!r.observeOnly):'')+'</div></div>'
  +'<section id="styleReport" class="style-report em-report" data-annotation-id="zv-style-report"><div class="em-nav">'+names.map((s,i)=>memoryButton('tab',s,i,i===memoryTab)).join('')+'</div>'
  if(memoryTab===0){
+   if(spoken)out+=spokenPanel(r,enabled)+'<h4>风格观察</h4><p>以下是单独统计的格式和语气习惯，不计入上方常用表达。</p>'
    const scopes=['全部','通用','场景','应用','观察']
    const items=r.items.filter(h=>memoryFilter==='全部'||h.scope===memoryFilter)
    const h=items.find(x=>x.id===memorySelected)||items[0]
@@ -261,15 +360,17 @@ function expressionReport(r,p,resetBlock){
   out+='<p>近 7 天，最多显示最近 24 条。未确认发送的口述不会算作直接发送。</p>'
   out+=r.recent.map(x=>'<div class="em-line"><span>'+esc(x.reason)+'</span><small>'+esc(new Date(x.date).toLocaleString())+'</small></div>').join('')||'<p>暂无学习记录</p>'
  }else if(memoryTab===2){
+  if(spoken)out+='<h4>风格观察的学习效果</h4><p>这里只统计输入框修改的风格观察，不代表常用表达的应用次数。各项实际应用次数见「常用表达」。</p>'
   out+=learningReview(r.audit)
   out+='<h4>近 7 天</h4>'
   out+='<p>最近 7 天 · 最多 1200 条。回车或输入框清空无法证明发送成功，直接发送率、发送前二次修改率和误学习率暂不可核实。</p>'
-  if(r.shadowBuild)out+='<p>本机只观察。已核实的修改中，独立且通过校验的修改计入学习。另有 '+r.provisional+' 次候选仅记录结构，未做模型复核。</p><p>用已有习惯预测后来的独立修改，包含待验证的结构。预测命中不代表 B3 已应用，也无法证明节省了修改。</p>'
+  if(r.shadowBuild)out+='<p>输入框修改只用于观察。已核实的修改中，独立且通过校验的修改计入学习。另有 '+r.provisional+' 次候选仅记录结构，未做模型复核。</p><p>用已有习惯预测后来的独立修改，包含待验证的结构。预测命中不代表 B3 已应用，也无法证明节省了修改。</p>'
   for(const [title,n,d] of r.shadowBuild?[['观察覆盖率',r.watched,r.total],['有效学习率',r.learned,r.changed],['后续修改预测命中率',r.hits,r.predicted]]:[['观察覆盖率',r.watched,r.total],['有效学习率',r.learned,r.changed],['B3 提示后输出符合率',r.matched,r.hint],['已观察到的偏好改回占比',r.reversed,r.matched]]){
    out+='<div class="em-line"><div>'+title+'<small>'+n+' / '+d+' 次</small></div><b>'+memoryRate(n,d)+'</b></div>'
   }
   out+='<h4>未计入学习的原因</h4>'+Object.entries(r.skips).map(([msg,n])=>'<div class="em-line">'+esc(msg)+'<span>'+n+' 次</span></div>').join('')
  }else{
+  if(spoken)out+='<h4>常用表达 · 仅保存在本机</h4><p>只分析新口述和已核实的修改，不回溯历史记录。保留短片段、出现位置与场景、用于去重的带盐指纹，以及次数、时间和确认状态。不会另存原句副本，也不会同步这组表达。</p><p>可逐项忘记，清空学习数据也会清除常用表达。</p><h4>风格观察与同步</h4>'
   out+='<p>在同一输入框短时核实修改。不另存输入框正文。开启学习同步时，抽象习惯、场景标识和去重统计会同步到同一账户。忘记单条习惯会删除相关明细，匿名累计次数保留。清空学习数据会一并清除累计次数和首次审查。</p><button class="pill" id="styleResetAsk">清空学习数据</button>'+resetBlock
  }
  return out+'</section>'
@@ -278,7 +379,7 @@ async function handleMemory(b){
  const action=b.dataset.memory,id=b.dataset.value
  if(memoryBusy||settingsSaving||styleResetPending)return
  forgetPending='';styleResetConfirm=false
- if(action==='tab')memoryTab=Number(id)
+ if(action==='tab'){memoryTab=Number(id);pendingSpokenForget=''}
  else if(action==='pick')memorySelected=id
  else if(action==='filter')memoryFilter=id
  else if(action==='ask')forgetPending=id
@@ -496,7 +597,13 @@ let day='';$('#historyList').innerHTML=records.map(x=>{const date=recordDate(x.c
 let termSource='all',selectedTerms=new Set(),pendingTermDelete=[],dictionaryOptionsPending=false;
 function dictionaryCapability(){return 'Qwen 与 Apple 支持词条提示（最多64条、800字）；词条作为提示，不保证识别采纳。已确认的纠正写法在普通口述整理前本机应用，引文保留原话。Whisper暂不接入识别提示。'}
 function visibleTerms(){const q=$('#dictionarySearch').value.trim().normalize('NFC').toLowerCase(),deleted=$('#showDeletedTerms').checked;return state.terms.filter(x=>x.deleted===deleted&&(termSource==='all'||(x.source||'manual')===termSource)&&x.text.normalize('NFC').toLowerCase().includes(q))}
-function renderTerms(){if(!state)return;const terms=visibleTerms(),deleted=$('#showDeletedTerms').checked;selectedTerms=new Set([...selectedTerms].filter(id=>terms.some(t=>t.id===id)));const selecting=selectedTerms.size>0;
+function renderDictionaryFeedback(){
+ const el=$('#lastDictionaryFeedback')
+ const value=state?.preferences?.useDictionary&&state.preferences.learnDictionary&&state.dictionaryFeedback
+ el.hidden=!value
+ el.textContent=value?'最近一次口述 · '+value:''
+}
+function renderTerms(){if(!state)return;renderDictionaryFeedback();const terms=visibleTerms(),deleted=$('#showDeletedTerms').checked;selectedTerms=new Set([...selectedTerms].filter(id=>terms.some(t=>t.id===id)));const selecting=selectedTerms.size>0;
 $$('[data-term-source]').forEach(b=>{b.classList.toggle('active',b.dataset.termSource===termSource);b.setAttribute('aria-pressed',String(b.dataset.termSource===termSource))});
 $('#dictionaryEnabled').checked=state.preferences.useDictionary;$('#dictionaryLearning').checked=state.preferences.learnDictionary===true;$('#dictionaryLearning').disabled=!state.preferences.useDictionary||state.phase!=='idle'||dictionaryOptionsPending;$('#dictionaryEnabled').disabled=state.phase!=='idle'||dictionaryOptionsPending;
 $('#termSelection').hidden=!selecting;$('#selectedTermsCount').textContent='已选择 '+selectedTerms.size+' 个词';$('#selectVisibleTerms').checked=selecting&&selectedTerms.size===terms.length;$('#selectVisibleTerms').indeterminate=selecting&&selectedTerms.size<terms.length;$('#deleteSelectedTerms').textContent=deleted?'恢复':'删除';
@@ -504,11 +611,76 @@ $('#dictionaryList').className=terms.length?'dictionary-grid'+(selecting?' selec
 $('#dictionaryList').innerHTML=terms.map(x=>'<article class="word-card'+(selectedTerms.has(x.id)?' selected':'')+'"><span class="word-origin '+(x.source==='auto'?'automatic':'manual')+'" title="'+(x.source==='auto'?'自动添加':'手动添加')+'">'+icon(x.source==='auto'?'voice':'pen')+'</span><button class="word-title" data-edit-term="'+esc(x.id)+'" '+(deleted?'disabled':'')+' title="'+esc(x.text)+'">'+esc(x.text)+'</button><details class="word-menu"><summary aria-label="词汇操作">···</summary><div>'+(deleted?'<button data-restore-term="'+esc(x.id)+'">恢复词汇</button>':'<button data-edit-term="'+esc(x.id)+'">编辑词汇</button><button data-remove-term="'+esc(x.id)+'" class="danger">删除词汇</button>')+'</div></details><input class="word-select" type="checkbox" aria-label="选择 '+esc(x.text)+'" data-select-term="'+esc(x.id)+'" '+(selectedTerms.has(x.id)?'checked':'')+'></article>').join('')||'<div class="empty page-empty"><strong>没有匹配的词条</strong><p>添加常用名称，或调整搜索和来源筛选。</p></div>';$('#dictionaryCapability').textContent=dictionaryCapability();}
 function askTermDelete(ids,opener){pendingTermDelete=ids.slice();$('#termDeleteSummary').textContent='将删除 '+ids.length+' 个词条。';show('#termDeleteModal',opener)}
 document.addEventListener('change',async e=>{if(e.target.dataset.selectTerm){const id=e.target.dataset.selectTerm;e.target.checked?selectedTerms.add(id):selectedTerms.delete(id);renderTerms()}if(e.target.id==='selectVisibleTerms'){selectedTerms=e.target.checked?new Set(visibleTerms().map(t=>t.id)):new Set();renderTerms()}if(['dictionaryEnabled','dictionaryLearning'].includes(e.target.id)){dictionaryOptionsPending=true;const args={useDictionary:$('#dictionaryEnabled').checked,learnDictionary:$('#dictionaryLearning').checked};renderTerms();try{await act('dictionaryOptions',args)}finally{dictionaryOptionsPending=false;renderTerms()}}});
-function openTerm(id=null,opener=document.activeElement){termDialogGeneration++;termEditID=id;const term=state.terms.find(x=>x.id===id);$('#termTitle').textContent=id?'编辑词汇':'添加到词典';$('#term').value=term?.text||'';$('#termAliases').value=(term?.aliases||[]).join('\n');$('#addTerm').textContent=id?'保存':'添加词汇';$('#termError').hidden=true;show('#termModal',opener);$('#term').focus()}
-async function saveTerm(){const button=$('#addTerm'),ticket=termDialogGeneration;button.disabled=true;try{const next=await call(termEditID?'editTerm':'addTerm',{id:termEditID,text:$('#term').value,aliases:$('#termAliases').value.split('\n').map(x=>x.trim()).filter(Boolean)});state=next;if(ticket===termDialogGeneration)close('#termModal');render()}catch(error){if(ticket===termDialogGeneration){$('#termError').hidden=false;$('#termError').textContent=error.message||String(error)}}finally{button.disabled=false}}
+let historyCorrection=null
+function openTerm(id=null,opener=document.activeElement,correction=null){
+ termDialogGeneration++;termEditID=id
+ historyCorrection=correction===null?null:{recordID:selectedRecord,confirm:null}
+ const term=state.terms.find(x=>x.id===id)
+ $('#termTitle').textContent=historyCorrection?'补录到词典':id?'编辑词汇':'添加到词典'
+ $('#term').placeholder=historyCorrection?'填写正确写法':'添加新词'
+ $('#term').value=term?.text||''
+ $('#termAliases').value=correction??(term?.aliases||[]).join('\n')
+ $('#addTerm').textContent=historyCorrection?'保存到词典':id?'保存':'添加词汇'
+ $('#termError').hidden=true
+ show('#termModal',opener);$('#term').focus()
+}
+function canRecordCorrection(x){return x?.mode==='dictation'&&x.status==='completed'&&!x.deleted}
+function selectedMisrecognition(){
+ const selection=window.getSelection()
+ if(!selection||selection.rangeCount!==1||selection.isCollapsed)return ''
+ const range=selection.getRangeAt(0)
+ if(!$$('#resultBody [data-correction-text]').some(el=>el.contains(range.startContainer)&&el.contains(range.endContainer)))return ''
+ const snippet=range.toString().trim()
+ return /[\r\n]/.test(snippet)||Array.from(snippet).length>40?'':snippet
+}
+async function saveTerm(){
+ const button=$('#addTerm'),ticket=termDialogGeneration,manual=historyCorrection
+ button.disabled=true
+ try{
+  let id=termEditID,text=$('#term').value,aliases=$('#termAliases').value.split('\n').map(x=>x.trim()).filter(Boolean)
+  if(manual){
+   if(!canRecordCorrection(state.records.find(x=>x.id===manual.recordID)))throw Error('这条口述已变化，请返回历史记录核对。')
+   const matches=state.terms.filter(x=>x.text.localeCompare(text.trim(),'en',{sensitivity:'base'})===0)
+   const existing=matches.find(x=>!x.deleted)
+   if(!existing&&matches.length)throw Error('该词已删除，请先在词典中恢复。')
+   if(!existing&&manual.confirm)throw Error('原词条已变化，请取消后重新补录。')
+   if(existing){
+    const previous=existing.aliases||[]
+    const added=[...new Set(aliases)].filter(a=>!previous.includes(a))
+    if(!added.length)throw Error('词典中已有「'+existing.text+'」，请填写新的常见误识别。')
+    const key=JSON.stringify([existing.id,existing.text,previous,added])
+    if(manual.confirm!==key){
+     manual.confirm=key
+     button.textContent='确认追加'
+     throw Error('已有「'+existing.text+'」。将保留原有 '+previous.length+' 条写法，追加 '+added.length+' 条常见误识别。')
+    }
+    id=existing.id;text=existing.text;aliases=previous.concat(added)
+   }
+  }
+  const options={id,text,aliases}
+  if(manual){
+   options.recordID=manual.recordID
+   if(id)options.previousAliases=state.terms.find(x=>x.id===id)?.aliases||[]
+  }
+  const next=await call(id?'editTerm':'addTerm',options)
+  state=next
+  if(ticket===termDialogGeneration)close('#termModal')
+  render()
+  if(manual&&ticket+1===termDialogGeneration&&modalStack.at(-1)==='#resultModal'){
+   $('#resultBody [data-record-correction]')?.focus({preventScroll:true})
+   toast('已保存到词典。')
+  }
+ }catch(error){
+  if(ticket===termDialogGeneration){$('#termError').hidden=false;$('#termError').textContent=error.message||String(error)}
+ }finally{button.disabled=false}
+}
+// Keep the selection intact on a mouse press until the click handler reads it.
+$('#resultBody').addEventListener('mousedown',e=>{if(e.target.closest('[data-record-correction]'))e.preventDefault()})
 function showInfo(kind,opener=document.activeElement){const p=state.preferences;const data={privacy:['数据与隐私说明','<p>本机保留文字历史、词典和偏好。登录后自动同步时，所选的词典、纠正写法、表达偏好和学习统计才会通过 Supabase 在同一账户的设备间同步。账户同步不包含录音或转录正文。API Key 保存在系统钥匙串，不会回显在页面中。</p><p>为兼容部分编辑器，自动输入可能临时使用剪贴板，随后恢复原内容；期间你新复制的内容优先保留。无法确认输入时会明确提示，避免重复插入。</p><p>Whisper 和 Apple 设备端识别在本机处理录音；本机文本模型开启后，普通口述也在本机整理。其他模式使用其配置的文本服务。选择远程服务并授权后，转写文字，以及该模式需要的选中文字和已启用的词典提示，会发送到你配置的服务。远程识别还会发送音频。第三方服务的数据政策应单独核对。</p><p>默认成功后删除音频；失败音频保留到本次退出供重试。文字历史与音频分开管理。删除历史和词条采用软删除，可恢复。</p>'],features:['探索功能','<ol class="guide-steps"><li><b>配置模型</b><p>语音识别：'+esc(serviceName(p.asr))+'。文本处理：'+esc(serviceName(p.text))+'。</p></li><li><b>开始口述</b><p>点击首页“口述”，说完后点“结束”。'+(p.shortcuts?.dictation?.length?'使用快捷键 '+keyCaps(p.shortcuts.dictation[0])+' 前需允许输入监控。':'语音输入快捷键未设置，可在设置中添加。')+'</p></li><li><b>整理文字与翻译</b><p>先配置文本模型。翻译、问答和选中文字后改写都需要文本服务。</p></li><li><b>查看与交付结果</b><p>在其他应用发起时会核验焦点后尝试输入；无法安全输入时保留结果卡片，可手动复制。历史中可查看原始转写、最终文字和真实模型记录。</p></li></ol>'],releases:['更新说明','<h3>ZiVoice '+esc(state.version)+'</h3><ul><li>本地 Whisper、Apple 设备端与兼容 API 适配。</li><li>历史日期分组、模式筛选、结果详情和可恢复删除。</li><li>词典添加、搜索、编辑及恢复。</li><li>模型配置与真实使用记录分开展示。</li><li>菜单栏、键帽编辑、界面比例和深浅色修正。</li></ul><p class="hint">此页记录本地构建内容。真实录音质量、全局快捷键和目标应用兼容性仍需实际验收。</p>']};const [title,html]=data[kind];$('#infoTitle').textContent=title;$('#infoBody').innerHTML=html;show('#infoModal',opener)}
 function renderResult(id){const x=state.records.find(x=>x.id===id);if(!x)return;selectedRecord=id;
-$('#resultBody').innerHTML='<h2>'+modes[x.mode]+'结果</h2><p class="hint">'+esc(new Date(x.createdAt).toLocaleString())+' · '+x.duration.toFixed(1)+' 秒 · '+(x.status==='completed'?deliveryLabels[deliveryBucket(x)]:esc(x.status))+'</p>'+(deliveryBucket(x)==='displayed'?'<p class="hint">已在同一输入框读到本次完整结果；原内容变化未核验，未据此启动词典学习，也不会自动再次输入。</p>':'')+(deliveryBucket(x)==='unconfirmed'?'<p class="hint">已尝试输入，但无法回读确认；为避免重复，没有自动再次输入。文字保留在下方。</p>':'')+(deliveryBucket(x)==='legacy'?'<p class="hint">这是旧版的输入标记，未记录回读确认。</p>':'')+'<p class="hint" data-annotation-id="zv-result-delivery-status">处理：'+esc(processingDescription(x))+'；交付：'+esc(deliveryDescription(x))+'</p>'+(x.audioCapture?.temporaryMute?'<p class="hint">音乐静音：'+esc(x.audioCapture.temporaryMute.message)+'</p>':'')+(x.error?'<p class="error-box">'+esc(x.error)+'</p>':'')+refinementHistory(x)+(x.processingNote?'<p class="hint">'+esc(x.processingNote)+'</p>':'')+'<h3 data-annotation-id="zv-asr-result">原始转写</h3><div class="result-text">'+esc(x.asrSourceText||x.rawText||'尚无转写')+(x.asrSourceText?'<p class="hint">'+esc(x.recognitionNote||'金额单位整理')+'</p><div>'+esc(x.rawText)+'</div>':'')+'</div><h3 data-annotation-id="zv-text-processing">'+(x.asrRun?.status==='review'?'待核对稿':'最终结果')+'</h3><div class="result-text" data-annotation-id="zv-result-delivery">'+esc(x.finalText||'尚无处理结果')+'</div><div class="toolbar">'+historyRetryButton(x)+historyCopyButton(x)+'</div><div class="run-table"><b>识别模型</b><br>'+runDescription(x.asrRun)+'<br><b>文本模型</b><br>'+runDescription(x.textRun)+(Number.isFinite(x.postStopElapsedMs)?'<br>结束录音到交付：'+(x.postStopElapsedMs/1000).toFixed(2)+' 秒':'')+(x.dictionaryCorrections?.length?'<br>词典纠正：'+x.dictionaryCorrections.map(c=>esc(c.original)+' → '+esc(c.replacement)).join('；'):'')+(x.recognitionAudioLabel?'<br>本次识别使用'+esc(x.recognitionAudioLabel):'')+'<br>词典提示：'+(x.dictionaryApplied?'已随本次请求提供（不保证模型采纳）':'未提供')+'<br>原始录音：'+(x.audioPath?'已保留':'未保留 / 已按策略删除')+'</div>'}
+ const sourceText=(text,empty)=>text?'<span data-correction-text>'+esc(text)+'</span>':empty
+ const manual=canRecordCorrection(x)?'<button type="button" class="primary" data-record-correction data-annotation-id="zv-result-manual-correction">补录到词典</button><span class="hint">可先选中误识别的词，再填写正确写法。</span>':''
+$('#resultBody').innerHTML='<h2>'+modes[x.mode]+'结果</h2><p class="hint">'+esc(new Date(x.createdAt).toLocaleString())+' · '+x.duration.toFixed(1)+' 秒 · '+(x.status==='completed'?deliveryLabels[deliveryBucket(x)]:esc(x.status))+'</p>'+(deliveryBucket(x)==='displayed'?'<p class="hint">已在同一输入框读到本次完整结果；原内容变化未核验，未据此启动词典学习，也不会自动再次输入。</p>':'')+(deliveryBucket(x)==='unconfirmed'?'<p class="hint">已尝试输入，但无法回读确认；为避免重复，没有自动再次输入。文字保留在下方。</p>':'')+(deliveryBucket(x)==='legacy'?'<p class="hint">这是旧版的输入标记，未记录回读确认。</p>':'')+'<p class="hint" data-annotation-id="zv-result-delivery-status">处理：'+esc(processingDescription(x))+'；交付：'+esc(deliveryDescription(x))+'</p>'+(x.audioCapture?.temporaryMute?'<p class="hint">音乐静音：'+esc(x.audioCapture.temporaryMute.message)+'</p>':'')+(x.error?'<p class="error-box">'+esc(x.error)+'</p>':'')+refinementHistory(x)+(x.processingNote?'<p class="hint">'+esc(x.processingNote)+'</p>':'')+'<h3 data-annotation-id="zv-asr-result">原始转写</h3><div class="result-text">'+sourceText(x.asrSourceText||x.rawText,'尚无转写')+(x.asrSourceText?'<p class="hint">'+esc(x.recognitionNote||'金额单位整理')+'</p><div>'+sourceText(x.rawText,'')+'</div>':'')+'</div><h3 data-annotation-id="zv-text-processing">'+(x.asrRun?.status==='review'?'待核对稿':'最终结果')+'</h3><div class="result-text" data-annotation-id="zv-result-delivery">'+sourceText(x.finalText,'尚无处理结果')+'</div><div class="toolbar">'+historyRetryButton(x)+historyCopyButton(x)+manual+'</div><div class="run-table"><b>识别模型</b><br>'+runDescription(x.asrRun)+'<br><b>文本模型</b><br>'+runDescription(x.textRun)+(Number.isFinite(x.postStopElapsedMs)?'<br>结束录音到交付：'+(x.postStopElapsedMs/1000).toFixed(2)+' 秒':'')+(x.dictionaryCorrections?.length?'<br>词典纠正：'+x.dictionaryCorrections.map(c=>esc(c.original)+' → '+esc(c.replacement)).join('；'):'')+(x.recognitionAudioLabel?'<br>本次识别使用'+esc(x.recognitionAudioLabel):'')+'<br>词典提示：'+(x.dictionaryApplied?'已随本次请求提供（不保证模型采纳）':'未提供')+'<br>原始录音：'+(x.audioPath?'已保留':'未保留 / 已按策略删除')+'</div>'}
 function releaseDetails(info){
  if(!info?.available)return '<p>当前构建不支持在线更新</p>'
  const value=Math.max(0,Math.min(100,Number(info.percent)||0))
@@ -524,7 +696,7 @@ function updateSection(){
    (info?.available?'<button class="pill" data-manage-update>管理更新</button>':'')+
    '</div><div id="releaseDetails">'+releaseDetails(info)+'</div></section>'
 }
-function settingsOpen(tab='设置'){settingsFailure='';dismissModals();settingsTab=tab;editing=false;shortcutEdit=null;if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings();show('#settingsModal');refreshRefinementLock()}
+function settingsOpen(tab='设置'){pendingSpokenForget='';settingsFailure='';dismissModals();settingsTab=tab;editing=false;shortcutEdit=null;if($('#settingsScroll'))$('#settingsScroll').scrollTop=0;renderSettings();show('#settingsModal');refreshRefinementLock()}
 const sections=[['账户','user'],['设置','settings'],['模型与服务','layers'],['音频','audio'],['个性化','pen'],['关于','info'],['帮助','help']];
 function checkbox(id,label,desc,value,disabled=false){return '<div class="row"><label for="'+id+'"><b>'+label+'</b><p>'+desc+'</p></label><input class="switch" id="'+id+'" type="checkbox" '+(value?'checked':'')+' '+(disabled?'disabled':'')+'></div>'}
 function selectOptions(values,current){if(current&&!values.some(([v])=>v===current))values=[...values,[current,'原有值（当前不可用）：'+current]];return values.map(([v,l])=>'<option value="'+esc(v)+'" '+(current===v?'selected':'')+'>'+esc(l)+'</option>').join('')}
@@ -1375,10 +1547,11 @@ if(b.hasAttribute('data-login-enable')){b.disabled=true;try{state=await call('lo
 if(b.hasAttribute('data-login-settings'))await act('loginSettings');
 if(b.dataset.page)navigate(b.dataset.page)
 if(b.hasAttribute('data-settings')){
- if(b.dataset.settingsFocus==='zv-style-report' && state?.expression?.audit)memoryTab=2
+ if(b.dataset.settingsFocus==='zv-style-report')memoryTab=state?.expression?.spoken?0:state?.expression?.audit?2:0
  settingsOpen(b.dataset.settings);
  if(b.dataset.settingsFocus){const el=$('[data-annotation-id="'+b.dataset.settingsFocus+'"]');el?.scrollIntoView({block:'start'})}
 }
+if(b.dataset.spoken){await handleSpoken(b);return}
 if(b.dataset.memory){await handleMemory(b);return}
 if(b.id==='styleResetAsk'){styleResetConfirm=true;settingsFailure='';renderSettings();$('#styleResetCancel')?.focus()}
 if(b.id==='styleResetCancel'){styleResetConfirm=false;renderSettings();$('#styleResetAsk')?.focus()}
@@ -1426,6 +1599,10 @@ if(b.dataset.termSource){termSource=b.dataset.termSource;selectedTerms.clear();r
 if(b.id==='cancelTermSelection'){selectedTerms.clear();renderTerms()}
 if(b.id==='deleteSelectedTerms'){if($('#showDeletedTerms').checked){await act('termsState',{ids:[...selectedTerms],deleted:false});selectedTerms.clear();renderTerms()}else askTermDelete([...selectedTerms],b)}
 if(b.id==='confirmTermDelete'){b.disabled=true;try{if(await act('termsState',{ids:pendingTermDelete,deleted:true})){selectedTerms.clear();close('#termDeleteModal');renderTerms()}}finally{b.disabled=false}}
+if(b.hasAttribute('data-record-correction')&&modalStack.at(-1)==='#resultModal'&&canRecordCorrection(state.records.find(x=>x.id===selectedRecord))){
+ openTerm(null,b,selectedMisrecognition())
+ return
+}
 if(b.id==='addTerm')await saveTerm();if(b.id==='newWord'||b.hasAttribute('data-new-word'))openTerm(null,b);if(b.dataset.editTerm)openTerm(b.dataset.editTerm,b);if(b.dataset.info)showInfo(b.dataset.info,b);if(b.hasAttribute('data-manage-update'))await act('manageUpdate');if(b.hasAttribute('data-check-updates'))await act('checkUpdates');if(b.dataset.historyTab){historyTab=b.dataset.historyTab;$('#historyMode').value='all';renderHistory()}
 if(b.dataset.restoreTerm)await act('termState',{id:b.dataset.restoreTerm,deleted:false});if(b.dataset.removeTerm)askTermDelete([b.dataset.removeTerm],b);if(b.dataset.delete)await act('recordState',{id:b.dataset.delete,deleted:true});if(b.dataset.restore)await act('recordState',{id:b.dataset.restore,deleted:false});
 if(b.dataset.open){renderResult(b.dataset.open);show('#resultModal')}if(b.dataset.copy){const id=b.dataset.copy;b.disabled=true;try{const r=await call('copy',{id});if(!r?.success)throw Error('剪贴板写入失败，请重试。');toast(r.source==='raw'?'已复制识别原文。':'已复制完整结果。')}catch(e){toast(e.message||'复制失败，文字保留在历史中。')}finally{if(b.isConnected)b.disabled=false}}
@@ -1438,6 +1615,8 @@ window.ZiVoiceNativeEvent=e=>{if(e.type==='release'){
  state.release=e.release
  const slot=$('#releaseDetails')
  if(slot)slot.innerHTML=releaseDetails(e.release)
+}else if(e.type==='dictionaryFeedback'){
+ if(state){state.dictionaryFeedback=e.message;renderDictionaryFeedback()}
 }else if(e.type==='expression'){
  if(state?.preferences?.learnStyle){
   state.expression=e.expression;state.styleFeedback=e.message;renderHomeStyle()

@@ -6,7 +6,8 @@
 <section id="dictionary" hidden data-annotation-id="zv-dictionary"><div class="pagehead"><h1>词典</h1><button id="newWord" class="primary pill">新词</button></div>
 <div class="page-tools"><div class="segmented" role="group" aria-label="词条来源"><button data-term-source="all" class="active" aria-pressed="true">全部</button><button data-term-source="auto" aria-pressed="false">自动添加</button><button data-term-source="manual" aria-pressed="false">手动添加</button></div><label class="search-field"><span data-icon="search"></span><input id="dictionarySearch" type="search" placeholder="搜索词典" aria-label="搜索词典"></label></div>
 <div class="dictionary-options"><label><input type="checkbox" id="dictionaryEnabled">使用词典</label><label><input type="checkbox" id="dictionaryLearning">从本次口述的纠正中学习</label><label><input id="showDeletedTerms" type="checkbox">显示已删除</label></div>
-<p class="hint">自动学习仅在本机短时观察本次已输入的文字；不读取其他输入框。拿不准的纠正会先请你确认。</p>
+<p class="hint">在原输入框改正专名后，系统会尝试加入词典。仅删除文字不会自动收录。漏掉的词可在「历史记录」打开口述结果，点「补录到词典」。</p>
+<p class="hint" role="status" id="lastDictionaryFeedback" hidden></p>
 <div id="termSelection" class="term-selection" hidden><label><input type="checkbox" id="selectVisibleTerms">选择当前结果</label><span id="selectedTermsCount"></span><button id="deleteSelectedTerms" class="pill danger">删除</button><button id="cancelTermSelection" class="pill">取消选择</button></div>
 <div id="dictionaryList"></div><p class="dictionary-note" id="dictionaryCapability"></p></section>
 </main></div>

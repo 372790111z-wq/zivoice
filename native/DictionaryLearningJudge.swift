@@ -6,7 +6,8 @@ struct DictionaryLearningSample {
     let edit: DictionaryCorrection
 
     init?(before: String, after: String) {
-        guard let edit = DictionaryPolicy.correction(before: before, after: after),
+        guard !Self.isDeletionOnly(before:before,after:after),
+              let edit = DictionaryPolicy.correction(before: before, after: after),
               DictionaryLearningJudge.isSpellingCandidate(edit) else { return nil }
         self.before = before
         self.after = after
@@ -18,6 +19,22 @@ struct DictionaryLearningSample {
             if DictionaryPolicy.safeWord(extended.original),DictionaryPolicy.safeWord(extended.replacement) {complete=extended}
         }
         self.edit = complete
+    }
+
+    // Token expansion can otherwise turn removing a word into a plausible
+    // pair of names. Keep an internal Latin typo (Coddex → Codex) eligible
+    // for the separate spelling and entity checks. Never infer a replacement
+    // from deleting an entire word, suffix, or phrase.
+    private static func isDeletionOnly(before:String,after:String) -> Bool {
+        guard before.count > after.count else { return false }
+        let prefix=zip(before,after).prefix(while: { $0 == $1 }).count
+        guard before.suffix(after.count-prefix)==after.dropFirst(prefix) else { return false }
+        let removed=before.dropFirst(prefix).prefix(before.count-after.count)
+        func latin(_ c:Character)->Bool { c.isASCII && c.isLetter }
+        guard prefix>0,prefix<after.count,removed.count==1,
+              let previous=after.prefix(prefix).last,let next=after.dropFirst(prefix).first,
+              latin(previous),latin(next),removed.allSatisfy(latin) else { return true }
+        return false
     }
 
     var nearbyContext: [String: String] {

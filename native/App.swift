@@ -74,9 +74,9 @@ import ServiceManagement
     var deliveryRecovery: DeliveryRecoveryPanel?
     var failureRecovery: FailureRecoveryPanel?
     var dictionaryNotice: CompactResultPanel?
-    let dictionaryObserver=DictionaryEditObserver()
     let dictionaryLearner=DictionaryLearningCoordinator()
-    let styleObserver=ExpressionWatch()
+    let editObserver=ExpressionWatch()
+    private var dictionaryFeedback=""
     // Transient feedback only. Never log or persist editor contents.
     private var styleFeedback = ""
     private var styleHintsSent: [String] = []
@@ -186,7 +186,7 @@ import ServiceManagement
         updateActivationPolicy()
         NSApp.appearance = NSAppearance(named: store.state.preferences.theme == "dark" ? .darkAqua : .aqua)
         sync=AccountSync.configured(store)
-        sync?.idle={ [weak self] in self?.phase=="idle" && self?.styleObserver.observing==false }
+        sync?.idle={ [weak self] in self?.phase=="idle" && self?.editObserver.observing==false }
         sync?.changed={ [weak self] in self?.broadcast() }
         sync?.authorize={ [weak self] url in
             guard let self else{throw SyncFailure.offline}
@@ -223,8 +223,11 @@ import ServiceManagement
         }
         shortcuts.bindings = store.state.preferences.shortcuts
         shortcuts.onTrigger = { [weak self] mode in Task { @MainActor in guard self?.shortcutCapture.isActive == false else { return }; await self?.toggle(mode: mode, source:"shortcut") } }
-        shortcuts.onPlainReturn = { [weak self] in self?.styleObserver.plainReturn() }
-        shortcuts.onContextLost = { [weak self] in self?.styleObserver.loseContext() }
+        shortcuts.onPlainReturn = { [weak self] in self?.editObserver.plainReturn() }
+        shortcuts.onContextLost = { [weak self] in
+            self?.editObserver.loseContext()
+            self?.dictionaryLearner.stop()
+        }
         shortcuts.onRecordingEscape = { [weak self] in
             // ShortcutMonitor's tap is installed on the main run loop.
             MainActor.assumeIsolated {
@@ -460,7 +463,7 @@ import ServiceManagement
         if phase != "idle" { let alert = NSAlert(); alert.messageText = "当前任务尚未完成"; alert.informativeText = "退出将取消当前任务。按已选择策略，本次失败临时录音在退出时清理；文字历史仍保留。"; alert.addButton(withTitle: "继续任务"); alert.addButton(withTitle: "退出并取消"); if alert.runModal() == .alertFirstButtonReturn { return .terminateCancel } }
         updates.shutdown()
         shortcutRecoveryTask?.cancel(); shortcutRecoveryTask = nil
-        firstRun?.stop(); shortcutCapture.stop(); cancelRun(source:"application_exit"); shortcuts.stop(); publicPairShortcuts.stop(); recorder.cancel(); localText.stop(); stopStyleLearning()
+        firstRun?.stop(); shortcutCapture.stop(); cancelRun(source:"application_exit"); shortcuts.stop(); publicPairShortcuts.stop(); recorder.cancel(); localText.stop(); stopDictionaryLearning(); stopStyleLearning()
         target?.finishPaste(confirmed:false)
         for i in store.state.records.indices where (store.state.records[i].audioRetention ?? store.state.preferences.audioRetention) == "discard" { removeAudio(store.state.records[i]); store.state.records[i].audioPath = nil }
         try? store.save()
@@ -496,7 +499,7 @@ import ServiceManagement
     }
     func snapshot() -> [String: Any] {
         let listening = shortcuts.readiness
-        return ["account":sync?.snapshot ?? ["available":false], "release":updates.snapshot, "setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "expression":store.memory.report(),"styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": listening.eventTap, "fnFallback": listening.fnFallback, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
+        return ["account":sync?.snapshot ?? ["available":false], "release":updates.snapshot, "setup":firstRun?.snapshot ?? ["visible":false], "qwenASR": ["available":QwenASRModel.available,"directory":QwenASRModel.directory.path,"name":QwenASRModel.name,"status":services.qwenASRRuntime?.stateDescription ?? "未启动"], "asrDiagnosticArmed": asrDiagnosticArmed, "localText": ["available": LocalTextModel.available, "model": LocalTextModel.name, "status": localText.status], "loginItem": jsonObject(loginItemState ?? loginItem.snapshot), "temporaryMute": jsonObject(recorder.outputMute.result), "nativeRecordingHUD": true, "preferences": jsonObject(store.state.preferences), "records": jsonObject(store.state.records), "retryableRecordIDs": store.state.records.filter(canRetry).map(\.id), "terms": jsonObject(store.state.terms), "expression":store.memory.report(),"dictionaryFeedback":dictionaryFeedback,"styleFeedback":styleFeedback,"styleHintsSent":styleHintsSent, "styleReport": jsonObject(LocalStyleEngine.report(profile: store.effectiveStyleProfile, enabled: store.state.preferences.styleLearningEnabled)), "devices": jsonObject(visibleDevices), "phase": phase, "current": current.map { jsonObject($0) } ?? NSNull(), "message": lastMessage, "permissions": ["microphone": AVCaptureDevice.authorizationStatus(for: .audio).rawValue, "accessibility": AXIsProcessTrusted(), "inputMonitoring": CGPreflightListenEventAccess()], "shortcutsEnabled": listening.eventTap, "fnFallback": listening.fnFallback, "shortcutDefaults": Preferences().shortcuts, "appleSpeech": services.appleCapabilities(locale: store.state.preferences.locale), "credentials": credentialPresence, "connections": connectionStates, "version": appVersion, "audioTrial": ZiVoicePaths.isPreviewBuild, "musicProtection": ZiVoicePaths.protectsMusic, "audioProcessingStatus": audioStatus, "audioCapabilities": ["echoCancellation": false, "noiseSuppression": true, "automaticGain": true, "monitoring": false, "outputDeviceSelection": false], "dataDirectory": store.directory.path]
     }
     func emit(_ event: [String: Any]) { guard let data = try? JSONSerialization.data(withJSONObject: event), let string = String(data: data, encoding: .utf8) else { return }; web?.evaluateJavaScript("window.ZiVoiceNativeEvent && window.ZiVoiceNativeEvent(\(string))", completionHandler: nil) }
     func broadcast() {
@@ -600,12 +603,12 @@ import ServiceManagement
         else { showWindow(); emit(["type":"result","id":record.id]) }
     }
     func stopDictionaryLearning() {
-        dictionaryObserver.stop(); dictionaryLearner.stop()
+        editObserver.stop(); dictionaryLearner.stop()
         dictionaryNoticeTask?.cancel();dictionaryNoticeTask=nil
         dictionaryNotice?.window?.orderOut(nil)
     }
     func stopStyleLearning() {
-        styleObserver.stop()
+        editObserver.stop()
         styleFeedback = ""
         styleHintsSent = []
     }
@@ -633,11 +636,17 @@ import ServiceManagement
         styleFeedback = reason
         emit(["type":"styleFeedback", "message":reason])
     }
+    private func updateDictionaryFeedback(_ text:String) {
+        dictionaryFeedback=text
+        if mainWindowOpen { emit(["type":"dictionaryFeedback","message":text]) }
+    }
     func receiveDictionaryEdit(before:String,after:String,fieldIsCurrent:@escaping @MainActor () -> Bool) {
         dictionaryLearner.start(before:before,after:after,valid:{ [weak self] in
             guard let self else {return false}
             return self.phase == "idle" && self.store.state.preferences.learnDictionary == true &&
                 self.store.state.preferences.useDictionary && fieldIsCurrent()
+        },skipped:{ [weak self] message in
+            self?.updateDictionaryFeedback(message)
         },judge:{ [weak self] sample in
             guard let self else {return nil}
             return try await DictionaryLearningJudge.evaluate(sample,runtime:self.localText)
@@ -646,14 +655,19 @@ import ServiceManagement
     func commitDictionaryEdit(_ edit:DictionaryCorrection) {
         guard phase == "idle",store.state.preferences.learnDictionary == true,store.state.preferences.useDictionary else {return}
         do {
-            guard let id=try store.learnAutomaticTerm(edit) else {return}
+            guard let id=try store.learnAutomaticTerm(edit) else {
+                updateDictionaryFeedback("已有相同或冲突的词条，包括已删除项。未重复添加。")
+                return
+            }
+            updateDictionaryFeedback("已自动添加一条纠正。")
             broadcast()
             let panel=dictionaryNotice ?? CompactResultPanel();dictionaryNotice=panel
             panel.configure(title:"已自动添加到词典",body:edit.original+" → "+edit.replacement,button:"撤销添加",success:"已撤销") { [weak self] in
                 guard let self,let term=self.store.state.terms.first(where:{$0.id == id}),!term.deleted else {return}
                 guard term.source == "auto",term.text == edit.replacement,term.aliases == [edit.original] else {throw ZiError("词条已修改，请到词典中处理。")}
-                self.dictionaryObserver.stop();self.dictionaryLearner.stop()
-                try self.store.setTermDeleted(id:id,deleted:true);self.broadcast()
+                self.editObserver.stop();self.dictionaryLearner.stop()
+                try self.store.setTermDeleted(id:id,deleted:true)
+                self.updateDictionaryFeedback("已撤销自动添加。");self.broadcast()
             }
             panel.present()
             dictionaryNoticeTask?.cancel()
@@ -662,7 +676,7 @@ import ServiceManagement
                 guard !Task.isCancelled else {return}
                 panel?.window?.orderOut(nil);self?.dictionaryNoticeTask=nil
             }
-        } catch { /* Keep dictation complete even when optional learning cannot save. */ }
+        } catch { updateDictionaryFeedback("词条未保存，可在历史记录中补录。") }
     }
     func consumeASRDiagnostic(mode:String,provider:String,recordID:String) {
         guard asrDiagnosticArmed, mode == "dictation", ["apple","whisper","qwen3"].contains(provider) else { return }
@@ -858,6 +872,15 @@ import ServiceManagement
             let processingText=record.mode == "dictation" ? spelling.text : recognized.text
             record.dictionaryCorrections=record.mode == "dictation" ? spelling.edits : []
             let modelTerms = record.mode == "dictation" && preferences.refinementLevel == "natural" ? activeTerms.map(\.text) : terms
+            // Analyze fresh speech concurrently with refinement. Neither
+            // the editor text nor the learned phrases go into the request.
+            let discover=record.mode=="dictation" && !recoveryPreview && !ZiVoicePaths.isPreviewBuild
+                && preferences.styleLearningEnabled && store.state.preferences.styleLearningEnabled
+                && recognized.run.status=="success" && spelling.edits.isEmpty
+            let extraction = discover ? Task.detached(priority:.utility) { [raw=record.rawText] in
+                OpenExpressions.extract(raw)
+            } : nil
+            defer { extraction?.cancel() }
             var final = processingText
             if let previous = record.refinement { record.refinementAttempts = (record.refinementAttempts ?? []) + [previous] }; record.processingNote = nil; record.refinement = nil; record.refinementLevel = record.mode == "dictation" ? preferences.refinementLevel : nil
             if record.mode == "translation" {
@@ -909,6 +932,22 @@ import ServiceManagement
             guard ticket == generation else { return }; try Task.checkCancellation()
             if let diagnosticNote { record.processingNote = [record.processingNote, diagnosticNote].compactMap { $0 }.joined(separator:" ") }
             if recoveryPreview, let warning = Self.recoveryWarning(record) { record.processingNote = [record.processingNote,warning].compactMap { $0 }.joined(separator:" ") }
+            // Only fresh, successful ordinary dictations contribute. Never mine
+            // old history, model outputs, retries, translations or editor text.
+            let observing=record.mode=="dictation" && !recoveryPreview && !ZiVoicePaths.isPreviewBuild
+                && preferences.styleLearningEnabled && store.state.preferences.styleLearningEnabled
+            let collectSpeech=observing && recognized.run.status=="success"
+            let smart=collectSpeech && ["natural","written"].contains(preferences.refinementLevel ?? "")
+                && record.refinement?.status=="model_direct" && spelling.edits.isEmpty
+                && (record.refinement?.corrections ?? []).isEmpty
+            let modelText=final
+            if smart,let spoken=store.memory.spoken {
+                let personalized=spoken.apply(raw:record.rawText,text:final)
+                if personalized != final {
+                    final=personalized
+                    record.processingNote=[record.processingNote,"已使用你确认的常用表达。"].compactMap{$0}.joined(separator:" ")
+                }
+            }
             let genericFinal = final
             let deliveryPhaseStart = ProcessInfo.processInfo.systemUptime
             record.finalText = genericFinal; current = record; setPhase("delivering")
@@ -916,7 +955,12 @@ import ServiceManagement
             guard ticket == generation else { return }; try Task.checkCancellation()
             let local = record.mode == "dictation" && localRecording == record.id &&
                 !ZiVoicePaths.isPreviewBuild && !recoveryPreview
-            let deliveredText = genericFinal
+            var deliveredText = genericFinal
+            var usedExpression:String?
+            var destinationScene:StyleScenario?
+            let dictionaryEnabled=record.mode=="dictation" && !recoveryPreview && !ZiVoicePaths.isPreviewBuild
+                && preferences.useDictionary && preferences.learnDictionary==true
+                && store.state.preferences.useDictionary && store.state.preferences.learnDictionary==true
             var styleScenario: StyleScenario?
             var preDispatchFieldValue: String?
             if !ZiVoicePaths.isPreviewBuild, !recoveryPreview, record.mode == "dictation" {
@@ -924,9 +968,15 @@ import ServiceManagement
                 // result into a different scenario or retry the model behind the user.
                 target = local ? nil : captureDeliveryTarget()
                 let resolved = StyleScenario.resolve(bundleIdentifier: target?.bundleIdentifier)
+                destinationScene=resolved
+                if smart,let scene=resolved,modelText==genericFinal,
+                   let match=store.memory.discovered?.match(raw:record.rawText,text:modelText,scene:scene) {
+                    deliveredText=match.text
+                    usedExpression=match.id
+                }
                 record.targetApplication = target?.application ?? "结果卡片"
                 record.targetMetadata = target?.metadata
-                if store.state.preferences.styleLearningEnabled && preferences.styleLearningEnabled {
+                if observing {
                     styleFeedback = "本次整理未满足学习条件"
                     if LocalStyleEngine.canObserve(level: preferences.refinementLevel, modelStatus: record.textRun?.status,
                         refinement: record.refinement?.status, corrected: !spelling.edits.isEmpty || !(record.refinement?.corrections ?? []).isEmpty) {
@@ -936,9 +986,13 @@ import ServiceManagement
                             styleFeedback = "文字为空或超过学习长度限制"
                         } else {
                             styleScenario = resolved
-                            preDispatchFieldValue = target?.dictionaryFieldValue()
-                            styleFeedback = preDispatchFieldValue == nil ? "无法读取原输入框" : "等待核对输入和修改"
                         }
+                    }
+                }
+                if styleScenario != nil || (dictionaryEnabled && deliveredText.count <= 3000) {
+                    preDispatchFieldValue=target?.dictionaryFieldValue()
+                    if styleScenario != nil {
+                        styleFeedback = preDispatchFieldValue == nil ? "无法读取原输入框" : "等待核对输入和修改"
                     }
                 }
                 current = record
@@ -960,7 +1014,11 @@ import ServiceManagement
             if record.mode == "dictation", TextDelivery.sentDictation(outcome), !local {
                 final = deliveredText
                 record.finalText = deliveredText
+                if usedExpression != nil {
+                    record.processingNote=[record.processingNote,"已使用你确认的常用表达。"].compactMap{$0}.joined(separator:" ")
+                }
             } else {
+                usedExpression=nil
                 final = genericFinal
                 record.finalText = genericFinal
             }
@@ -975,26 +1033,37 @@ import ServiceManagement
             record.postStopElapsedMs = stoppedUptime.map { Int((ProcessInfo.processInfo.systemUptime-$0)*1000) } ?? stoppedAt.map { Int(Date().timeIntervalSince($0) * 1000) }
             let discard = (record.audioRetention ?? preferences.audioRetention) == "discard"
             if discard { record.audioPath = nil }
-            let observing=record.mode=="dictation" && store.state.preferences.styleLearningEnabled && preferences.styleLearningEnabled && !recoveryPreview && !ZiVoicePaths.isPreviewBuild
-            let watching=outcome.status=="dispatched" && styleScenario != nil && target != nil && preDispatchFieldValue != nil
+            let canWatch=TextDelivery.sentDictation(outcome) && !local && target != nil && preDispatchFieldValue != nil
+            let watching=canWatch && styleScenario != nil
+            let watchDictionary=canWatch && dictionaryEnabled && final.count <= 3000
+            if record.mode=="dictation" && !recoveryPreview {
+                dictionaryFeedback = dictionaryEnabled && !watchDictionary ? "本次未能在原输入框核实修改。" : ""
+            }
             let event=observing ? ExpressionEvent(date:Date(),reason:watching ? "未核实到修改或观察已中断" : styleFeedback,
                 watched:false,changed:false,learned:false,hint:false,matched:false,reversed:false,habit:nil) : nil
-            try store.upsert(record,observation:event)
+            // No asynchronous result can mutate an old profile after a
+            // handoff. Commit only in the original dictation transaction.
+            let phrases=await extraction?.value ?? []
+            guard ticket==generation else{return}
+            try Task.checkCancellation()
+            let discovery=discover ? OpenExpressions.Input(scene:destinationScene,phrases:phrases,used:usedExpression):nil
+            try store.upsert(record,observation:event,collectSpeech:collectSpeech,discovery:discovery)
             if discard { removeAudio(record) }
             current = record; lastMessage = outcome.status == "dispatched" ? "已发送到 \(record.targetApplication)" : delivered ? "已输入到 \(record.targetApplication)" : outcome.status == "displayed" ? "文字已显示；原内容变化未核验。" : outcome.status == "unconfirmed" ? "已尝试输入，未能核验；可查看或复制结果，请先检查原输入框。" : "处理完成，结果已保留为卡片。"; phase = "idle"; hideRecordingHUD(); activeTask = nil; broadcast()
             presentDelivery(outcome,record:record)
             if record.refinement?.status == "model_direct", TextDelivery.sentDictation(outcome), record.processingNote != nil {
                 showTransientNotice("请核对整理稿")
             }
-            if outcome.status == "dispatched",record.mode == "dictation",store.state.preferences.useDictionary,store.state.preferences.learnDictionary == true,let target {
-                dictionaryObserver.startBackground(target:target,inserted:final) { [weak self] before,after,valid in
-                    self?.receiveDictionaryEdit(before:before,after:after,fieldIsCurrent:valid)
-                }
-            }
-            if let event,watching,let target,let prior=preDispatchFieldValue {
+            if watching || watchDictionary,let target,let prior=preDispatchFieldValue {
+                let learnedID=usedExpression ?? (genericFinal != modelText ? "legacy" : nil)
                 let raw=record.rawText,output=final,app=target.bundleIdentifier ?? ""
-                styleObserver.start(target:target,prior:prior,text:output) { [weak self] value,why in
-                    self?.observeExpression(id:event.id,app:app,raw:raw,before:output,after:value,reason:why)
+                let correction:((String,DictionaryEditProof)->Void)? = watchDictionary ? { [weak self] after,proof in
+                    self?.receiveDictionaryEdit(before:output,after:after,fieldIsCurrent:{ proof.valid() })
+                } : nil
+                editObserver.start(target:target,prior:prior,text:output,correction:correction) { [weak self] value,why in
+                    if watchDictionary && value==nil { self?.updateDictionaryFeedback(why) }
+                    guard watching,let event else{return}
+                    self?.observeExpression(id:event.id,app:app,raw:raw,before:output,after:value,reason:why,used:learnedID)
                 }
             }
         } catch {
@@ -1295,6 +1364,13 @@ import ServiceManagement
             stopDictionaryLearning();dictionaryNotice?.window?.orderOut(nil)
             let previous=store.state.preferences;store.state.preferences.useDictionary=enabled;store.state.preferences.learnDictionary=learn
             do { try store.save() } catch { store.state.preferences=previous;throw error };broadcast();return snapshot()
+        case "spokenControl":
+            guard phase=="idle",let action=args["action"] as? String,let id=args["id"] as? String else {
+                throw ZiError("请在录音结束后操作。")
+            }
+            try store.controlSpoken(id:id,action:action)
+            broadcast()
+            return snapshot()
         case "expressionControl":
             guard phase=="idle",let action=args["action"] as? String else{throw ZiError("请在录音结束后操作。")}
             var memory=store.memory
@@ -1321,8 +1397,26 @@ import ServiceManagement
             lastMessage = "已清空本机写作风格学习数据。"
             broadcast()
             return snapshot()
-        case "addTerm": try store.addTerm(args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
-        case "editTerm": stopDictionaryLearning(); try store.updateTerm(id: args["id"] as? String ?? "", text: args["text"] as? String ?? "",aliases:args["aliases"] as? [String] ?? []); broadcast(); return snapshot()
+        case "addTerm","editTerm":
+            let text=args["text"] as? String ?? "", aliases=args["aliases"] as? [String] ?? []
+            let id=args["id"] as? String ?? ""
+            if let recordID=args["recordID"] as? String {
+                guard store.state.records.contains(where: {
+                    $0.id==recordID && !$0.deleted && $0.mode=="dictation" && $0.status=="completed"
+                }) else { throw ZiError("原口述已变化，请重新确认。") }
+                if action=="editTerm" {
+                    guard let existing=store.state.terms.first(where:{$0.id==id && !$0.deleted}),
+                          let expected=args["previousAliases"] as? [String],
+                          existing.text==text,(existing.aliases ?? [])==expected,
+                          aliases.starts(with:expected),aliases.count>expected.count else {
+                        throw ZiError("原词条已变化，请重新核对要追加的写法。")
+                    }
+                }
+            }
+            if action=="addTerm" { try store.addTerm(text,aliases:aliases) }
+            else { stopDictionaryLearning();try store.updateTerm(id:id,text:text,aliases:aliases) }
+            broadcast()
+            return snapshot()
         case "termsState": stopDictionaryLearning(); try store.setTermsDeleted(ids:args["ids"] as? [String] ?? [],deleted:args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
         case "termState": stopDictionaryLearning(); try store.setTermDeleted(id: args["id"] as? String ?? "", deleted: args["deleted"] as? Bool ?? true); broadcast(); return snapshot()
         case "recordState":
@@ -1364,10 +1458,10 @@ import ServiceManagement
 }
 
 extension ApplicationController {
-    private func observeExpression(id:String,app:String,raw:String,before:String,after:String?,reason:String) {
+    private func observeExpression(id:String,app:String,raw:String,before:String,after:String?,reason:String,used:String?) {
         guard phase=="idle",store.state.preferences.styleLearningEnabled else{return}
         do {
-            guard let outcome=try store.finishObservation(id:id,app:app,raw:raw,before:before,after:after,reason:reason) else{return}
+            guard let outcome=try store.finishObservation(id:id,app:app,raw:raw,before:before,after:after,reason:reason,used:used) else{return}
             styleFeedback=outcome.row.reason
             if outcome.row.changed {sync?.localChange()} else {sync?.wake()}
             if outcome.notify {

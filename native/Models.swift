@@ -278,10 +278,25 @@ final class StateStore {
             catch { DispatchQueue.main.async { failure(error) } }
         }
     }
-    func upsert(_ record: VoiceRecord,observation:ExpressionEvent?=nil) throws {
+    func upsert(_ record: VoiceRecord,observation:ExpressionEvent?=nil,collectSpeech:Bool=false,discovery:OpenExpressions.Input?=nil) throws {
         let oldMemory=state.m5ShadowV1
         if let observation {
             var next=memory;next.remember(observation)
+            // One final transaction for a fresh dictation only. Never reprocess
+            // a history row, a model rewrite or the text of an external editor.
+            if collectSpeech, state.preferences.styleLearningEnabled,
+               record.mode=="dictation",record.status=="completed",!record.deleted,
+               !record.rawText.isEmpty {
+                var spoken=next.spoken ?? SpokenPreferences()
+                spoken.record(raw:record.rawText)
+                next.spoken=spoken
+                if let discovery {
+                    var learned=next.discovered ?? OpenExpressions()
+                    learned.hear(raw:record.rawText,input:discovery)
+                    next.discovered=learned
+                }
+                next.spokenCount=(next.spokenCount ?? 0)+1
+            }
             editingRow=true;state.m5ShadowV1=next;editingRow=false
         }
         let previous = state.records
@@ -377,13 +392,26 @@ final class StateStore {
         state.m5ShadowV1=value
         editingRow=false
     }
-    func commitMemory(_ value:ExpressionMemory) throws {
+    func controlSpoken(id:String,action:String) throws {
+        var next=memory
+        guard action != "approve" || state.preferences.styleLearningEnabled else {
+            throw ZiError("请先开启个性化学习。")
+        }
+        let handled = id.hasPrefix("open-")
+            ? next.discovered?.control(id:id,action:action)
+            : next.spoken?.control(id:id,action:action)
+        guard handled == true else {
+            throw ZiError("这项表达已变化或样本不足，请刷新后重试。")
+        }
+        try commitMemory(next,notifySync:false)
+    }
+    func commitMemory(_ value:ExpressionMemory,notifySync:Bool=true) throws {
         let previous=state.m5ShadowV1
         // Header only. Preserve cached history rows.
         editingRow=true
         defer { editingRow=false }
         state.m5ShadowV1=value
-        do {try saveProfile();onSyncChange?()} catch {state.m5ShadowV1=previous;throw error}
+        do {try saveProfile();if notifySync { onSyncChange?() }} catch {state.m5ShadowV1=previous;throw error}
     }
     func resetStyleProfile() throws {
         let oldMemory=state.m5ShadowV1

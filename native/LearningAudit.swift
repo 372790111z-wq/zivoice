@@ -99,13 +99,21 @@ struct LearningAudit: Codable {
 extension StateStore {
     // Persist the transition before signalling. No extra save on the usual
     // no-change path. Duplicate callbacks are rejected by ExpressionMemory.
-    func finishObservation(id:String,app:String,raw:String,before:String,after:String?,reason:String) throws -> (row:ExpressionEvent,notify:Bool)? {
+    func finishObservation(id:String,app:String,raw:String,before:String,after:String?,reason:String,used:String?=nil) throws -> (row:ExpressionEvent,notify:Bool)? {
         guard state.preferences.styleLearningEnabled else{return nil}
         var value=memory
         let waiting=value.audit.first==nil
         guard let row=value.observe(id:id,app:app,raw:raw,before:before,after:after,reason:reason) else{return nil}
         let notify=waiting && value.audit.first != nil
-        if row.habit != nil || notify {try commitMemory(value)}
+        var edited=false
+        if row.changed,let after,let scene=StyleScenario.resolve(bundleIdentifier:app) {
+            var discovered=value.discovered ?? OpenExpressions()
+            edited=discovered.edit(raw:raw,before:before,after:after,scene:scene,used:used)
+            if edited {value.discovered=discovered}
+        }
+        // Commit alongside the original event once. The local-only entry does
+        // not synthesize a synced habit or an extra learning audit receipt.
+        if row.habit != nil || notify || edited {try commitMemory(value,notifySync:row.habit != nil || notify)}
         else {stageDiagnostics(value)}
         return (row,notify)
     }
