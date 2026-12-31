@@ -8,7 +8,12 @@ protocol SyncVault {
     func load()throws->Login?
 }
 enum VaultReadFailure:Error {case userPermission}
-struct AccountKeychain:SyncVault {
+protocol UpgradeVault: SyncVault {
+    var upgradeMode: UpgradeMode { get }
+    @MainActor func ask(seconds: Int, valid: () -> Bool) async -> Bool?
+    func confirmSavedLogin() throws -> Login?
+}
+struct AccountKeychain: UpgradeVault {
     let name:String
     func save(_ session:Login?)throws{
         if let session {try Credentials.write(try JSONEncoder().encode(session).base64EncodedString(),account:name)}
@@ -36,6 +41,10 @@ struct AccountKeychain:SyncVault {
 }
 
 extension AccountKeychain {
+    var upgradeMode: UpgradeMode { ZiVoicePaths.upgradeMode }
+    @MainActor func ask(seconds: Int, valid: () -> Bool) async -> Bool? {
+        await UpgradeNotice(seconds: seconds).present(seconds: seconds, valid: valid)
+    }
     // Only invoked for the explicitly authorised foreground system prompt during this handoff.
     func confirmSavedLogin()throws->Login? {
         guard let value=try Credentials.readForUpdate(name),let data=Data(base64Encoded:value) else{return nil}
@@ -52,14 +61,14 @@ struct UpgradeLogin {
         defer{_=SecKeychainSetUserInteractionAllowed(allowed.boolValue)}
         try vault.save(login)
     }
-    static func restore(_ source:SyncVault,confirm:(()throws->Login?)?) async ->Login? {
+    static func restore(_ source:SyncVault,confirm:(() async throws -> Login?)?) async ->Login? {
         for delay:UInt64 in [0,250,750,1500,2500] {
             if delay>0{try? await Task.sleep(nanoseconds:delay*1_000_000)}
             guard !Task.isCancelled else{return nil}
             do {if let value=try source.load(){return value}}
             catch VaultReadFailure.userPermission {
                 // Never retry an interactive read, even if the user cancels or access fails.
-                if let confirm,delay==2500 {return try? confirm()}
+                if let confirm,delay==2500 {return try? await confirm()}
             } catch {return nil}
         }
         return nil
@@ -385,6 +394,31 @@ struct SyncRetry {
         try persist(saved)
     }
     private var pendingRestore:UUID?
+    private(set) var askedForUpgradeLogin = false
+    private(set) var loginBlock: UpgradeBlock?
+    private func mayConfirm(_ token: UUID, _ uid: UUID) -> Bool {
+        guard pendingRestore == token, session == nil, let current = try? owner() else { return false }
+        return !current.signedOut && current.loginInvalidated != true && current.user == uid
+    }
+    private func requestUpgradeLogin(_ token: UUID, _ uid: UUID, _ source: UpgradeVault,
+                                     _ mode: UpgradeMode) async -> Login? {
+        guard mode.canAsk, !askedForUpgradeLogin, mayConfirm(token, uid) else { return nil }
+        askedForUpgradeLogin = true
+        fputs("ZiVoiceWaiting loginPermission\n", stderr)
+        let seconds = mode == .managed ? 90 : 20
+        let choice = await source.ask(seconds: seconds) {
+            self.mayConfirm(token, uid)
+        }
+        guard mayConfirm(token, uid) else { return nil }
+        guard choice == true else {
+            loginBlock = choice == nil ? .expired : .declined
+            return nil
+        }
+        let login = await Task.detached(priority: .userInitiated) { try? source.confirmSavedLogin() }.value
+        guard mayConfirm(token, uid) else { return nil }
+        if login == nil { loginBlock = .permission }
+        return login
+    }
     func activate(background:Bool=true){
         store.onSyncChange={ [weak self] in self?.localChange() }
         guard let owned=try? owner(),!owned.signedOut else{return}
@@ -396,16 +430,23 @@ struct SyncRetry {
         let uid=owned.user
         if !background {finishRestore(try? vault.load(),uid,token);return}
         let source=vault
-        let confirmation:(()throws->Login?)? = ZiVoicePaths.confirmUpgradeLogin ? (source as? AccountKeychain)?.confirmSavedLogin : nil
+        let mode = (source as? UpgradeVault)?.upgradeMode ?? .off
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds:confirmation == nil ? 8_000_000_000 : 155_000_000_000)
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if self?.askedForUpgradeLogin == true {
+                try? await Task.sleep(nanoseconds: UInt64(mode.loginSeconds - 8) * 1_000_000_000)
+            }
             guard let self,self.pendingRestore==token else{return}
+            if self.askedForUpgradeLogin { self.loginBlock = .expired }
             self.finishRestore(nil,uid,token)
             self.changed()
         }
         Task { [weak self] in
-            let restored=await Task.detached(priority:.utility){()->Login? in
-                await UpgradeLogin.restore(source,confirm:confirmation)
+            let restored=await Task.detached(priority:.utility){ [weak self] () -> Login? in
+                await UpgradeLogin.restore(source) { [weak self] in
+                    guard let keychain = source as? UpgradeVault else { return nil }
+                    return await self?.requestUpgradeLogin(token, uid, keychain, mode)
+                }
             }.value
             guard let self,self.pendingRestore==token else{return}
             self.finishRestore(restored,uid,token)
@@ -415,7 +456,7 @@ struct SyncRetry {
     private func finishRestore(_ restored:Login?,_ uid:UUID,_ token:UUID){
         guard pendingRestore==token else{return}
         pendingRestore=nil
-        guard session==nil,let current=try? owner(),current.user==uid,!current.signedOut else{return}
+        guard session==nil,let current=try? owner(),current.user==uid,!current.signedOut,current.loginInvalidated != true else{return}
         guard let restored,restored.user.id==uid else{
             notice="未能自动恢复登录。资料仍在本机，请用原账户登录以继续同步。"
             return

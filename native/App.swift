@@ -128,9 +128,6 @@ import ServiceManagement
     var target: FocusTarget?
     var activeTask: Task<Void, Never>?
     let updates = ReleaseUpdates()
-    static func upgradeReady(input: Bool, music: Bool, daily: Bool) -> Bool {
-        input && music && daily
-    }
     var switchInputReady: Bool {
         let microphone = store.state.preferences.microphone
         return visibleDevices.contains { $0.input && (microphone == "auto" || String($0.id) == microphone) }
@@ -272,28 +269,42 @@ import ServiceManagement
         if !background { showWindow() }
         updates.schedule()
         if ZiVoicePaths.quietUpgrade {
-            // A single readiness receipt without transcript, keystrokes, device IDs or window titles.
-            Task { @MainActor [weak self] in
-                for _ in 0..<(ZiVoicePaths.confirmUpgradeLogin ? 330 : 90) {
-                    try? await Task.sleep(nanoseconds: 500_000_000)
-                    guard let self else { return }
-                    if (self.sync?.restoredForUpgrade ?? (self.store.state.syncLedger == nil)) &&
-                        self.shortcuts.readiness.readyForUpgrade && self.fnGateBlockage == nil &&
-                        (self.firstRun?.modelsReady == true || self.firstRun?.automaticallyRequired == false) {
-                        let ready = self.switchInputReady
-                        guard Self.upgradeReady(input:ready, music:ZiVoicePaths.protectsMusic,
-                                                daily:!ZiVoicePaths.isPreviewBuild) else { continue }
-                        let code = "ZiVoiceReady input=\(ready) music=\(ZiVoicePaths.protectsMusic) daily=\(!ZiVoicePaths.isPreviewBuild)\n"
-                        let shadow="ZiVoiceShadow enabled=\(self.store.state.preferences.styleLearningEnabled) apply=false review=false\n"
-                        FileHandle.standardError.write(Data((shadow+code).utf8))
-                        return
-                    }
-                }
-                // Fail a background handoff without ever interrupting an active user.
-                if let self, self.safeToExitForUpdate, !self.window.isVisible, !NSApp.isActive {
-                    NSApp.terminate(nil)
-                }
+            Task { @MainActor [weak self] in await self?.confirmStartup() }
+        }
+    }
+
+    private func confirmStartup() async {
+        let mode = ZiVoicePaths.upgradeMode
+        let start = ProcessInfo.processInfo.systemUptime
+        var reason = UpgradeBlock.startup
+        while true {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let loginReady = sync?.restoredForUpgrade ?? (store.state.syncLedger == nil)
+            let block = UpgradeBlock.first(
+                login: loginReady ? nil : (sync?.loginBlock ?? .account),
+                shortcuts: shortcuts.readiness, permission: CGPreflightListenEventAccess(), recording: fnGateBlockage?.reason,
+                models: firstRun?.modelsReady == true || firstRun?.automaticallyRequired == false,
+                input: switchInputReady, music: ZiVoicePaths.protectsMusic, daily: !ZiVoicePaths.isPreviewBuild)
+            guard let block else {
+                let shadow = "ZiVoiceShadow enabled=\(store.state.preferences.styleLearningEnabled) apply=false review=false\n"
+                FileHandle.standardError.write(Data((shadow + "ZiVoiceReady input=true music=true daily=true\n").utf8))
+                return
             }
+            reason = block
+            let limit = mode.startupSeconds(asked: sync?.askedForUpgradeLogin == true)
+            if (!loginReady && sync?.loginBlock != nil) || ProcessInfo.processInfo.systemUptime - start >= Double(limit) { break }
+        }
+        reason.report()
+        // Older helpers cannot explain a rollback and stop waiting after 60s.
+        if mode == .legacy && reason != .declined {
+            _ = await UpgradeNotice(failure: reason).present(seconds: 7) { true }
+        }
+        for _ in 0..<10 {
+            if safeToExitForUpdate && !window.isVisible && !NSApp.isActive {
+                NSApp.terminate(nil)
+                return
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
         }
     }
     func application(_ application: NSApplication,open urls:[URL]) {

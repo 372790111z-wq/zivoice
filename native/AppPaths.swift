@@ -6,11 +6,11 @@ enum ZiVoicePaths {
     // The daily app retains its profile, hotkeys and delivery. Share only audio safety.
     static var protectsMusic: Bool { isPreviewBuild || Bundle.main.bundleIdentifier == "com.zivoice.desktop" }
     static var quietUpgrade: Bool { CommandLine.arguments.dropFirst().elementsEqual(["--quiet-upgrade"]) }
-    static var confirmUpgradeLogin:Bool {
-        quietUpgrade && Bundle.main.bundleIdentifier=="com.zivoice.desktop" && validationRoot==nil &&
-        ProcessInfo.processInfo.environment["ZIVOICE_CONFIRM_SAVED_LOGIN"]=="202612301911" &&
-        Bundle.main.infoDictionary?["CFBundleVersion"] as? String=="202612301911"
-    }
+    static let upgradeMode = UpgradeMode.resolve(
+        quiet: quietUpgrade, daily: Bundle.main.bundleIdentifier == "com.zivoice.desktop" &&
+            validationRoot == nil && isSelfUsePackage,
+        handoff: ProcessInfo.processInfo.environment["ZIVOICE_UPDATE_HANDOFF"])
+    static var confirmUpgradeLogin: Bool { upgradeMode.canAsk }
     static var isSelfUsePackage: Bool { Bundle.main.url(forResource: "self-use-runtime", withExtension: "json") != nil }
     // Explicit validation profile only: never repurpose HOME or touch existing user state.
     static var validationRoot: URL? {

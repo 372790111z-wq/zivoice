@@ -442,6 +442,71 @@ class TestProgress(unittest.TestCase):
         self.assertEqual(p.read_bytes(), b"private")
 
 
+class TestBoot(unittest.TestCase):
+    def setUp(self):
+        storage = tempfile.TemporaryDirectory()
+        self.addCleanup(storage.cleanup)
+        self.root = Path(storage.name)
+        self.app = self.root / "ZiVoice.app"
+
+    def launch(self, receipt, *, alive=True, recovery=False, ready_at=None):
+        def start(*args):
+            self.assertEqual(args[-1], "--quiet-upgrade")
+            self.assertIn("ZIVOICE_UPDATE_HANDOFF=" + ("recover" if recovery else "switch"), args)
+            self.assertNotIn("ZIVOICE_CONFIRM_SAVED_LOGIN", str(args))
+            self.log = args[args.index("--stderr")+1]
+            self.log.write_bytes(receipt)
+
+        def tick(_):
+            self.ticks += 1
+            if self.ticks == ready_at:
+                with self.log.open("ab") as stream:
+                    stream.write(b"ZiVoiceReady input=true music=true daily=true\n")
+
+        self.ticks = 0
+        with patch.object(worker, "run", side_effect=start), patch.object(worker, "running", return_value=alive), \
+             patch.object(worker.time, "sleep", side_effect=tick):
+            worker.boot(self.app, self.root, recovery)
+
+    def test_silent_success(self):
+        self.launch(b"", ready_at=2)
+        self.assertEqual(self.ticks, 2)
+
+    def test_wait_for_permission_only(self):
+        self.launch(b"ZiVoiceWaiting loginPermission\n", ready_at=315)
+        self.assertEqual(self.ticks, 315)
+        for receipt, recovery in [(b"", False), (b"ZiVoiceWaiting loginPermission\n", True)]:
+            with self.assertRaisesRegex(worker.BootFailure, "超时"):
+                self.launch(receipt, recovery=recovery, ready_at=126)
+            self.assertEqual(self.ticks, 120)
+
+    def test_bound_and_no_partial_or_dead_ready(self):
+        with self.assertRaisesRegex(worker.BootFailure, "超时"):
+            self.launch(b"ZiVoiceWaiting loginPermission\nZiVoiceReady input=true\n")
+        self.assertEqual(self.ticks, 370)
+        with self.assertRaisesRegex(worker.BootFailure, "退出"):
+            self.launch(b"ZiVoiceReady input=true music=true daily=true\n", alive=False)
+
+    def test_closed_and_sanitized_diagnostics(self):
+        for code, reason in worker.BOOT_REASONS.items():
+            with self.subTest(code=code), self.assertRaises(worker.BootFailure) as fail:
+                self.launch(b"arbitrary info\nZiVoiceBlocked "+code.encode()+b"\n", alive=False)
+            self.assertEqual(worker.error_message(fail.exception), reason)
+        with self.assertRaisesRegex(worker.BootFailure, "未提供原因") as fail:
+            self.launch(b"ZiVoiceBlocked sensitive content\n", alive=False)
+        self.assertNotIn("sensitive", str(fail.exception))
+        with self.assertRaisesRegex(worker.BootFailure, "初始化"):
+            self.launch(b"ZiVoice startup failed\n", alive=False)
+
+    def test_problem_launching_or_presenting(self):
+        with patch.object(worker, "run", side_effect=OSError()) as run:
+            with self.assertRaisesRegex(worker.BootFailure, "macOS"):
+                worker.boot(self.app, self.root)
+            worker.show_switch_failure("原因", "结果")
+            self.assertNotIn("原因", run.call_args.args[2])
+            self.assertEqual(run.call_args.args[-1], "原因\n\n结果")
+
+
 class TestSwitch(unittest.TestCase):
     def setUp(self):
         storage = tempfile.TemporaryDirectory()
@@ -509,6 +574,32 @@ class TestSwitch(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.update()
         self.assertEqual(self.exchange.call_count, 1)
+        self.assertEqual(self.previous.read_text(), OLD[0])
+
+    def test_specific_failure_after_verified_recovery(self):
+        self.boot.side_effect = [worker.BootFailure("原账户未恢复"), None]
+        with self.assertRaises(worker.BootFailure) as error:
+            self.update()
+        self.assertIn(OLD[1], error.exception.outcome)
+        self.assertEqual(str(error.exception), "原账户未恢复")
+        self.boot.assert_called_with(self.app, self.root, True)
+        self.assertEqual(self.app.read_text(), OLD[0])
+
+    def test_recovery_not_ready(self):
+        self.boot.side_effect = [worker.BootFailure("快捷键不可用"), worker.BootFailure("初始化失败")]
+        with self.assertRaises(worker.BootFailure) as error:
+            self.update()
+        self.assertIn("未确认启动", error.exception.outcome)
+        self.assertEqual(str(error.exception), "快捷键不可用")
+        self.assertEqual(self.app.read_text(), OLD[0])
+
+    def test_active_failure_never_claims_recovery(self):
+        self.running.side_effect = [False, True]
+        self.boot.side_effect = worker.BootFailure("麦克风不可用")
+        with self.assertRaises(worker.BootFailure) as error:
+            self.update()
+        self.assertIn("未自动回退", error.exception.outcome)
+        self.assertEqual(self.app.read_text(), NEW[0])
         self.assertEqual(self.previous.read_text(), OLD[0])
 
     def test_version_changed(self):

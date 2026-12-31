@@ -359,18 +359,69 @@ def running(app):
     return exe in run("/bin/ps", "-axo", "comm=").decode(errors="replace").splitlines()
 
 
-def boot(app, root):
+# Only these codes may cross the stderr boundary into a visible message.
+# Never include raw framework errors, account details or arbitrary process output.
+BOOT_REASONS = {
+    "declined": "已取消恢复登录。",
+    "expired": "等待钥匙串确认超时，请在能操作这台 Mac 时重试。",
+    "permission": "钥匙串未能恢复登录。重试时请在系统提示中选择「允许」。",
+    "account": "原账户未恢复，请在设置中检查登录。",
+    "shortcuts": "全局快捷键监听尚未启动，请稍后重试。",
+    "setup": "请在 ZiVoice 主页完成首次准备。",
+    "microphonePermission": "请在系统设置中允许 ZiVoice 使用麦克风。",
+    "accessibility": "请在系统设置中允许 ZiVoice 使用辅助功能。",
+    "inputMonitoring": "请在系统设置中允许 ZiVoice 使用输入监控。",
+    "fn": "Fn 键监听未就绪，请检查 Fn 键设置。",
+    "models": "本地模型未就绪，请在设置中完成准备。",
+    "input": "所选麦克风不可用，请检查连接或改用自动检测。",
+    "music": "录音时的播放保护未就绪。",
+    "edition": "应用版本不匹配，请使用正式版安装包。",
+    "startup": "无法初始化应用或打开本机资料，请检查磁盘空间和访问权限。",
+}
+
+
+class BootFailure(RuntimeError):
+    pass
+
+
+def boot(app, root, recovering=False):
     log = root / ("boot-" + str(time.time_ns()))
     log.touch(mode=0o600, exist_ok=False)
-    run("/usr/bin/open", "-g", "-n", "--stderr", log, app, "--args", "--quiet-upgrade")
-    for i in range(120):
+    mode = "recover" if recovering else "switch"
+    try:
+        run("/usr/bin/open", "-g", "-n", "--env", "ZIVOICE_UPDATE_HANDOFF=" + mode,
+            "--stderr", log, app, "--args", "--quiet-upgrade")
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BootFailure("macOS 未能启动应用。") from exc
+    limit = 120
+    for i in range(370):
         time.sleep(0.5)
-        if running(app):
-            if b"ZiVoiceReady input=true music=true daily=true" in log.read_bytes().splitlines():
-                return
-        elif i >= 10:
+        live = running(app)
+        lines = log.read_bytes().splitlines()
+        if live and b"ZiVoiceReady input=true music=true daily=true" in lines:
+            return
+        if not recovering and b"ZiVoiceWaiting loginPermission" in lines:
+            limit = 370
+        if (not live and i >= 10) or i + 1 >= limit:
             break
-    raise RuntimeError("未收到启动确认")
+    for code, message in BOOT_REASONS.items():
+        if ("ZiVoiceBlocked " + code).encode() in lines:
+            raise BootFailure(message)
+    if b"ZiVoice startup failed" in lines:  # older target
+        raise BootFailure(BOOT_REASONS["startup"])
+    raise BootFailure("应用启动超时，未收到就绪确认。" if live else "应用在就绪前退出，未提供原因。")
+
+
+def show_switch_failure(reason, outcome):
+    # The old app has exited and its progress pipe no longer has a reader.
+    # Use a standalone system dialog. Neither argv nor errors become script code.
+    script = ('on run argv\n'
+              'display alert "ZiVoice 未能完成版本切换" message (item 1 of argv) '
+              'buttons {"知道了"} default button 1 giving up after 30\nend run')
+    try:
+        run("/usr/bin/osascript", "-e", script, reason + "\n\n" + outcome, timeout=35)
+    except (OSError, subprocess.SubprocessError):
+        pass  # Presentation must never change the recovery result.
 
 
 def export(source: Path, destination: Path, resume=None) -> tuple[int, int]:
@@ -486,10 +537,12 @@ def activate(app, candidate, root, previous, expected, requested):
         changed = True
         require(identity(app) == requested)
         boot(app, root)
-    except Exception:
+    except Exception as failure:
         # If a person is using the new application, leave it running with a
         # valid manual rollback. Never exchange files under a live process.
         if changed and running(app):
+            if isinstance(failure, BootFailure):
+                failure.outcome = "应用仍在运行，为避免打断使用，未自动回退。"
             raise
         if changed:
             require(identity(previous) == expected)
@@ -501,7 +554,15 @@ def activate(app, candidate, root, previous, expected, requested):
         if saved:
             earlier.rename(previous)
         if not running(app) and identity(app) == expected:
-            boot(app, root)
+            try:
+                boot(app, root, True)
+            except Exception as recovery:
+                reason = str(failure) if isinstance(failure, BootFailure) else "版本切换失败。"
+                error = BootFailure(reason)
+                error.outcome = "已还原原版本文件，但未确认启动成功。请手动打开 ZiVoice。"
+                raise error from recovery
+            if isinstance(failure, BootFailure):
+                failure.outcome = "已恢复到 ZiVoice " + expected[1] + "，可以继续使用。"
         raise
 
 
@@ -537,9 +598,17 @@ def prepare(app, parent, action, target, digest):
         committed = True
         for _ in range(160):
             if os.getppid() != parent and not running(app):
-                activate(app, candidate, root, previous, expected, requested)
+                try:
+                    activate(app, candidate, root, previous, expected, requested)
+                except BootFailure as failure:
+                    show_switch_failure(str(failure), getattr(failure, "outcome", "请检查当前版本后重试。"))
+                    raise
+                except Exception:
+                    show_switch_failure("未能完成应用文件切换。", "请检查当前版本和磁盘空间后重试。")
+                    raise
                 return
             time.sleep(0.125)
+        show_switch_failure("原应用未能及时退出。", "未切换版本，请结束当前任务后重试。")
     finally:
         # Never traverse a live mounted volume or discard a post-swap backup.
         if not os.path.ismount(root / "volume"):
@@ -561,6 +630,8 @@ def main():
 
 
 def error_message(exc):
+    if isinstance(exc, BootFailure):
+        return str(exc)
     if isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError, ssl.SSLCertVerificationError)):
         return failure_reason(exc) + "，请重试"
     if isinstance(exc, BlockingIOError):

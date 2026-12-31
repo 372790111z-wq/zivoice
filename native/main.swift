@@ -154,7 +154,17 @@ if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--local-text-h
         app.delegate = controller
         withExtendedLifetime(controller) { app.run() }
     } catch {
-        if ZiVoicePaths.quietUpgrade { fputs("ZiVoice startup failed\n",stderr); exit(1) }
+        if ZiVoicePaths.quietUpgrade {
+            UpgradeBlock.startup.report()
+            if ZiVoicePaths.upgradeMode == .legacy {
+                Task { @MainActor in
+                    _ = await UpgradeNotice(failure: .startup).present(seconds: 7) { true }
+                    exit(1)
+                }
+                RunLoop.main.run()
+            }
+            exit(1)
+        }
         let alert = NSAlert(); alert.messageText = "ZiVoice 无法启动"; alert.informativeText = error.localizedDescription; alert.runModal()
     }
     }
